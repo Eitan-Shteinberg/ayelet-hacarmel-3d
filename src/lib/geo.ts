@@ -1,4 +1,12 @@
-import type { CameraPresetId, Language, SeasonId, TerrainMode, VisualStyle } from '../types';
+import type {
+  CameraPresetId,
+  Language,
+  PlanMode,
+  Project1961Data,
+  SeasonId,
+  TerrainMode,
+  VisualStyle,
+} from '../types';
 
 export const ITM_ORIGIN = { E0: 198193.0, N0: 739794.0, Z0: 0.0 } as const;
 
@@ -21,8 +29,21 @@ export interface ShareableUrlState {
   view?: CameraPresetId;
   terrain?: TerrainMode;
   style?: VisualStyle;
+  plan?: PlanMode;
   season?: SeasonId;
   hour?: number;
+}
+
+export function resolveActiveProject1961(data: Project1961Data, mode: PlanMode): Project1961Data {
+  if (mode === 'sheves_2026' && data.sheves_scenario) {
+    return {
+      ...data,
+      total_units: data.sheves_scenario.total_units,
+      market_units: data.sheves_scenario.market_units,
+      plots: data.sheves_scenario.plots,
+    };
+  }
+  return data;
 }
 
 const VALID_VIEWS = new Set<CameraPresetId>([
@@ -51,6 +72,9 @@ export function decodeUrlState(search: string): ShareableUrlState {
   if (terrain === 'proposed' || terrain === 'existing') out.terrain = terrain;
   const style = params.get('style');
   if (style === 'concept' || style === 'zoning') out.style = style;
+  const plan = params.get('plan');
+  if (plan === 'sheves' || plan === 'sheves_2026') out.plan = 'sheves_2026';
+  else if (plan === 'base' || plan === 'base_2019') out.plan = 'base_2019';
   const season = params.get('season');
   if (season === 'summer' || season === 'equinox' || season === 'winter') out.season = season;
   const hourStr = params.get('hour');
@@ -69,6 +93,7 @@ export function encodeUrlState(state: ShareableUrlState): string {
   if (state.view && state.view !== 'overview') params.set('view', state.view);
   if (state.terrain && state.terrain !== 'proposed') params.set('terrain', state.terrain);
   if (state.style && state.style !== 'concept') params.set('style', state.style);
+  if (state.plan && state.plan !== 'base_2019') params.set('plan', 'sheves');
   if (state.season && state.season !== 'equinox') params.set('season', state.season);
   if (state.hour !== undefined && Math.abs(state.hour - 15.5) > 0.05) {
     params.set('hour', state.hour.toFixed(1));

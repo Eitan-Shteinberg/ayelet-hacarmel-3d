@@ -301,30 +301,36 @@ function PlotBadgesLayer({ badges }: { badges: PlotBadge[] }) {
   const layers = useAppStore((s) => s.layers);
   const selectedPlot = useAppStore((s) => s.selectedPlot);
   const cameraPreset = useAppStore((s) => s.cameraPreset);
+  const planMode = useAppStore((s) => s.planMode);
   const selectPlot = useAppStore((s) => s.selectPlot);
 
-  // Hide badges in first-person balcony POV so view to the sea is totally clean
-  if (!layers.plotBadges || cameraPreset.startsWith('balcony')) return null;
-
-  const visibleBadges = badges.filter((b) => {
-    if (b.group === 'lottery_1961') return layers.p1961;
-    if (!layers.contextBadges) return false;
-    if (b.group === 'lottery_1960') return layers.p1960;
-    if (b.group === 'commercial_public' || b.group === 'public_institution') return layers.publicSites;
-    return false;
-  });
+  // Keep <Html> portals mounted and toggle visibility via CSS to avoid React 19 / drei portal unmount races
+  const globalHidden = !layers.plotBadges || cameraPreset.startsWith('balcony');
 
   return (
     <group name="plot-badges">
-      {visibleBadges.map((b) => {
+      {badges.map((b) => {
         const is1961 = b.group === 'lottery_1961';
         const is1960 = b.group === 'lottery_1960';
         const isSelected = is1961 && selectedPlot === b.plot;
 
+        const isVisible =
+          !globalHidden &&
+          (is1961
+            ? layers.p1961
+            : layers.contextBadges &&
+              (is1960
+                ? layers.p1960
+                : b.group === 'commercial_public' || b.group === 'public_institution'
+                  ? layers.publicSites
+                  : false));
+
         const cls = is1961
           ? isSelected
             ? 'bg-sky-500 text-white ring-2 ring-white scale-110 shadow-lg shadow-sky-500/40'
-            : 'bg-blue-600/95 text-white hover:bg-sky-500 shadow-md border border-blue-300/60'
+            : planMode === 'sheves_2026'
+              ? 'bg-amber-600/95 text-white hover:bg-amber-500 shadow-md border border-amber-200/80'
+              : 'bg-blue-600/95 text-white hover:bg-sky-500 shadow-md border border-blue-300/60'
           : is1960
             ? 'bg-amber-600/90 text-white border border-amber-200/50 shadow'
             : 'bg-teal-700/90 text-white border border-teal-200/50 shadow';
@@ -336,6 +342,7 @@ function PlotBadgesLayer({ badges }: { badges: PlotBadge[] }) {
             center
             distanceFactor={380}
             zIndexRange={[10, 0]}
+            style={{ display: isVisible ? 'block' : 'none', pointerEvents: isVisible ? 'auto' : 'none' }}
           >
             <button
               type="button"

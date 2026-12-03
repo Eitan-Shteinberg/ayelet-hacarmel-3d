@@ -1,7 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { decodeUrlState, encodeUrlState, ITM_ORIGIN, itmToThree, threeToItm } from './geo';
+import {
+  decodeUrlState,
+  encodeUrlState,
+  ITM_ORIGIN,
+  itmToThree,
+  resolveActiveProject1961,
+  threeToItm,
+} from './geo';
 import { computeSolarPosition, formatHour } from './solar';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { Project1961Data, SceneMetadata } from '../types';
@@ -51,6 +58,7 @@ describe('URL state serialization', () => {
       view: 'balcony_west',
       terrain: 'existing',
       style: 'zoning',
+      plan: 'sheves_2026',
       season: 'summer',
       hour: 17.5,
     });
@@ -62,6 +70,7 @@ describe('URL state serialization', () => {
       view: 'balcony_west',
       terrain: 'existing',
       style: 'zoning',
+      plan: 'sheves_2026',
       season: 'summer',
       hour: 17.5,
     });
@@ -110,5 +119,25 @@ describe('Compiled Project 1961 dataset integrity', () => {
 
     expect(meta.georeferencing.sheet_1.rms_e_m).toBeLessThan(0.5);
     expect(meta.georeferencing.clean_survey_spot_count).toBeGreaterThan(1000);
+
+    // Verify Sheves +19% projected scenario & SI 5281 permit registry
+    expect(p1961.sheves_scenario).toBeDefined();
+    const shevesActive = resolveActiveProject1961(p1961, 'sheves_2026');
+    expect(shevesActive.total_units).toBe(107);
+    const shevesIds = shevesActive.plots.flatMap((p) => p.apartments.map((a) => a.id));
+    expect(shevesIds).toHaveLength(107);
+    expect(new Set(shevesIds).size).toBe(107);
+    for (const plot of shevesActive.plots) {
+      expect(plot.apartments).toHaveLength(plot.statutory.units);
+      for (const b of plot.buildings) {
+        expect(b.height_above_datum_m).toBeLessThanOrEqual(plot.statutory.max_height_m + 0.01);
+        expect(b.floors).toBeLessThanOrEqual(plot.statutory.max_floors);
+      }
+    }
+
+    expect(meta.permit_registry?.length).toBeGreaterThanOrEqual(3);
+    const entry1960 = meta.permit_registry?.find((e) => e.id === 'p1960');
+    expect(entry1960?.base_units).toBe(160);
+    expect(entry1960?.permitted_units).toBe(190);
   });
 });

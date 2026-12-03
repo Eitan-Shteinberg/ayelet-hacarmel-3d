@@ -16,6 +16,8 @@ export function PlotInspectorCard({ p1961, isMobile }: PlotInspectorCardProps) {
   const selectedAptId = useAppStore((s) => s.selectedAptId);
   const sightline = useAppStore((s) => s.sightline);
   const cameraPreset = useAppStore((s) => s.cameraPreset);
+  const planMode = useAppStore((s) => s.planMode);
+  const setPlanMode = useAppStore((s) => s.setPlanMode);
   const selectPlot = useAppStore((s) => s.selectPlot);
   const selectBuildingCode = useAppStore((s) => s.selectBuildingCode);
   const selectApt = useAppStore((s) => s.selectApt);
@@ -34,8 +36,9 @@ export function PlotInspectorCard({ p1961, isMobile }: PlotInspectorCardProps) {
     plot.buildings.find((b) => b.code === selectedBuildingCode) ?? plot.buildings[0];
   const bldgApts = plot.apartments.filter((a) => a.building === activeBldg.code);
   const floorNums = Array.from(new Set(bldgApts.map((a) => a.floor))).sort((a, b) => b - a);
-  const isTwinWing = bldgApts.some((a) => a.wing === 'N' || a.wing === 'S');
   const selectedApt = plot.apartments.find((a) => a.id === selectedAptId) ?? null;
+  const isSheves = planMode === 'sheves_2026';
+  const bonusDelta = plot.statutory.base_units ? plot.statutory.units - plot.statutory.base_units : 0;
 
   return (
     <aside
@@ -53,7 +56,13 @@ export function PlotInspectorCard({ p1961, isMobile }: PlotInspectorCardProps) {
             {t(lang, 'plotWord')} {plot.plot}
           </span>
           <span className="text-xs text-slate-200 font-medium truncate">
-            {plot.statutory.units} {t(lang, 'unitsShort')} · {activeBldg.floors} {t(lang, 'floorsShort')}
+            {plot.statutory.units} {t(lang, 'unitsShort')}
+            {isSheves && bonusDelta > 0 && (
+              <span dir="ltr" className="inline-block text-amber-300 ms-1">
+                (+{bonusDelta})
+              </span>
+            )}{' '}
+            · {activeBldg.floors} {t(lang, 'floorsShort')}
           </span>
         </div>
         <button
@@ -68,6 +77,38 @@ export function PlotInspectorCard({ p1961, isMobile }: PlotInspectorCardProps) {
 
       {/* Scrollable Body */}
       <div className="flex-1 overflow-y-auto custom-scroll p-3 space-y-2.5">
+        {/* Compact 2-Pill Plan Scenario Switch: Base 2019 vs. Projected Sheves +19% */}
+        {p1961.sheves_scenario && (
+          <div className="space-y-1.5">
+            <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-slate-900/80 border border-slate-700/80">
+              <button
+                type="button"
+                onClick={() => setPlanMode('base_2019')}
+                className={`py-1 px-2 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                  !isSheves ? 'bg-blue-600 text-white shadow' : 'text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                {t(lang, 'planBase2019')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPlanMode('sheves_2026')}
+                className={`py-1 px-2 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                  isSheves
+                    ? 'bg-amber-500 text-slate-950 font-bold shadow'
+                    : 'text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                {t(lang, 'planSheves2026')}
+              </button>
+            </div>
+            {isSheves && (
+              <p className="text-[10px] leading-snug text-amber-200/95 bg-amber-950/55 border border-amber-400/35 rounded-lg px-2 py-1.5">
+                {t(lang, 'planShevesNote')}
+              </p>
+            )}
+          </div>
+        )}
         {/* Selected Floor Action Bar (compact & actionable) */}
         {selectedApt && (
           <div className="rounded-xl bg-sky-950/75 border border-sky-400/40 p-2.5 space-y-2">
@@ -155,13 +196,19 @@ export function PlotInspectorCard({ p1961, isMobile }: PlotInspectorCardProps) {
             {floorNums.map((fNum) => {
               const rowApts = bldgApts.filter((a) => a.floor === fNum);
               const elev = rowApts[0]?.elevation_asl_m ?? 0;
+              const rowGridCls =
+                rowApts.length >= 3
+                  ? 'grid-cols-3'
+                  : rowApts.length === 2
+                    ? 'grid-cols-2'
+                    : 'grid-cols-1';
               return (
                 <div key={fNum} className="flex items-center gap-1.5">
                   <span className="w-14 shrink-0 text-[11px] text-slate-300 font-semibold">
                     {lang === 'he' ? `ק׳ ${fNum}` : `F${fNum}`}{' '}
                     <span className="text-[10px] text-slate-400 font-normal">{Math.round(elev)}m</span>
                   </span>
-                  <div className={`flex-1 grid gap-1 ${isTwinWing ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                  <div className={`flex-1 grid gap-1 ${rowGridCls}`}>
                     {rowApts.map((apt) => {
                       const active = apt.id === selectedAptId;
                       return (
@@ -171,26 +218,30 @@ export function PlotInspectorCard({ p1961, isMobile }: PlotInspectorCardProps) {
                           onClick={() => selectApt(apt.id, false)}
                           onMouseEnter={() => setHoveredApt(apt.id)}
                           onMouseLeave={() => setHoveredApt(null)}
-                          className={`px-2 py-1.5 rounded-lg text-[11px] font-medium border transition-colors flex items-center justify-between cursor-pointer ${
+                          className={`px-1.5 py-1.5 rounded-lg text-[11px] font-medium border transition-colors flex items-center justify-between gap-1 cursor-pointer ${
                             active
                               ? 'bg-sky-500 text-slate-950 border-white font-bold'
                               : 'bg-slate-800/80 text-slate-200 border-slate-700/80 hover:border-sky-400/70'
                           }`}
                         >
-                          <span>
+                          <span className="truncate">
                             {apt.wing === 'N'
                               ? lang === 'he'
                                 ? 'צפון'
                                 : 'North'
-                              : apt.wing === 'S'
+                              : apt.wing === 'C'
                                 ? lang === 'he'
-                                  ? 'דרום'
-                                  : 'South'
-                                : lang === 'he'
-                                  ? `דירה ${fNum}`
-                                  : `Unit ${fNum}`}
+                                  ? 'מרכז'
+                                  : 'Center'
+                                : apt.wing === 'S'
+                                  ? lang === 'he'
+                                    ? 'דרום'
+                                    : 'South'
+                                  : lang === 'he'
+                                    ? `דירה ${fNum}`
+                                    : `Unit ${fNum}`}
                           </span>
-                          <span className={`text-[10px] ${active ? 'text-slate-900' : 'text-slate-400'}`}>
+                          <span className={`text-[10px] shrink-0 ${active ? 'text-slate-900' : 'text-slate-400'}`}>
                             {apt.est_rooms} {lang === 'he' ? 'ח׳' : 'rm'}
                           </span>
                         </button>

@@ -497,7 +497,7 @@ export function Project1961Buildings({ data, clippingPlanes }: Project1961Buildi
       {data.plots.map((plot) =>
         plot.buildings.map((bldg) => (
           <Building1961Group
-            key={`${plot.plot}-${bldg.id}`}
+            key={`${data.total_units}-${plot.plot}-${bldg.id}`}
             plot={plot}
             bldg={bldg}
             textures={textures}

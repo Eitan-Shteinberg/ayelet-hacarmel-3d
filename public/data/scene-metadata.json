@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-03T04:42:24.687902+00:00",
+  "generated_utc": "2026-12-03T05:57:20.858257+00:00",
   "site": {
     "name_he": "איילת הכרמל, טירת כרמל",
     "name_en": "Ayelet HaCarmel, Tirat Carmel",
@@ -99,6 +99,76 @@
     "buildings-public.glb": 65.3,
     "retaining-walls.glb": 12.7
   },
+  "permit_registry": [
+    {
+      "id": "p1961",
+      "project_he": "פרויקט 1961 (מתחם 71087 • מגרשים 1, 3–8, 16)",
+      "project_en": "Project 1961 (Complex 71087 • Plots 1, 3–8, 16)",
+      "developer_he": "ספייס בניה וייזמות (לאטי)",
+      "developer_en": "Space Construction / Lati Group",
+      "base_units": 90,
+      "permitted_units": null,
+      "projected_sheves_units": 107,
+      "floors_above_ground": "עד 8 (תב״ע)",
+      "floors_above_ground_en": "Up to 8 (Taba)",
+      "status_he": "הוגשה בקשה (טרם הוסמך בתקן 5281)",
+      "status_en": "Application filed (not yet SI 5281 certified)",
+      "updated": "02/12/2026",
+      "source_url": "https://www.dira.moch.gov.il/71087/1961/ProjectInfo",
+      "confidence": "statutory_verified"
+    },
+    {
+      "id": "p1960",
+      "project_he": "פרויקט 1960 (מתחם 71088 • מגרשים 29–37)",
+      "project_en": "Project 1960 (Complex 71088 • Plots 29–37)",
+      "developer_he": "ספייס בניה וייזמות (לאטי)",
+      "developer_en": "Space Construction / Lati Group",
+      "base_units": 160,
+      "permitted_units": 190,
+      "projected_sheves_units": 190,
+      "floors_above_ground": "9 קומות (42,434 מ״ר)",
+      "floors_above_ground_en": "9 floors (42,434 m²)",
+      "status_he": "החלטת ועדה + תקן 5281 שלב מקדמי (+18.8% שבס)",
+      "status_en": "Committee decision + SI 5281 Prelim Cert (+18.8% Sheves)",
+      "updated": "16/02/2026",
+      "source_url": "https://data.gov.il/dataset/greenbuildings",
+      "confidence": "statutory_verified"
+    },
+    {
+      "id": "shay2421",
+      "project_he": "שכן שי־חי 2421 (גוש 12896 • מגרשים 12–15)",
+      "project_en": "Neighbor Shay-Hai 2421 (Gush 12896 • Plots 12–15)",
+      "developer_he": "שי־חי יזמות והשקעות",
+      "developer_en": "Shay-Hai Development",
+      "base_units": 54,
+      "permitted_units": 70,
+      "projected_sheves_units": 70,
+      "floors_above_ground": "8 קומות (14,438 מ״ר)",
+      "floors_above_ground_en": "8 floors (14,438 m²)",
+      "status_he": "תקן 5281 שלב א׳ — היתר (+29.6% שבס, דירוג אנרגטי A)",
+      "status_en": "SI 5281 Stage A Permit Cert (+29.6% Sheves, Energy A)",
+      "updated": "19/11/2026",
+      "source_url": "https://data.gov.il/dataset/greenbuildings",
+      "confidence": "statutory_verified"
+    },
+    {
+      "id": "infra",
+      "project_he": "תשתיות שכונת איילת הכרמל (שלב א׳2)",
+      "project_en": "Ayelet HaCarmel Infrastructure (Stage A2)",
+      "developer_he": "אור הגליל תשתיות ופיתוח בע״מ",
+      "developer_en": "Or HaGalil Infrastructure & Dev Ltd.",
+      "base_units": 0,
+      "permitted_units": 0,
+      "projected_sheves_units": 0,
+      "floors_above_ground": "עבודות עפר, כבישים וקירות תמך",
+      "floors_above_ground_en": "Earthworks, roads & retaining walls",
+      "status_he": "אתר בנייה פעיל (משרד העבודה, מס׳ 419492)",
+      "status_en": "Active construction site (Ministry of Labor #419492)",
+      "updated": "02/12/2026",
+      "source_url": "https://data.gov.il/dataset/b072e36c-a53b-49e1-be08-4a608fcf4638",
+      "confidence": "statutory_verified"
+    }
+  ],
   "plot_badges": [
     {
       "plot": "1",

@@ -301,15 +301,22 @@ def build_project_1961_architecture(
     cells_by_num: dict[str, dict],
     cad_plots: dict[str, dict],
     terrain: TerrainSampler,
+    sheves_mode: bool = False,
 ) -> dict:
     """
-    Build CAD-anchored, provenance-tagged architectural geometry & all 90 apartment slots
+    Build CAD-anchored, provenance-tagged architectural geometry & apartment slots
     for Project 1961 (Complex 71087: Plots 1, 3, 4, 5, 6, 7, 8, 16) anchored directly to
     georeferenced 1:500 4_1.pdf CAD footprints + Sections 4-4/6-6 (4_3.pdf) + Takanon 3050783.pdf.
+
+    When sheves_mode=False: binding 2019 base Taba counts (90 units).
+    When sheves_mode=True: projected +18.9% Sheves-Kahlon scenario (107 units, staying strictly
+    within the 8-floor / 28-31m statutory height envelope, mirroring Space/Lati's verified
+    SI 5281 preliminary filing on sister Project 1960: 190 vs 160 units = +18.75%, 9 floors).
     """
     plots_out = []
     total_units_check = 0
     FLOOR_H = 3.20
+    id_prefix = "sh-" if sheves_mode else ""
 
     for num in ["1", "3", "4", "5", "6", "7", "8", "16"]:
         cell = cells_by_num[num]
@@ -344,7 +351,7 @@ def build_project_1961_architecture(
         avg_primary = rights["primary_sqm"] / rights["units"]
 
         if num == "1":
-            # Plot 1: Twin E6-DW buildings (1A North, 1B South) anchored to exact 4_1.pdf CAD bounds
+            # Plot 1: Twin E6-DW buildings (1A North, 1B South)
             gap_mid = 8.4
             bldg_w = (cad_width - gap_mid) * 0.5
             half_w = bldg_w * 0.5
@@ -357,23 +364,19 @@ def build_project_1961_architecture(
                 gz_w = terrain.proposed(bx_w, bn_w)
                 gz_e = terrain.proposed(bx_e, bn_e)
 
-                # Entrance datum 0.00 = lowest western garden dwelling (~0.4m above west ground)
                 z_datum = round(gz_w + 0.4, 2)
-                # True Street 5 elevation at east side (no artificial floating above actual street!)
                 street_z = round(gz_e, 2)
                 podium_floor = round(min(street_z - 0.1, z_datum + 2 * FLOOR_H - 3.0), 2)
                 podium_top = round(podium_floor + 3.1, 2)
                 deep_base = round(min(gz_w, gz_e) - 5.0, 2)
 
                 volumes = []
-                # Solid full-footprint hillside foundation plinth anchoring deeply below ground
                 volumes.append({
                     "kind": "foundation",
                     "u0": round(cu0 - 2.4, 2), "u1": round(u_max - 2.0, 2),
                     "v0": round(v_center - half_w, 2), "v1": round(v_center + half_w, 2),
                     "y0": deep_base, "y1": round(max(z_datum, podium_floor), 2),
                 })
-                # East covered parking podium seated SOLIDLY on the foundation plinth (zero air gap!)
                 volumes.append({
                     "kind": "parking",
                     "u0": round(cu0 + 0.42 * cad_depth, 2), "u1": round(u_max - 2.0, 2),
@@ -382,17 +385,27 @@ def build_project_1961_architecture(
                     "garage_side": "east",
                 })
 
-                # 6 terraced levels: west front steps back cleanly; east back is SOLID down to podium/hillside!
-                floor_profiles = [
-                    # (f_num, frac0, frac1, t_dep, is_gdn, is_ph, rooms, sqm_est)
-                    (1, 0.00, 0.52, 4.6, True,  False, "4–5", "115–135"),
-                    (2, 0.08, 0.56, 3.2, False, False, "3",   "68–80"),
-                    (3, 0.14, 1.00, 3.2, False, False, "5",   "125–145"),
-                    (4, 0.24, 1.00, 3.0, False, False, "4–5", "115–135"),
-                    (5, 0.30, 0.98, 2.8, False, False, "4–5", "115–135"),
-                    (6, 0.38, 0.96, 3.4, False, True,  "5",   "120–140"),
-                ]
-                # Ensure solid structural backing under Floor 3's east span up to fy0(3)
+                # Base 2019: 6 floors (12u); Sheves +19%: 7 floors (14u, 25.7m <= 28m, 7 <= 8 floors!)
+                if sheves_mode:
+                    floor_profiles = [
+                        (1, 0.00, 0.52, 4.6, True,  False, "4–5", "110–128"),
+                        (2, 0.06, 0.56, 3.2, False, False, "3",   "68–80"),
+                        (3, 0.12, 1.00, 3.2, False, False, "4–5", "110–130"),
+                        (4, 0.18, 1.00, 3.0, False, False, "3–4", "85–105"),
+                        (5, 0.25, 0.99, 2.9, False, False, "4–5", "105–125"),
+                        (6, 0.32, 0.98, 2.8, False, False, "4–5", "105–125"),
+                        (7, 0.39, 0.96, 3.4, False, True,  "5",   "118–138"),
+                    ]
+                else:
+                    floor_profiles = [
+                        (1, 0.00, 0.52, 4.6, True,  False, "4–5", "115–135"),
+                        (2, 0.08, 0.56, 3.2, False, False, "3",   "68–80"),
+                        (3, 0.14, 1.00, 3.2, False, False, "5",   "125–145"),
+                        (4, 0.24, 1.00, 3.0, False, False, "4–5", "115–135"),
+                        (5, 0.30, 0.98, 2.8, False, False, "4–5", "115–135"),
+                        (6, 0.38, 0.96, 3.4, False, True,  "5",   "120–140"),
+                    ]
+                n_fl_p1 = len(floor_profiles)
                 f3_y0 = round(z_datum + 2 * FLOOR_H, 2)
                 if f3_y0 > podium_top - 0.1:
                     volumes.append({
@@ -409,7 +422,7 @@ def build_project_1961_architecture(
                     u1 = round(cu0 + f1 * cad_depth, 2)
                     v0 = round(v_center - (half_w * 0.78 if is_ph else half_w), 2)
                     v1 = round(v_center + (half_w * 0.78 if is_ph else half_w), 2)
-                    slot_id = f"p1-{b_code.lower()}-f{f_num:02d}-u1"
+                    slot_id = f"{id_prefix}p1-{b_code.lower()}-f{f_num:02d}-u1"
 
                     balc_u = u0 - 1.3
                     bx, bn = local_to_world_2d(cx, cn, angle_rad, balc_u, v_center)
@@ -448,7 +461,7 @@ def build_project_1961_architecture(
                     })
                     total_units_check += 1
 
-                top_y = round(z_datum + 6 * FLOOR_H, 2)
+                top_y = round(z_datum + n_fl_p1 * FLOOR_H, 2)
                 volumes.append({
                     "kind": "vault_roof",
                     "u0": round(cu0 + 0.36 * cad_depth, 2),
@@ -464,9 +477,9 @@ def build_project_1961_architecture(
                     "code": b_code,
                     "name_he": b_he,
                     "name_en": b_en,
-                    "prototype": proto,
-                    "units": 6,
-                    "floors": 6,
+                    "prototype": f"{proto} (+שבס)" if sheves_mode else proto,
+                    "units": n_fl_p1,
+                    "floors": n_fl_p1,
                     "datum_00_asl_m": z_datum,
                     "street_asl_m": street_z,
                     "roof_peak_asl_m": round(top_y + 3.3, 2),
@@ -477,11 +490,9 @@ def build_project_1961_architecture(
                 })
 
         elif num in ("3", "4", "5", "6", "7"):
-            # Plots 3-7: Exact CAD-anchored downhill terraced buildings descending west from Street 3!
-            # East (street-facing) side is a SOLID grounded hillside podium + vertical rear wall — ZERO air gaps!
-            n_levels = rights["units"] // 2
+            # Plots 3-7: Base (4/5/6/6/6 floors = 8/10/12/12/12u) -> Sheves +1 floor (5/6/7/7/7 floors = 10/12/14/14/14u, all <=8 fl & <=28m!)
+            n_levels = (rights["units"] // 2) + (1 if sheves_mode else 0)
             z_datum = round(z_west + 0.3, 2)
-            # True Street 3 grade at east boundary (sample right at east plot edge)
             sx_e, sn_e = local_to_world_2d(cx, cn, angle_rad, u_max - 0.5, cad_vc)
             street_z = round(max(z_east, terrain.proposed(sx_e, sn_e)), 2)
             podium_y0 = round(street_z - 0.2, 2)
@@ -493,14 +504,12 @@ def build_project_1961_architecture(
             core_half_v = 2.5
 
             volumes = []
-            # 1) Full-footprint west foundation plinth up to z_datum
             volumes.append({
                 "kind": "foundation",
                 "u0": round(cu0 - 2.0, 2), "u1": round(min(u_max - 1.8, cu1 + 2.0), 2),
                 "v0": round(cv0, 2), "v1": round(cv1, 2),
                 "y0": deep_base, "y1": round(z_datum, 2),
             })
-            # 2) Solid Carmel-stone hillside substructure beneath the east/rear half up to podium_y0 (ZERO void!)
             east_pod_u0 = round(cu0 + 0.45 * cad_depth, 2)
             east_pod_u1 = round(min(u_max - 1.8, cu1 + 2.0), 2)
             volumes.append({
@@ -509,7 +518,6 @@ def build_project_1961_architecture(
                 "v0": round(cv0, 2), "v1": round(cv1, 2),
                 "y0": deep_base, "y1": podium_y0,
             })
-            # 3) Street-3-level covered parking podium seated flush on the stone substructure
             volumes.append({
                 "kind": "parking",
                 "u0": east_pod_u0, "u1": east_pod_u1,
@@ -528,9 +536,7 @@ def build_project_1961_architecture(
                 frac = (f_num - 1) / max(1, n_levels - 1)
                 fy0 = round(z_datum + (f_num - 1) * FLOOR_H, 2)
                 fy1 = round(fy0 + FLOOR_H, 2)
-                # West front terraces back eastward as floors climb; east rear sits solidly over lower floors & parking!
                 u0 = round(cu0 + (0.0 + 0.42 * frac) * cad_depth, 2)
-                # Once above parking roof, extend cleanly to cu1; below parking roof, meet east_pod_u0+1.5 cleanly
                 if fy0 >= podium_top - 0.8:
                     u1 = round(cu1, 2)
                 else:
@@ -543,7 +549,6 @@ def build_project_1961_architecture(
                 n_v0, n_v1 = v_mid_plot + core_half_v, v_mid_plot + half_v * wing_scale
                 s_v0, s_v1 = v_mid_plot - half_v * wing_scale, v_mid_plot - core_half_v
 
-                # Guarantee solid rear stone support beneath this floor's easternmost footprint all the way to ground!
                 if f_num >= 2 and u1 > east_pod_u0:
                     volumes.append({
                         "kind": "foundation",
@@ -556,10 +561,10 @@ def build_project_1961_architecture(
                     ("N", "אגף צפוני", "North Wing", n_v0, n_v1, "N"),
                     ("S", "אגף דרומי", "South Wing", s_v0, s_v1, "S"),
                 ]:
-                    slot_id = f"p{num}-f{f_num:02d}-{w_key.lower()}"
-                    is_small = (f_num == 2 and w_key == "S") or (n_levels >= 6 and f_num == 3 and w_key == "N")
-                    rooms = "3" if is_small else ("5" if is_ph or is_gdn else "4–5")
-                    sqm_est = "68–80" if is_small else ("125–145" if is_ph else "105–125")
+                    slot_id = f"{id_prefix}p{num}-f{f_num:02d}-{w_key.lower()}"
+                    is_small = (f_num == 2 and w_key == "S") or (n_levels >= 6 and f_num == 3 and w_key == "N") or (sheves_mode and f_num == 4 and w_key == "S")
+                    rooms = "3" if is_small else ("5" if is_ph or is_gdn else ("4" if sheves_mode else "4–5"))
+                    sqm_est = "68–80" if is_small else ("120–140" if is_ph else ("95–115" if sheves_mode else "105–125"))
 
                     v_mid = 0.5 * (v0 + v1)
                     bx, bn = local_to_world_2d(cx, cn, angle_rad, u0 - 1.3, v_mid)
@@ -618,8 +623,8 @@ def build_project_1961_architecture(
                 "code": num,
                 "name_he": f"מגרש {num} (דגם {proto})",
                 "name_en": f"Plot {num} ({proto})",
-                "prototype": proto,
-                "units": rights["units"],
+                "prototype": f"{proto} (+שבס)" if sheves_mode else proto,
+                "units": n_levels * 2,
                 "floors": n_levels,
                 "datum_00_asl_m": z_datum,
                 "street_asl_m": street_z,
@@ -631,9 +636,8 @@ def build_project_1961_architecture(
             })
 
         else:
-            # Plots 8 (B10-UP, 5 floors) & 16 (B14-UP, 7 floors): Exact CAD-anchored uphill wedge!
-            # EVERY uphill floor step is solidly backed down into the Carmel hillside — ZERO air gaps!
-            n_levels = rights["units"] // 2
+            # Plots 8 (B10-UP: 5->6 fl = 10->12u) & 16 (B14-UP: 7->8 fl = 14->17u, strictly <=8 fl & <=31m!)
+            n_levels = (rights["units"] // 2) + (1 if sheves_mode else 0)
             podium_y0 = round(z_west - 0.8, 2)
             z_datum = round(podium_y0 + 3.1, 2)
             sx_e, sn_e = local_to_world_2d(cx, cn, angle_rad, u_max - 0.5, cad_vc)
@@ -667,6 +671,7 @@ def build_project_1961_architecture(
             })
 
             prev_u1 = round(cu0 + 0.58 * cad_depth, 2)
+            bldg_unit_count = 0
             for f_num in range(1, n_levels + 1):
                 frac = (f_num - 1) / max(1, n_levels - 1)
                 fy0 = round(z_datum + (f_num - 1) * FLOOR_H, 2)
@@ -681,7 +686,6 @@ def build_project_1961_architecture(
                 n_v0, n_v1 = v_mid_plot + core_half_v, v_mid_plot + half_v * wing_scale
                 s_v0, s_v1 = v_mid_plot - half_v * wing_scale, v_mid_plot - core_half_v
 
-                # Solid Carmel stone hillside substructure directly beneath EVERY east-stepping rear increment!
                 if u1 > prev_u1 - 0.5 or f_num == 1:
                     sub_u0 = round(max(u0, prev_u1 - 0.6), 2)
                     volumes.append({
@@ -692,14 +696,25 @@ def build_project_1961_architecture(
                     })
                 prev_u1 = max(prev_u1, u1)
 
-                for w_key, w_he, w_en, v0, v1, sec_aspect in [
-                    ("N", "אגף צפוני", "North Wing", n_v0, n_v1, "N"),
-                    ("S", "אגף דרומי", "South Wing", s_v0, s_v1, "S"),
-                ]:
-                    slot_id = f"p{num}-f{f_num:02d}-{w_key.lower()}"
-                    is_small = (f_num == 2 and w_key == "S") or (n_levels >= 7 and f_num == 3 and w_key == "N")
-                    rooms = "3" if is_small else ("5" if is_ph or is_gdn else "4–5")
-                    sqm_est = "68–80" if is_small else ("125–145" if is_ph else "105–128")
+                # On Plot 16 in Sheves mode, Floor 1 splits into 3 compact garden units (N, C, S -> 17 total!)
+                if sheves_mode and num == "16" and f_num == 1:
+                    third = (n_v1 - s_v0) / 3.0
+                    wing_defs = [
+                        ("N", "אגף צפוני", "North Wing", n_v1 - third + 0.2, n_v1, "N"),
+                        ("C", "דירת גן מרכזית", "Center Garden", s_v0 + third + 0.2, n_v1 - third - 0.2, "W"),
+                        ("S", "אגף דרומי", "South Wing", s_v0, s_v0 + third - 0.2, "S"),
+                    ]
+                else:
+                    wing_defs = [
+                        ("N", "אגף צפוני", "North Wing", n_v0, n_v1, "N"),
+                        ("S", "אגף דרומי", "South Wing", s_v0, s_v1, "S"),
+                    ]
+
+                for w_key, w_he, w_en, v0, v1, sec_aspect in wing_defs:
+                    slot_id = f"{id_prefix}p{num}-f{f_num:02d}-{w_key.lower()}"
+                    is_small = (w_key == "C") or (f_num == 2 and w_key == "S") or (n_levels >= 7 and f_num == 3 and w_key == "N")
+                    rooms = "3" if is_small else ("5" if is_ph or is_gdn else ("4" if sheves_mode else "4–5"))
+                    sqm_est = "68–80" if is_small else ("120–140" if is_ph else ("98–118" if sheves_mode else "105–128"))
 
                     v_mid = 0.5 * (v0 + v1)
                     bx, bn = local_to_world_2d(cx, cn, angle_rad, u0 - 1.3, v_mid)
@@ -737,6 +752,7 @@ def build_project_1961_architecture(
                         "confidence": "scenario_estimate",
                     })
                     total_units_check += 1
+                    bldg_unit_count += 1
 
             top_y = round(z_datum + n_levels * FLOOR_H, 2)
             for v0, v1 in [
@@ -758,8 +774,8 @@ def build_project_1961_architecture(
                 "code": num,
                 "name_he": f"מגרש {num} (דגם {proto})",
                 "name_en": f"Plot {num} ({proto})",
-                "prototype": proto,
-                "units": rights["units"],
+                "prototype": f"{proto} (+שבס)" if sheves_mode else proto,
+                "units": bldg_unit_count,
                 "floors": n_levels,
                 "datum_00_asl_m": z_datum,
                 "street_asl_m": street3_z,
@@ -782,22 +798,23 @@ def build_project_1961_architecture(
             "ground_z_east_m": round(z_east, 2),
             "statutory": {
                 "zone": rights["zone"],
-                "units": rights["units"],
+                "units": len(apartments),
+                "base_units": rights["units"],
                 "primary_sqm": rights["primary_sqm"],
                 "service_above_sqm": rights["service_above_sqm"],
                 "service_below_sqm": rights["service_below_sqm"],
                 "total_sqm": rights["total_sqm"],
-                "avg_primary_sqm_per_unit": round(avg_primary, 1),
+                "avg_primary_sqm_per_unit": round(rights["primary_sqm"] / len(apartments), 1),
                 "max_height_m": rights["max_height_m"],
                 "max_floors": rights["max_floors"],
                 "max_buildings": rights["max_buildings"],
                 "setbacks_m": rights["setbacks_m"],
-                "small_units_min_20pct": math.ceil(rights["units"] * 0.20),
-                "terraced_units_min_60pct": math.ceil(rights["units"] * 0.60),
-                "confidence": "statutory_verified",
+                "small_units_min_20pct": math.ceil(len(apartments) * 0.20),
+                "terraced_units_min_60pct": math.ceil(len(apartments) * 0.60),
+                "confidence": "scenario_estimate" if sheves_mode else "statutory_verified",
             },
             "appendix_2019": {
-                "prototype": proto,
+                "prototype": f"{proto} (+שבס)" if sheves_mode else proto,
                 "step_direction": rights["step_dir"],
                 "buildings_illustrated": rights["buildings_illustrated"],
                 "parking_access_he": (
@@ -808,24 +825,25 @@ def build_project_1961_architecture(
                     "Street 5 (east side)" if num == "1"
                     else ("Street 5 via open-space 414 (west side)" if num in ("8", "16") else "Street 3 (east side)")
                 ),
-                "confidence": "planning_appendix_2019",
+                "confidence": "scenario_estimate" if sheves_mode else "planning_appendix_2019",
             },
             "buildings": buildings,
             "apartments": apartments,
         })
 
-    assert total_units_check == 90, f"Expected 90 Project 1961 units, got {total_units_check}"
+    expected_total = 107 if sheves_mode else 90
+    assert total_units_check == expected_total, f"Expected {expected_total} Project 1961 units, got {total_units_check}"
     return {
         "lottery_id": "1961",
         "complex_id": "71087",
         "developer": "ספייס בניה וייזמות בע״מ (קבוצת לאטי)",
         "developer_en": "Space Construction & Entrepreneurship Ltd. (Lati Group)",
-        "permit_status_he": "הוגשה בקשה (נכון ל־12/2026 — טרם פורסמו גרמושקה ותכניות דירה סופיות)",
-        "permit_status_en": "Application filed (as of Dec 2026 — final permit & apartment floorplans not yet published)",
+        "permit_status_he": "הוגשה בקשה (נכון ל־12/2026 — טרם אושר היתר סופי; פרויקט 1960 הסמוך של אותו קבלן אושר מקדמית ל־190 יח״ד ב־9 קומות)",
+        "permit_status_en": "Application filed (Dec 2026 — not yet certified; same developer's adjacent Project 1960 has SI 5281 preliminary cert for 190 units in 9 floors)",
         "total_plots": len(plots_out),
         "total_units": total_units_check,
         "lottery_units": 45,
-        "market_units": 45,
+        "market_units": total_units_check - 45,
         "price_per_sqm_nis": 7700,
         "plots": plots_out,
     }
@@ -1307,13 +1325,24 @@ def main() -> int:
     cells_by_num = {c["num"]: c for c in cells}
     cad_plots = cad_data["plots"]
 
-    # 1. Hero Project 1961 architecture & 90 apartment slots (anchored to exact 4_1.pdf CAD footprints!)
-    print("[BUILDINGS v2] Compiling CAD-anchored Project 1961 hero architecture (8 plots, 9 buildings, 90 slots)...")
-    p1961 = build_project_1961_architecture(cells_by_num, cad_plots, terrain)
+    # 1. Hero Project 1961 architecture: BOTH 2019 Base Taba (90 units) AND projected Sheves +19% (107 units)!
+    print("[BUILDINGS v4] Compiling Project 1961 Base (90u) + Sheves +19% (107u)...")
+    p1961 = build_project_1961_architecture(cells_by_num, cad_plots, terrain, sheves_mode=False)
+    p1961_sheves = build_project_1961_architecture(cells_by_num, cad_plots, terrain, sheves_mode=True)
+    p1961["sheves_scenario"] = {
+        "total_units": p1961_sheves["total_units"],
+        "bonus_units": p1961_sheves["total_units"] - p1961["total_units"],
+        "bonus_pct": round((p1961_sheves["total_units"] / p1961["total_units"] - 1.0) * 100.0, 1),
+        "lottery_units": 45,
+        "market_units": p1961_sheves["total_units"] - 45,
+        "basis_he": "תרחיש שבס משוער (+18.9% יח״ד במסגרת 8 קומות) לפי בקשת ספייס/לאטי במגרשי 1960 (190/160 יח״ד, +18.75% בתקן 5281) ואישור שי־חי במגרשים 12–15 (70/54 יח״ד, +29.6% ב־8 קומות). טרם אושר סופית ב־1961.",
+        "basis_en": "Projected +18.9% Sheves relief (within the 8-floor statutory cap), mirroring Space/Lati's verified SI 5281 preliminary filing on adjacent Project 1960 (190 vs 160 units, +18.75%, 9 floors) and Shay-Hai's Stage A permit on Plots 12–15 (70 vs 54 units, +29.6%, 8 floors). Not yet certified for 1961.",
+        "plots": p1961_sheves["plots"],
+    }
     (OUT_DATA / "project1961-architecture.json").write_text(
         json.dumps(p1961, ensure_ascii=False), encoding="utf-8"
     )
-    print(f"  OK: {p1961['total_plots']} plots, {p1961['total_units']} units")
+    print(f"  OK: Base={p1961['total_units']}u, Sheves={p1961_sheves['total_units']}u across {p1961['total_plots']} plots")
 
     # 2. Context buildings GLBs (1960, Shay-Hai/other planned, CAD-extruded Public 801/201)
     print("[BUILDINGS v2] Compiling CAD-anchored Project 1960, Shay-Hai & CAD-extruded Public 801/201 GLBs...")
@@ -1378,6 +1407,76 @@ def main() -> int:
         "terrain": terrain_meta,
         "georeferencing": plan_data["georeferencing"],
         "asset_sizes_kb": glb_sizes,
+        "permit_registry": [
+            {
+                "id": "p1961",
+                "project_he": "פרויקט 1961 (מתחם 71087 • מגרשים 1, 3–8, 16)",
+                "project_en": "Project 1961 (Complex 71087 • Plots 1, 3–8, 16)",
+                "developer_he": "ספייס בניה וייזמות (לאטי)",
+                "developer_en": "Space Construction / Lati Group",
+                "base_units": 90,
+                "permitted_units": None,
+                "projected_sheves_units": 107,
+                "floors_above_ground": "עד 8 (תב״ע)",
+                "floors_above_ground_en": "Up to 8 (Taba)",
+                "status_he": "הוגשה בקשה (טרם הוסמך בתקן 5281)",
+                "status_en": "Application filed (not yet SI 5281 certified)",
+                "updated": "02/12/2026",
+                "source_url": "https://www.dira.moch.gov.il/71087/1961/ProjectInfo",
+                "confidence": "statutory_verified",
+            },
+            {
+                "id": "p1960",
+                "project_he": "פרויקט 1960 (מתחם 71088 • מגרשים 29–37)",
+                "project_en": "Project 1960 (Complex 71088 • Plots 29–37)",
+                "developer_he": "ספייס בניה וייזמות (לאטי)",
+                "developer_en": "Space Construction / Lati Group",
+                "base_units": 160,
+                "permitted_units": 190,
+                "projected_sheves_units": 190,
+                "floors_above_ground": "9 קומות (42,434 מ״ר)",
+                "floors_above_ground_en": "9 floors (42,434 m²)",
+                "status_he": "החלטת ועדה + תקן 5281 שלב מקדמי (+18.8% שבס)",
+                "status_en": "Committee decision + SI 5281 Prelim Cert (+18.8% Sheves)",
+                "updated": "16/02/2026",
+                "source_url": "https://data.gov.il/dataset/greenbuildings",
+                "confidence": "statutory_verified",
+            },
+            {
+                "id": "shay2421",
+                "project_he": "שכן שי־חי 2421 (גוש 12896 • מגרשים 12–15)",
+                "project_en": "Neighbor Shay-Hai 2421 (Gush 12896 • Plots 12–15)",
+                "developer_he": "שי־חי יזמות והשקעות",
+                "developer_en": "Shay-Hai Development",
+                "base_units": 54,
+                "permitted_units": 70,
+                "projected_sheves_units": 70,
+                "floors_above_ground": "8 קומות (14,438 מ״ר)",
+                "floors_above_ground_en": "8 floors (14,438 m²)",
+                "status_he": "תקן 5281 שלב א׳ — היתר (+29.6% שבס, דירוג אנרגטי A)",
+                "status_en": "SI 5281 Stage A Permit Cert (+29.6% Sheves, Energy A)",
+                "updated": "19/11/2026",
+                "source_url": "https://data.gov.il/dataset/greenbuildings",
+                "confidence": "statutory_verified",
+            },
+            {
+                "id": "infra",
+                "project_he": "תשתיות שכונת איילת הכרמל (שלב א׳2)",
+                "project_en": "Ayelet HaCarmel Infrastructure (Stage A2)",
+                "developer_he": "אור הגליל תשתיות ופיתוח בע״מ",
+                "developer_en": "Or HaGalil Infrastructure & Dev Ltd.",
+                "base_units": 0,
+                "permitted_units": 0,
+                "projected_sheves_units": 0,
+                "floors_above_ground": "עבודות עפר, כבישים וקירות תמך",
+                "floors_above_ground_en": "Earthworks, roads & retaining walls",
+                "status_he": "אתר בנייה פעיל (משרד העבודה, מס׳ 419492)",
+                "status_en": "Active construction site (Ministry of Labor #419492)",
+                "updated": "02/12/2026",
+                "source_url": "https://data.gov.il/dataset/b072e36c-a53b-49e1-be08-4a608fcf4638",
+                "confidence": "statutory_verified",
+            },
+        ],
         "plot_badges": plot_badges,
         "context_buildings": ctx_summaries,
         "sections": sections,

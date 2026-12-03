@@ -1,4 +1,4 @@
-import { Layers, Mountain, Satellite } from 'lucide-react';
+import { Building2, Layers, Mountain, Satellite } from 'lucide-react';
 import type { LayerVisibility } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { t, type TranslationKey } from '../i18n/translations';
@@ -21,6 +21,8 @@ export function LayersTab() {
   const setTerrainMode = useAppStore((s) => s.setTerrainMode);
   const visualStyle = useAppStore((s) => s.visualStyle);
   const setVisualStyle = useAppStore((s) => s.setVisualStyle);
+  const planMode = useAppStore((s) => s.planMode);
+  const setPlanMode = useAppStore((s) => s.setPlanMode);
   const satelliteOverlay = useAppStore((s) => s.satelliteOverlay);
   const setSatelliteOverlay = useAppStore((s) => s.setSatelliteOverlay);
   const layers = useAppStore((s) => s.layers);
@@ -28,6 +30,43 @@ export function LayersTab() {
 
   return (
     <div className="space-y-4">
+      {/* Project 1961 Unit Scenario: 2019 Base vs. Projected Sheves +19% */}
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+          <Building2 className="w-3.5 h-3.5 text-amber-400" />
+          <span>{t(lang, 'planScenarioHeading')}</span>
+        </div>
+        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-900/80 border border-slate-700/80">
+          <button
+            type="button"
+            onClick={() => setPlanMode('base_2019')}
+            className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              planMode === 'base_2019'
+                ? 'bg-blue-600 text-white shadow'
+                : 'text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            {t(lang, 'planBase2019')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setPlanMode('sheves_2026')}
+            className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              planMode === 'sheves_2026'
+                ? 'bg-amber-500 text-slate-950 font-bold shadow'
+                : 'text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            {t(lang, 'planSheves2026')}
+          </button>
+        </div>
+        {planMode === 'sheves_2026' && (
+          <p className="text-[10px] leading-snug text-amber-200/90 bg-amber-950/50 border border-amber-400/30 rounded-lg px-2.5 py-1.5">
+            {t(lang, 'planShevesNote')}
+          </p>
+        )}
+      </div>
+
       {/* Terrain surface mode */}
       <div className="space-y-1.5">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">

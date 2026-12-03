@@ -4,6 +4,7 @@ import type {
   CameraPresetId,
   Language,
   LayerVisibility,
+  PlanMode,
   SeasonId,
   SidebarTab,
   SightlineResult,
@@ -25,6 +26,7 @@ interface AppState {
   compassDeg: number;
   terrainMode: TerrainMode;
   visualStyle: VisualStyle;
+  planMode: PlanMode;
   satelliteOverlay: boolean;
   layers: LayerVisibility;
   season: SeasonId;
@@ -50,6 +52,7 @@ interface AppState {
   setCompassDeg: (deg: number) => void;
   setTerrainMode: (mode: TerrainMode) => void;
   setVisualStyle: (style: VisualStyle) => void;
+  setPlanMode: (mode: PlanMode) => void;
   setSatelliteOverlay: (on: boolean) => void;
   toggleLayer: (key: keyof LayerVisibility) => void;
   setSeason: (season: SeasonId) => void;
@@ -79,6 +82,7 @@ export const useAppStore = create<AppState>((set) => ({
   compassDeg: 0,
   terrainMode: initialUrl.terrain ?? 'proposed',
   visualStyle: initialUrl.style ?? 'concept',
+  planMode: initialUrl.plan ?? 'base_2019',
   satelliteOverlay: false,
   layers: {
     p1961: true,
@@ -141,6 +145,14 @@ export const useAppStore = create<AppState>((set) => ({
   setCompassDeg: (compassDeg) => set({ compassDeg }),
   setTerrainMode: (terrainMode) => set({ terrainMode }),
   setVisualStyle: (visualStyle) => set({ visualStyle }),
+  setPlanMode: (planMode) =>
+    set((s) => ({
+      planMode,
+      selectedAptId: null,
+      sightline: null,
+      cameraPreset: s.cameraPreset.startsWith('balcony') ? 'west_uphill' : s.cameraPreset,
+      cameraSeq: s.cameraPreset.startsWith('balcony') ? s.cameraSeq + 1 : s.cameraSeq,
+    })),
   setSatelliteOverlay: (satelliteOverlay) => set({ satelliteOverlay }),
   toggleLayer: (key) =>
     set((s) => ({ layers: { ...s.layers, [key]: !s.layers[key] } })),

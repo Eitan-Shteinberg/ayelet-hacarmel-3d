@@ -59,6 +59,78 @@ export function ProvenanceModal({ meta }: ProvenanceModalProps) {
             {t(lang, 'provDisclaimer')}
           </p>
 
+          {/* Verified Live Permit & SI 5281 Registry Tracker (Dec 2026) */}
+          {meta.permit_registry && meta.permit_registry.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="font-bold text-white text-xs">{t(lang, 'provPermitsHeading')}</h3>
+              <div className="space-y-2">
+                {meta.permit_registry.map((entry) => {
+                  const hasPermittedDelta =
+                    entry.permitted_units !== null &&
+                    entry.base_units > 0 &&
+                    entry.permitted_units > entry.base_units;
+                  const delta = hasPermittedDelta
+                    ? (entry.permitted_units as number) - entry.base_units
+                    : 0;
+                  const deltaPct = hasPermittedDelta
+                    ? Math.round((delta / entry.base_units) * 100)
+                    : 0;
+                  return (
+                    <div
+                      key={entry.id}
+                      className="rounded-xl bg-slate-900/80 border border-slate-700/70 p-3 space-y-1.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-white">
+                          {lang === 'he' ? entry.project_he : entry.project_en}
+                        </span>
+                        <ConfidenceBadge tier={entry.confidence} lang={lang} />
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-300">
+                        <span>{lang === 'he' ? entry.developer_he : entry.developer_en}</span>
+                        {entry.base_units > 0 && (
+                          <span dir="ltr" className="inline-block font-mono text-sky-300">
+                            {entry.base_units}
+                            {entry.permitted_units !== null
+                              ? ` → ${entry.permitted_units}`
+                              : ` (~${entry.projected_sheves_units})`}
+                            {hasPermittedDelta && (
+                              <span className="text-amber-300 ml-1">
+                                (+{delta} / +{deltaPct}%)
+                              </span>
+                            )}
+                          </span>
+                        )}
+                        <span className="text-emerald-300">
+                          {lang === 'he'
+                            ? entry.floors_above_ground
+                            : entry.floors_above_ground_en}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-300 leading-snug">
+                        {lang === 'he' ? entry.status_he : entry.status_en}
+                      </p>
+                      <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                        <span>
+                          {lang === 'he' ? 'עודכן:' : 'Updated:'} {entry.updated}
+                        </span>
+                        <a
+                          href={entry.source_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-sky-400 hover:underline"
+                        >
+                          <span>{lang === 'he' ? 'מקור ממשלתי' : 'Official Source'}</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Geodetic & Georeferencing Accuracy Metrics */}
           <div className="space-y-2">
             <h3 className="font-bold text-white text-xs">{t(lang, 'provMetricsHeading')}</h3>

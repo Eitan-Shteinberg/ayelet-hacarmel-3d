@@ -78,11 +78,13 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
       if (apt) {
         const [bx, by, bz] = cameraPreset === 'balcony_west' ? apt.balcony_world_3js : apt.east_world_3js;
         const dirX = cameraPreset === 'balcony_west' ? -1 : 1;
-        // Stand right on the terrace edge with target only 0.45m ahead -> natural Street-View head-turning!
-        const camPos: [number, number, number] = [bx + dirX * 1.4, by, bz];
+        // Position eye just past the outer terrace rail so the handrail never slices the lower lens
+        const railClearOffset =
+          cameraPreset === 'balcony_west' ? Math.max(1.85, apt.terrace_depth_m * 0.5 + 0.35) : 1.4;
+        const camPos: [number, number, number] = [bx + dirX * railClearOffset, by + 0.15, bz];
         const lookAt: [number, number, number] = [
           camPos[0] + dirX * 0.45,
-          by + (cameraPreset === 'balcony_west' ? -0.04 : 0.06),
+          camPos[1] + (cameraPreset === 'balcony_west' ? -0.04 : 0.06),
           bz,
         ];
         applyCameraTarget(camPos, lookAt, true);

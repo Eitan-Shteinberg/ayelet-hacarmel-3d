@@ -1,6 +1,7 @@
 export type Language = 'he' | 'en';
 export type TerrainMode = 'proposed' | 'existing';
 export type VisualStyle = 'concept' | 'zoning';
+export type PlanMode = 'base_2019' | 'sheves_2026';
 export type SeasonId = 'summer' | 'equinox' | 'winter';
 export type SidebarTab = 'layers' | 'sun' | 'sections';
 export type CameraActionType = 'zoomIn' | 'zoomOut' | 'alignNorth' | 'resetView';
@@ -63,7 +64,7 @@ export interface ApartmentSlot {
   rel_street_floors: number;
   elevation_asl_m: number;
   eye_height_asl_m: number;
-  wing: 'N' | 'S' | 'full';
+  wing: 'N' | 'S' | 'C' | 'full';
   label_he: string;
   label_en: string;
   slot_type: 'garden' | 'terraced' | 'small_20pct' | 'penthouse';
@@ -90,6 +91,7 @@ export interface Plot1961 {
   statutory: {
     zone: string;
     units: number;
+    base_units?: number;
     primary_sqm: number;
     service_above_sqm: number;
     service_below_sqm: number;
@@ -115,6 +117,17 @@ export interface Plot1961 {
   apartments: ApartmentSlot[];
 }
 
+export interface ShevesScenarioData {
+  total_units: number;
+  bonus_units: number;
+  bonus_pct: number;
+  lottery_units: number;
+  market_units: number;
+  basis_he: string;
+  basis_en: string;
+  plots: Plot1961[];
+}
+
 export interface Project1961Data {
   lottery_id: string;
   complex_id: string;
@@ -128,6 +141,25 @@ export interface Project1961Data {
   market_units: number;
   price_per_sqm_nis: number;
   plots: Plot1961[];
+  sheves_scenario?: ShevesScenarioData;
+}
+
+export interface PermitRegistryEntry {
+  id: string;
+  project_he: string;
+  project_en: string;
+  developer_he: string;
+  developer_en: string;
+  base_units: number;
+  permitted_units: number | null;
+  projected_sheves_units: number;
+  floors_above_ground: string;
+  floors_above_ground_en: string;
+  status_he: string;
+  status_en: string;
+  updated: string;
+  source_url: string;
+  confidence: ConfidenceTier;
 }
 
 export interface PlotBadge {
@@ -188,6 +220,7 @@ export interface SceneMetadata {
     survey_vs_copernicus_median_offset_m: number;
   };
   plot_badges: PlotBadge[];
+  permit_registry?: PermitRegistryEntry[];
   sections: SectionProfile[];
   camera_presets: Record<string, { pos: [number, number, number]; target: [number, number, number] }>;
   provenance: ProvenanceEntry[];

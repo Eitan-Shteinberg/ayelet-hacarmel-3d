@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type {
   OsmBuildingInstance,
@@ -8,7 +8,7 @@ import type {
 } from './types';
 import { useAppStore } from './store/useAppStore';
 import { t } from './i18n/translations';
-import { encodeUrlState } from './lib/geo';
+import { encodeUrlState, resolveActiveProject1961 } from './lib/geo';
 import { SceneCanvas } from './scene/SceneCanvas';
 import { TopBar } from './components/TopBar';
 import { PlotQuickBar } from './components/PlotQuickBar';
@@ -42,6 +42,7 @@ export function App() {
   const cameraPreset = useAppStore((s) => s.cameraPreset);
   const terrainMode = useAppStore((s) => s.terrainMode);
   const visualStyle = useAppStore((s) => s.visualStyle);
+  const planMode = useAppStore((s) => s.planMode);
   const season = useAppStore((s) => s.season);
   const sunHour = useAppStore((s) => s.sunHour);
 
@@ -101,12 +102,41 @@ export function App() {
       view: cameraPreset,
       terrain: terrainMode,
       style: visualStyle,
+      plan: planMode,
       season,
       hour: sunHour,
     });
     const nextUrl = `${window.location.pathname}${query}`;
     window.history.replaceState(null, '', nextUrl);
-  }, [lang, selectedPlot, selectedAptId, cameraPreset, terrainMode, visualStyle, season, sunHour]);
+  }, [lang, selectedPlot, selectedAptId, cameraPreset, terrainMode, visualStyle, planMode, season, sunHour]);
+
+  const activeP1961 = useMemo(
+    () => (p1961 ? resolveActiveProject1961(p1961, planMode) : null),
+    [p1961, planMode]
+  );
+
+  const activeMeta = useMemo(() => {
+    if (!meta || !activeP1961 || planMode !== 'sheves_2026') return meta;
+    const byPlot = new Map(activeP1961.plots.map((pl) => [pl.plot, pl]));
+    return {
+      ...meta,
+      plot_badges: meta.plot_badges.map((b) => {
+        if (b.group !== 'lottery_1961') return b;
+        const pl = byPlot.get(b.plot);
+        if (!pl) return b;
+        const maxRoof = Math.max(...pl.buildings.map((bl) => bl.roof_peak_asl_m));
+        return {
+          ...b,
+          units: pl.statutory.units,
+          pos_3js: [b.pos_3js[0], Number((maxRoof + 4.0).toFixed(2)), b.pos_3js[2]] as [
+            number,
+            number,
+            number,
+          ],
+        };
+      }),
+    };
+  }, [meta, activeP1961, planMode]);
 
   const handleCopyShareUrl = useCallback(() => {
     navigator.clipboard?.writeText(window.location.href).catch(() => {});
@@ -120,7 +150,7 @@ export function App() {
     );
   }
 
-  if (!meta || !p1961) {
+  if (!activeMeta || !activeP1961) {
     return (
       <div className="w-full h-full flex flex-col items-center justify-center bg-slate-950 text-slate-200 gap-3">
         <Loader2 className="w-8 h-8 text-sky-400 animate-spin" />
@@ -134,8 +164,8 @@ export function App() {
       {/* Unobstructed Full-Bleed Interactive 3D Viewport */}
       <main className="w-full h-full">
         <SceneCanvas
-          meta={meta}
-          p1961={p1961}
+          meta={activeMeta}
+          p1961={activeP1961}
           osmBuildings={osmBuildings}
           trees={trees}
           isMobile={isMobile}
@@ -146,22 +176,22 @@ export function App() {
       <TopBar isMobile={isMobile} onCopyShareUrl={handleCopyShareUrl} />
 
       {/* First-Person Balcony HUD (only visible when standing on a balcony) */}
-      <BalconyHud p1961={p1961} />
+      <BalconyHud p1961={activeP1961} />
 
       {/* Compact Focused Plot & Floor Card (only visible when a plot is selected) */}
-      <PlotInspectorCard p1961={p1961} isMobile={isMobile} />
+      <PlotInspectorCard p1961={activeP1961} isMobile={isMobile} />
 
       {/* On-Demand Unified Tools Drawer (Layers, Sun, Section, Sources — hidden by default) */}
-      <ToolsDrawer meta={meta} isMobile={isMobile} />
+      <ToolsDrawer meta={activeMeta} isMobile={isMobile} />
 
       {/* Interactive Compass, Zoom +/- & Mouse/Keyboard Controls Guide */}
       <NavigationHud isMobile={isMobile} />
 
       {/* Sleek Single-Row 8-Plot Quick Selector at Bottom Center */}
-      <PlotQuickBar p1961={p1961} />
+      <PlotQuickBar p1961={activeP1961} />
 
       {/* Data Provenance & Geodetic Accuracy Modal */}
-      <ProvenanceModal meta={meta} />
+      <ProvenanceModal meta={activeMeta} />
     </div>
   );
 }

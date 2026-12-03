@@ -6,7 +6,14 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
   const compassDeg = useAppStore((s) => s.compassDeg);
   const helpOpen = useAppStore((s) => s.helpOpen);
   const setHelpOpen = useAppStore((s) => s.setHelpOpen);
+  const selectedPlot = useAppStore((s) => s.selectedPlot);
+  const toolsOpen = useAppStore((s) => s.toolsOpen);
   const triggerCameraAction = useAppStore((s) => s.triggerCameraAction);
+
+  // On mobile, tuck away floating nav buttons while an inspector/tools sheet occupies the lower half
+  if (isMobile && (selectedPlot !== null || toolsOpen)) {
+    return null;
+  }
 
   return (
     <>
