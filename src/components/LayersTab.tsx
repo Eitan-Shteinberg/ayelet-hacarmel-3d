@@ -12,6 +12,7 @@ const LAYER_ITEMS: { key: keyof LayerVisibility; labelKey: TranslationKey; swatc
   { key: 'osmExisting', labelKey: 'layerOsm', swatch: 'bg-zinc-300 border-zinc-100' },
   { key: 'trees', labelKey: 'layerTrees', swatch: 'bg-emerald-600 border-emerald-300' },
   { key: 'plotBadges', labelKey: 'layerBadges', swatch: 'bg-sky-500 border-white' },
+  { key: 'contextBadges', labelKey: 'layerContextBadges', swatch: 'bg-amber-500 border-amber-200' },
 ];
 
 export function LayersTab() {

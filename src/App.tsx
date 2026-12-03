@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Building2, Layers, Loader2, Sun } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import type {
   OsmBuildingInstance,
   Project1961Data,
   SceneMetadata,
-  SidebarTab,
   TreeTuple,
 } from './types';
 import { useAppStore } from './store/useAppStore';
@@ -12,11 +11,11 @@ import { t } from './i18n/translations';
 import { encodeUrlState } from './lib/geo';
 import { SceneCanvas } from './scene/SceneCanvas';
 import { TopBar } from './components/TopBar';
-import { ExplorerTab } from './components/ExplorerTab';
-import { LayersTab } from './components/LayersTab';
-import { AnalysisTab } from './components/AnalysisTab';
+import { PlotQuickBar } from './components/PlotQuickBar';
+import { PlotInspectorCard } from './components/PlotInspectorCard';
+import { ToolsDrawer } from './components/ToolsDrawer';
+import { NavigationHud } from './components/NavigationHud';
 import { BalconyHud } from './components/BalconyHud';
-import { MobileBottomSheet } from './components/MobileBottomSheet';
 import { ProvenanceModal } from './components/ProvenanceModal';
 
 const BASE = import.meta.env.BASE_URL;
@@ -38,9 +37,6 @@ function useIsMobile() {
 export function App() {
   const isMobile = useIsMobile();
   const lang = useAppStore((s) => s.lang);
-  const activeTab = useAppStore((s) => s.activeTab);
-  const setActiveTab = useAppStore((s) => s.setActiveTab);
-  const sidebarOpen = useAppStore((s) => s.sidebarOpen);
   const selectedPlot = useAppStore((s) => s.selectedPlot);
   const selectedAptId = useAppStore((s) => s.selectedAptId);
   const cameraPreset = useAppStore((s) => s.cameraPreset);
@@ -55,14 +51,12 @@ export function App() {
   const [trees, setTrees] = useState<TreeTuple[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  // Sync HTML dir & lang attributes dynamically for flawless Hebrew RTL / English LTR
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'he' ? 'rtl' : 'ltr';
     document.title = t(lang, 'appTitle');
   }, [lang]);
 
-  // Progressive static JSON data load (hero 1961 + metadata first, context right alongside)
   useEffect(() => {
     let alive = true;
     Promise.all([
@@ -84,7 +78,6 @@ export function App() {
         if (alive) setLoadError(String(err));
       });
 
-    // Stream background context instances asynchronously
     fetch(`${BASE}data/osm-buildings.json`)
       .then((r) => (r.ok ? r.json() : []))
       .then((d) => alive && setOsmBuildings(d))
@@ -100,7 +93,6 @@ export function App() {
     };
   }, []);
 
-  // Keep shareable URL query state cleanly synced
   useEffect(() => {
     const query = encodeUrlState({
       lang,
@@ -137,15 +129,9 @@ export function App() {
     );
   }
 
-  const tabs: { id: SidebarTab; key: 'tabExplore' | 'tabLayers' | 'tabAnalysis'; Icon: typeof Building2 }[] = [
-    { id: 'explore', key: 'tabExplore', Icon: Building2 },
-    { id: 'layers', key: 'tabLayers', Icon: Layers },
-    { id: 'analysis', key: 'tabAnalysis', Icon: Sun },
-  ];
-
   return (
     <div className="relative w-full h-[100dvh] overflow-hidden bg-slate-950">
-      {/* Full-Bleed Interactive 3D Viewport */}
+      {/* Unobstructed Full-Bleed Interactive 3D Viewport */}
       <main className="w-full h-full">
         <SceneCanvas
           meta={meta}
@@ -156,48 +142,25 @@ export function App() {
         />
       </main>
 
-      {/* Top Navigation & Camera Preset Bar */}
+      {/* Minimal Floating Top Bar */}
       <TopBar isMobile={isMobile} onCopyShareUrl={handleCopyShareUrl} />
 
-      {/* Balcony First-Person Elevator / Aspect HUD */}
+      {/* First-Person Balcony HUD (only visible when standing on a balcony) */}
       <BalconyHud p1961={p1961} />
 
-      {/* Desktop Collapsible Side Inspector (Right in RTL, Left in LTR via inset-inline-start) */}
-      {!isMobile && sidebarOpen && (
-        <aside className="fixed top-[72px] bottom-4 start-4 z-20 w-[352px] glass-panel rounded-3xl shadow-2xl flex flex-col overflow-hidden">
-          <div className="p-2 border-b border-slate-700/70 grid grid-cols-3 gap-1 shrink-0">
-            {tabs.map(({ id, key, Icon }) => {
-              const active = activeTab === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setActiveTab(id)}
-                  className={`py-2 px-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    active
-                      ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
-                      : 'text-slate-300 hover:bg-slate-800/80'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{t(lang, key)}</span>
-                </button>
-              );
-            })}
-          </div>
+      {/* Compact Focused Plot & Floor Card (only visible when a plot is selected) */}
+      <PlotInspectorCard p1961={p1961} isMobile={isMobile} />
 
-          <div className="flex-1 overflow-y-auto custom-scroll p-3.5">
-            {activeTab === 'explore' && <ExplorerTab p1961={p1961} />}
-            {activeTab === 'layers' && <LayersTab />}
-            {activeTab === 'analysis' && <AnalysisTab meta={meta} />}
-          </div>
-        </aside>
-      )}
+      {/* On-Demand Unified Tools Drawer (Layers, Sun, Section, Sources — hidden by default) */}
+      <ToolsDrawer meta={meta} isMobile={isMobile} />
 
-      {/* Mobile Thumb-Zone 3-State Bottom Sheet */}
-      {isMobile && <MobileBottomSheet meta={meta} p1961={p1961} />}
+      {/* Interactive Compass, Zoom +/- & Mouse/Keyboard Controls Guide */}
+      <NavigationHud isMobile={isMobile} />
 
-      {/* Data Provenance, Georeferencing Accuracy & Inquiry Modal */}
+      {/* Sleek Single-Row 8-Plot Quick Selector at Bottom Center */}
+      <PlotQuickBar p1961={p1961} />
+
+      {/* Data Provenance & Geodetic Accuracy Modal */}
       <ProvenanceModal meta={meta} />
     </div>
   );

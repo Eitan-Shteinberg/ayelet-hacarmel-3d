@@ -1,0 +1,42 @@
+import type { Project1961Data } from '../types';
+import { useAppStore } from '../store/useAppStore';
+
+export function PlotQuickBar({ p1961 }: { p1961: Project1961Data }) {
+  const lang = useAppStore((s) => s.lang);
+  const selectedPlot = useAppStore((s) => s.selectedPlot);
+  const selectPlot = useAppStore((s) => s.selectPlot);
+  const cameraPreset = useAppStore((s) => s.cameraPreset);
+
+  // Hide quick bar when user is standing inside Balcony POV for 100% pure view
+  if (cameraPreset === 'balcony_west' || cameraPreset === 'balcony_east') {
+    return null;
+  }
+
+  return (
+    <div className="fixed bottom-3 inset-x-0 z-20 pointer-events-none flex justify-center px-3 safe-bottom">
+      <div className="glass-panel pointer-events-auto rounded-full px-2.5 py-1.5 shadow-2xl flex items-center gap-1 max-w-[96vw] overflow-x-auto">
+        <span className="text-[11px] font-semibold text-slate-300 px-1.5 whitespace-nowrap shrink-0">
+          {lang === 'he' ? 'מגרשי 1961:' : '1961 Plots:'}
+        </span>
+        {p1961.plots.map((p) => {
+          const active = selectedPlot === p.plot;
+          return (
+            <button
+              key={p.plot}
+              type="button"
+              onClick={() => selectPlot(active ? null : p.plot)}
+              className={`min-w-[30px] h-7 px-2 rounded-full text-xs font-bold transition-all cursor-pointer shrink-0 ${
+                active
+                  ? 'bg-blue-600 text-white shadow-md shadow-blue-600/40 ring-1 ring-sky-300'
+                  : 'bg-slate-800/80 text-slate-200 hover:bg-slate-700'
+              }`}
+              title={`${lang === 'he' ? 'מגרש' : 'Plot'} ${p.plot} (${p.statutory.units} ${lang === 'he' ? 'יח״ד' : 'units'})`}
+            >
+              {p.plot}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

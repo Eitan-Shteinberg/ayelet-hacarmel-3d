@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-03T04:18:26.272077+00:00",
+  "generated_utc": "2026-12-03T04:42:24.687902+00:00",
   "site": {
     "name_he": "איילת הכרמל, טירת כרמל",
     "name_en": "Ayelet HaCarmel, Tirat Carmel",
@@ -94,8 +94,8 @@
     "terrain-regional.glb": 1141.7,
     "roundabouts.glb": 12.4,
     "terrain-regional.webp": 76.2,
-    "buildings-1960.glb": 150.1,
-    "buildings-planned-other.glb": 233.8,
+    "buildings-1960.glb": 192.6,
+    "buildings-planned-other.glb": 297.6,
     "buildings-public.glb": 65.3,
     "retaining-walls.glb": 12.7
   },
@@ -107,7 +107,7 @@
       "prototype": "E6-DW",
       "pos_3js": [
         -59.98,
-        107.5,
+        107.4,
         -61.19
       ]
     },

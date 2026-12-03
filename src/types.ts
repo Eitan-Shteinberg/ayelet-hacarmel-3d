@@ -2,7 +2,8 @@ export type Language = 'he' | 'en';
 export type TerrainMode = 'proposed' | 'existing';
 export type VisualStyle = 'concept' | 'zoning';
 export type SeasonId = 'summer' | 'equinox' | 'winter';
-export type SidebarTab = 'explore' | 'layers' | 'analysis';
+export type SidebarTab = 'layers' | 'sun' | 'sections';
+export type CameraActionType = 'zoomIn' | 'zoomOut' | 'alignNorth' | 'resetView';
 export type SheetSnap = 'peek' | 'half' | 'full';
 export type CameraPresetId =
   | 'overview'
@@ -220,4 +221,5 @@ export interface LayerVisibility {
   osmExisting: boolean;
   trees: boolean;
   plotBadges: boolean;
+  contextBadges: boolean;
 }

@@ -114,7 +114,17 @@ function TexturedTerrainMesh({
     });
   }, [clonedScene, activeTex, clippingPlanes]);
 
-  return <primitive object={clonedScene} />;
+  const flyToPoint = useAppStore((s) => s.flyToPoint);
+
+  return (
+    <primitive
+      object={clonedScene}
+      onDoubleClick={(e: { stopPropagation: () => void; point: THREE.Vector3 }) => {
+        e.stopPropagation();
+        flyToPoint([e.point.x, e.point.y, e.point.z]);
+      }}
+    />
+  );
 }
 
 function RoundaboutsMesh({ clippingPlanes }: { clippingPlanes: THREE.Plane[] }) {

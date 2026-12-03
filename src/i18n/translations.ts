@@ -99,7 +99,8 @@ export const TRANSLATIONS = {
     layerWalls: 'קירות תומכים ופיתוח',
     layerOsm: 'טירת כרמל הקיימת (865 מבני OSM)',
     layerTrees: 'חורש הכרמל וצמחייה',
-    layerBadges: 'תוויות מספרי מגרשים',
+    layerBadges: 'תוויות מגרשי 1961',
+    layerContextBadges: 'תוויות מגרשי 1960 וציבור',
     // Analysis tab
     sunHeading: 'סימולציית שמש וצל (טירת כרמל)',
     seasonSummer: 'קיץ (21 ביוני)',
@@ -227,7 +228,8 @@ export const TRANSLATIONS = {
     layerWalls: 'Limestone Retaining Walls',
     layerOsm: 'Existing Tirat Carmel (865 OSM Buildings)',
     layerTrees: 'Mount Carmel Forest & Trees',
-    layerBadges: 'Plot Number Badges',
+    layerBadges: 'Project 1961 Plot Labels',
+    layerContextBadges: 'Project 1960 & Civic Labels',
     // Analysis tab
     sunHeading: 'Real Solar & Shadow Study (Tirat Carmel)',
     seasonSummer: 'Summer (Jun 21)',

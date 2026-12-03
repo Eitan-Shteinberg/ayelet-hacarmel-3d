@@ -20,7 +20,7 @@ export function SightlineAnalyzer({ p1961, osmCount }: SightlineAnalyzerProps) {
   const selectedAptId = useAppStore((s) => s.selectedAptId);
   const layers = useAppStore((s) => s.layers);
   const terrainMode = useAppStore((s) => s.terrainMode);
-  const activeTab = useAppStore((s) => s.activeTab);
+  const toolsOpen = useAppStore((s) => s.toolsOpen);
   const cameraPreset = useAppStore((s) => s.cameraPreset);
   const setSightline = useAppStore((s) => s.setSightline);
 
@@ -148,7 +148,7 @@ export function SightlineAnalyzer({ p1961, osmCount }: SightlineAnalyzerProps) {
   }, [selectedApt, layers, terrainMode, osmCount, scene, camera, setSightline]);
 
   // Draw subtle sightline rays when inspecting an apartment (hidden inside balcony POV so view is unobstructed)
-  if (rays.length === 0 || cameraPreset.startsWith('balcony') || activeTab === 'layers') {
+  if (rays.length === 0 || cameraPreset.startsWith('balcony') || toolsOpen) {
     return null;
   }
 

@@ -55,23 +55,38 @@ def main() -> int:
             if b["floors"] > p["statutory"]["max_floors"]:
                 errors.append(f"Plot {pid} bldg {b['code']}: floors {b['floors']} > max {p['statutory']['max_floors']}")
 
-            # Check foundation anchoring against proposed terrain at all 4 corners (zero floating!)
+            # Check EVERY structural slab & parking volume has continuous solid support down to terrain (ZERO floating backs!)
             cx, cn = b["center_local"]
             ang = b["angle_rad"]
             ca, sa = math.cos(ang), math.sin(ang)
-            fnd = next((v for v in b["volumes"] if v["kind"] == "foundation"), None)
-            if fnd is None:
-                errors.append(f"Plot {pid} bldg {b['code']}: missing foundation volume")
-            else:
-                for u in (fnd["u0"], fnd["u1"]):
-                    for v in (fnd["v0"], fnd["v1"]):
-                        wx = cx + u * ca - v * sa
-                        wn = cn + u * sa + v * ca
-                        gz = float(itp_prop([[wn, wx]])[0])
-                        if fnd["y0"] > gz - 0.5:
-                            errors.append(
-                                f"Plot {pid} bldg {b['code']}: foundation bottom {fnd['y0']}m above terrain {gz:.2f}m at ({wx:.1f},{wn:.1f})"
-                            )
+            solid_vols = [v for v in b["volumes"] if v["kind"] in ("foundation", "parking", "unit_slab", "core")]
+            for vol in solid_vols:
+                if vol["kind"] not in ("unit_slab", "parking"):
+                    continue
+                y_need = vol["y0"]
+                # Sample east-rear edge and center points of this volume
+                for u_chk in (vol["u0"] + 0.5, 0.5 * (vol["u0"] + vol["u1"]), vol["u1"] - 0.5):
+                    v_chk = 0.5 * (vol["v0"] + vol["v1"])
+                    wx = cx + u_chk * ca - v_chk * sa
+                    wn = cn + u_chk * sa + v_chk * ca
+                    gz = float(itp_prop([[wn, wx]])[0])
+                    if y_need <= gz + 0.25:
+                        continue  # Already resting directly in/on terrain
+                    # Verify a continuous vertical chain of solid volumes supports (u_chk, v_chk) from gz down to y_need
+                    intervals = []
+                    for sv in solid_vols:
+                        if sv["u0"] - 0.3 <= u_chk <= sv["u1"] + 0.3 and sv["v0"] - 0.3 <= v_chk <= sv["v1"] + 0.3:
+                            intervals.append((sv["y0"], sv["y1"]))
+                    intervals.sort()
+                    covered_hi = gz - 0.5
+                    for a, b_hi in intervals:
+                        if a <= covered_hi + 0.35:
+                            covered_hi = max(covered_hi, b_hi)
+                    if covered_hi < y_need - 0.35:
+                        errors.append(
+                            f"Plot {pid} bldg {b['code']} {vol['kind']} (u={u_chk:.1f}, y0={y_need:.1f}m): "
+                            f"FLOATING GAP! Supported only up to {covered_hi:.1f}m (ground={gz:.1f}m)"
+                        )
 
     if found_1961 != expected_1961:
         errors.append(f"Project 1961 plot/unit mismatch: got {found_1961}, expected {expected_1961}")

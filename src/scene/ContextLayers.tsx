@@ -308,9 +308,10 @@ function PlotBadgesLayer({ badges }: { badges: PlotBadge[] }) {
 
   const visibleBadges = badges.filter((b) => {
     if (b.group === 'lottery_1961') return layers.p1961;
+    if (!layers.contextBadges) return false;
     if (b.group === 'lottery_1960') return layers.p1960;
     if (b.group === 'commercial_public' || b.group === 'public_institution') return layers.publicSites;
-    return false; // Keep map crisp — show hero 1961, 1960, and civic landmarks 801/201
+    return false;
   });
 
   return (

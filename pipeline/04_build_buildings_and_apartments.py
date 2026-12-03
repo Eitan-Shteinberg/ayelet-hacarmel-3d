@@ -344,9 +344,8 @@ def build_project_1961_architecture(
         avg_primary = rights["primary_sqm"] / rights["units"]
 
         if num == "1":
-            # Plot 1: Twin E6-DW buildings (1A North, 1B South) anchored to exact 4_1.pdf CAD bounds:
-            # cu0=-6.6..cu1=+10.8 (17.4m depth, preserving 8m western private gardens!), cv0=-30.1..cv1=+29.9!
-            gap_mid = 8.4  # Exact landscaped courtyard gap between 1A & 1B from 4_1.pdf
+            # Plot 1: Twin E6-DW buildings (1A North, 1B South) anchored to exact 4_1.pdf CAD bounds
+            gap_mid = 8.4
             bldg_w = (cad_width - gap_mid) * 0.5
             half_w = bldg_w * 0.5
             v_offsets = [cv1 - half_w, cv0 + half_w]
@@ -354,42 +353,55 @@ def build_project_1961_architecture(
 
             for b_idx, ((b_code, b_he, b_en), v_center) in enumerate(zip(bldg_labels, v_offsets)):
                 bx_w, bn_w = local_to_world_2d(cx, cn, angle_rad, cu0, v_center)
-                bx_e, bn_e = local_to_world_2d(cx, cn, angle_rad, u_max - 2.5, v_center)
+                bx_e, bn_e = local_to_world_2d(cx, cn, angle_rad, u_max - 2.0, v_center)
                 gz_w = terrain.proposed(bx_w, bn_w)
                 gz_e = terrain.proposed(bx_e, bn_e)
 
-                # Entrance datum 0.00 = lowest dwelling floor (~79.5m in Section 4-4)
-                z_datum = round(gz_w + 0.5, 2)
-                street_z = round(max(gz_e, z_datum + 8.6), 2)
-                podium_floor = round(street_z - 3.2, 2)
+                # Entrance datum 0.00 = lowest western garden dwelling (~0.4m above west ground)
+                z_datum = round(gz_w + 0.4, 2)
+                # True Street 5 elevation at east side (no artificial floating above actual street!)
+                street_z = round(gz_e, 2)
+                podium_floor = round(min(street_z - 0.1, z_datum + 2 * FLOOR_H - 3.0), 2)
+                podium_top = round(podium_floor + 3.1, 2)
+                deep_base = round(min(gz_w, gz_e) - 5.0, 2)
 
                 volumes = []
-                # Deep stone plinth/foundation anchoring cleanly into slope
+                # Solid full-footprint hillside foundation plinth anchoring deeply below ground
                 volumes.append({
                     "kind": "foundation",
-                    "u0": round(cu0 - 2.4, 2), "u1": round(cu1 + 1.0, 2),
+                    "u0": round(cu0 - 2.4, 2), "u1": round(u_max - 2.0, 2),
                     "v0": round(v_center - half_w, 2), "v1": round(v_center + half_w, 2),
-                    "y0": round(gz_w - 4.2, 2), "y1": round(z_datum, 2),
+                    "y0": deep_base, "y1": round(max(z_datum, podium_floor), 2),
                 })
-                # East covered parking podium flush with Street 5
+                # East covered parking podium seated SOLIDLY on the foundation plinth (zero air gap!)
                 volumes.append({
                     "kind": "parking",
-                    "u0": round(cu0 + 0.45 * cad_depth, 2), "u1": round(u_max - 2.2, 2),
+                    "u0": round(cu0 + 0.42 * cad_depth, 2), "u1": round(u_max - 2.0, 2),
                     "v0": round(v_center - half_w, 2), "v1": round(v_center + half_w, 2),
-                    "y0": round(podium_floor, 2), "y1": round(podium_floor + 3.1, 2),
+                    "y0": round(podium_floor, 2), "y1": podium_top,
                     "garage_side": "east",
                 })
 
-                # 6 terraced levels inside exact CAD footprint cu0..cu1 (Section 4-4: דירה 01..06)
+                # 6 terraced levels: west front steps back cleanly; east back is SOLID down to podium/hillside!
                 floor_profiles = [
                     # (f_num, frac0, frac1, t_dep, is_gdn, is_ph, rooms, sqm_est)
-                    (1, 0.00, 0.62, 4.6, True,  False, "4–5", "115–135"),
-                    (2, 0.08, 0.68, 3.2, False, False, "3",   "68–80"),
+                    (1, 0.00, 0.52, 4.6, True,  False, "4–5", "115–135"),
+                    (2, 0.08, 0.56, 3.2, False, False, "3",   "68–80"),
                     (3, 0.14, 1.00, 3.2, False, False, "5",   "125–145"),
-                    (4, 0.24, 0.98, 3.0, False, False, "4–5", "115–135"),
-                    (5, 0.30, 0.96, 2.8, False, False, "4–5", "115–135"),
-                    (6, 0.38, 0.92, 3.4, False, True,  "5",   "120–140"),
+                    (4, 0.24, 1.00, 3.0, False, False, "4–5", "115–135"),
+                    (5, 0.30, 0.98, 2.8, False, False, "4–5", "115–135"),
+                    (6, 0.38, 0.96, 3.4, False, True,  "5",   "120–140"),
                 ]
+                # Ensure solid structural backing under Floor 3's east span up to fy0(3)
+                f3_y0 = round(z_datum + 2 * FLOOR_H, 2)
+                if f3_y0 > podium_top - 0.1:
+                    volumes.append({
+                        "kind": "foundation",
+                        "u0": round(cu0 + 0.42 * cad_depth, 2), "u1": round(cu1, 2),
+                        "v0": round(v_center - half_w, 2), "v1": round(v_center + half_w, 2),
+                        "y0": deep_base, "y1": f3_y0,
+                    })
+
                 for f_num, f0, f1, t_dep, is_gdn, is_ph, rooms, sqm_est in floor_profiles:
                     fy0 = round(z_datum + (f_num - 1) * FLOOR_H, 2)
                     fy1 = round(fy0 + FLOOR_H, 2)
@@ -440,7 +452,7 @@ def build_project_1961_architecture(
                 volumes.append({
                     "kind": "vault_roof",
                     "u0": round(cu0 + 0.36 * cad_depth, 2),
-                    "u1": round(cu0 + 0.94 * cad_depth, 2),
+                    "u1": round(cu0 + 0.96 * cad_depth, 2),
                     "v0": round(v_center - half_w * 0.78, 2),
                     "v1": round(v_center + half_w * 0.78, 2),
                     "y0": top_y,
@@ -465,34 +477,49 @@ def build_project_1961_architecture(
                 })
 
         elif num in ("3", "4", "5", "6", "7"):
-            # Plots 3-7: Exact CAD-anchored U/H-shaped terraced buildings descending west from Street 3!
-            # Plot 3 (22.9m), Plot 4 (25.8m), Plots 5-7 (29.5m) exact CAD depths + asymmetric setbacks!
+            # Plots 3-7: Exact CAD-anchored downhill terraced buildings descending west from Street 3!
+            # East (street-facing) side is a SOLID grounded hillside podium + vertical rear wall — ZERO air gaps!
             n_levels = rights["units"] // 2
             z_datum = round(z_west + 0.3, 2)
-            street_z = round(max(z_east, z_datum + (n_levels - 2) * FLOOR_H), 2)
+            # True Street 3 grade at east boundary (sample right at east plot edge)
+            sx_e, sn_e = local_to_world_2d(cx, cn, angle_rad, u_max - 0.5, cad_vc)
+            street_z = round(max(z_east, terrain.proposed(sx_e, sn_e)), 2)
             podium_y0 = round(street_z - 0.2, 2)
+            podium_top = round(podium_y0 + 3.1, 2)
+            deep_base = round(min(z_west, z_east) - 5.5, 2)
 
             v_mid_plot = cad_vc
             half_v = 0.5 * cad_width
             core_half_v = 2.5
 
             volumes = []
+            # 1) Full-footprint west foundation plinth up to z_datum
             volumes.append({
                 "kind": "foundation",
-                "u0": round(cu0 - 2.0, 2), "u1": round(cu1 + 1.0, 2),
+                "u0": round(cu0 - 2.0, 2), "u1": round(min(u_max - 1.8, cu1 + 2.0), 2),
                 "v0": round(cv0, 2), "v1": round(cv1, 2),
-                "y0": round(z_west - 4.5, 2), "y1": round(z_datum, 2),
+                "y0": deep_base, "y1": round(z_datum, 2),
             })
+            # 2) Solid Carmel-stone hillside substructure beneath the east/rear half up to podium_y0 (ZERO void!)
+            east_pod_u0 = round(cu0 + 0.45 * cad_depth, 2)
+            east_pod_u1 = round(min(u_max - 1.8, cu1 + 2.0), 2)
+            volumes.append({
+                "kind": "foundation",
+                "u0": east_pod_u0, "u1": east_pod_u1,
+                "v0": round(cv0, 2), "v1": round(cv1, 2),
+                "y0": deep_base, "y1": podium_y0,
+            })
+            # 3) Street-3-level covered parking podium seated flush on the stone substructure
             volumes.append({
                 "kind": "parking",
-                "u0": round(cu0 + 0.52 * cad_depth, 2), "u1": round(min(u_max - 2.2, cu1 + 2.0), 2),
+                "u0": east_pod_u0, "u1": east_pod_u1,
                 "v0": round(cv0, 2), "v1": round(cv1, 2),
-                "y0": round(podium_y0, 2), "y1": round(podium_y0 + 3.1, 2),
+                "y0": podium_y0, "y1": podium_top,
                 "garage_side": "east",
             })
             volumes.append({
                 "kind": "core",
-                "u0": round(cu0 + 0.30 * cad_depth, 2), "u1": round(cu0 + 0.72 * cad_depth, 2),
+                "u0": round(cu0 + 0.30 * cad_depth, 2), "u1": round(cu1, 2),
                 "v0": round(v_mid_plot - core_half_v, 2), "v1": round(v_mid_plot + core_half_v, 2),
                 "y0": round(z_datum, 2), "y1": round(z_datum + n_levels * FLOOR_H + 0.8, 2),
             })
@@ -501,9 +528,13 @@ def build_project_1961_architecture(
                 frac = (f_num - 1) / max(1, n_levels - 1)
                 fy0 = round(z_datum + (f_num - 1) * FLOOR_H, 2)
                 fy1 = round(fy0 + FLOOR_H, 2)
-                # True terraced stepping strictly inside exact 4_1.pdf CAD footprint cu0..cu1!
-                u0 = round(cu0 + (0.0 + 0.44 * frac) * cad_depth, 2)
-                u1 = round(cu0 + (0.50 + 0.50 * frac) * cad_depth, 2)
+                # West front terraces back eastward as floors climb; east rear sits solidly over lower floors & parking!
+                u0 = round(cu0 + (0.0 + 0.42 * frac) * cad_depth, 2)
+                # Once above parking roof, extend cleanly to cu1; below parking roof, meet east_pod_u0+1.5 cleanly
+                if fy0 >= podium_top - 0.8:
+                    u1 = round(cu1, 2)
+                else:
+                    u1 = round(max(east_pod_u0 + 2.0, cu0 + (0.58 + 0.42 * frac) * cad_depth), 2)
                 is_gdn = (f_num == 1)
                 is_ph = (f_num == n_levels)
                 wing_scale = 0.82 if is_ph else 1.0
@@ -511,6 +542,15 @@ def build_project_1961_architecture(
 
                 n_v0, n_v1 = v_mid_plot + core_half_v, v_mid_plot + half_v * wing_scale
                 s_v0, s_v1 = v_mid_plot - half_v * wing_scale, v_mid_plot - core_half_v
+
+                # Guarantee solid rear stone support beneath this floor's easternmost footprint all the way to ground!
+                if f_num >= 2 and u1 > east_pod_u0:
+                    volumes.append({
+                        "kind": "foundation",
+                        "u0": round(max(u0, east_pod_u0), 2), "u1": u1,
+                        "v0": round(s_v0, 2), "v1": round(n_v1, 2),
+                        "y0": deep_base, "y1": fy0,
+                    })
 
                 for w_key, w_he, w_en, v0, v1, sec_aspect in [
                     ("N", "אגף צפוני", "North Wing", n_v0, n_v1, "N"),
@@ -592,42 +632,47 @@ def build_project_1961_architecture(
 
         else:
             # Plots 8 (B10-UP, 5 floors) & 16 (B14-UP, 7 floors): Exact CAD-anchored uphill wedge!
+            # EVERY uphill floor step is solidly backed down into the Carmel hillside — ZERO air gaps!
             n_levels = rights["units"] // 2
             podium_y0 = round(z_west - 0.8, 2)
             z_datum = round(podium_y0 + 3.1, 2)
-            street3_z = round(max(z_east, z_datum + (n_levels - 2.5) * FLOOR_H), 2)
+            sx_e, sn_e = local_to_world_2d(cx, cn, angle_rad, u_max - 0.5, cad_vc)
+            street3_z = round(max(z_east, terrain.proposed(sx_e, sn_e)), 2)
+            deep_base = round(min(podium_y0, z_west) - 4.5, 2)
 
             v_mid_plot = cad_vc
             half_v = 0.5 * cad_width
             core_half_v = 2.4
 
+            park_u0 = round(max(u_min + 2.5, cu0 - 4.0), 2)
             volumes = []
             volumes.append({
                 "kind": "foundation",
-                "u0": round(cu0 - 2.5, 2), "u1": round(cu1 + 1.0, 2),
+                "u0": park_u0, "u1": round(cu1 + 1.0, 2),
                 "v0": round(cv0, 2), "v1": round(cv1, 2),
-                "y0": round(podium_y0 - 3.8, 2), "y1": round(podium_y0, 2),
+                "y0": deep_base, "y1": round(podium_y0, 2),
             })
             volumes.append({
                 "kind": "parking",
-                "u0": round(max(u_min + 2.5, cu0 - 4.0), 2), "u1": round(cu0 + 0.55 * cad_depth, 2),
+                "u0": park_u0, "u1": round(cu0 + 0.58 * cad_depth, 2),
                 "v0": round(cv0, 2), "v1": round(cv1, 2),
                 "y0": round(podium_y0, 2), "y1": round(z_datum, 2),
                 "garage_side": "west",
             })
             volumes.append({
                 "kind": "core",
-                "u0": round(cu0 + 0.25 * cad_depth, 2), "u1": round(cu0 + 0.72 * cad_depth, 2),
+                "u0": round(cu0 + 0.25 * cad_depth, 2), "u1": round(cu1, 2),
                 "v0": round(v_mid_plot - core_half_v, 2), "v1": round(v_mid_plot + core_half_v, 2),
                 "y0": round(z_datum, 2), "y1": round(z_datum + n_levels * FLOOR_H + 0.8, 2),
             })
 
+            prev_u1 = round(cu0 + 0.58 * cad_depth, 2)
             for f_num in range(1, n_levels + 1):
                 frac = (f_num - 1) / max(1, n_levels - 1)
                 fy0 = round(z_datum + (f_num - 1) * FLOOR_H, 2)
                 fy1 = round(fy0 + FLOOR_H, 2)
-                u0 = round(cu0 + (0.0 + 0.45 * frac) * cad_depth, 2)
-                u1 = round(cu0 + (0.55 + 0.45 * frac) * cad_depth, 2)
+                u0 = round(cu0 + (0.0 + 0.42 * frac) * cad_depth, 2)
+                u1 = round(cu0 + (0.60 + 0.40 * frac) * cad_depth, 2)
                 is_gdn = (f_num == 1)
                 is_ph = (f_num == n_levels)
                 wing_scale = 0.82 if is_ph else 1.0
@@ -635,6 +680,17 @@ def build_project_1961_architecture(
 
                 n_v0, n_v1 = v_mid_plot + core_half_v, v_mid_plot + half_v * wing_scale
                 s_v0, s_v1 = v_mid_plot - half_v * wing_scale, v_mid_plot - core_half_v
+
+                # Solid Carmel stone hillside substructure directly beneath EVERY east-stepping rear increment!
+                if u1 > prev_u1 - 0.5 or f_num == 1:
+                    sub_u0 = round(max(u0, prev_u1 - 0.6), 2)
+                    volumes.append({
+                        "kind": "foundation",
+                        "u0": sub_u0, "u1": u1,
+                        "v0": round(s_v0, 2), "v1": round(n_v1, 2),
+                        "y0": deep_base, "y1": fy0,
+                    })
+                prev_u1 = max(prev_u1, u1)
 
                 for w_key, w_he, w_en, v0, v1, sec_aspect in [
                     ("N", "אגף צפוני", "North Wing", n_v0, n_v1, "N"),
@@ -689,7 +745,7 @@ def build_project_1961_architecture(
             ]:
                 volumes.append({
                     "kind": "vault_roof",
-                    "u0": round(cu0 + 0.44 * cad_depth, 2),
+                    "u0": round(cu0 + 0.42 * cad_depth, 2),
                     "u1": round(cu1, 2),
                     "v0": round(v0, 2),
                     "v1": round(v1, 2),
@@ -877,16 +933,25 @@ def build_context_building_meshes(
                         datum_z, datum_z + 0.18, COL_1960_GREEN,
                     ))
                     gap = 2.8 if proto == "O16-UP" else 2.2
+                    prev_ctx_u1 = cu0 + 0.45 * cad_depth
                     for f_i in range(n_levels):
                         frac = f_i / max(1, n_levels - 1)
                         fy0 = datum_z + f_i * FLOOR_H
                         fy1 = fy0 + FLOOR_H
                         u0 = cu0 + (0.0 + 0.54 * frac) * cad_depth
                         u1 = cu0 + (0.42 + 0.58 * frac) * cad_depth
-                        step_bot = min(fy0 - 2.6, terrain.proposed(*local_to_world_2d(cx, cn, angle_rad, 0.5 * (u0 + u1), v_ctr)) - 1.5)
+                        gz_step_w = terrain.proposed(*local_to_world_2d(cx, cn, angle_rad, u0, v_ctr))
+                        gz_step_e = terrain.proposed(*local_to_world_2d(cx, cn, angle_rad, u1, v_ctr))
+                        solid_bot = min(gz_step_w, gz_step_e, gz_w) - 5.0
                         for vs0, vs1 in [(v_ctr + gap, v_ctr + bldg_half_v), (v_ctr - bldg_half_v, v_ctr - gap)]:
+                            # Solid dressed-stone hillside retaining base directly beneath EVERY east-stepping rear increment!
+                            if u1 > prev_ctx_u1 - 0.5 or f_i == 0:
+                                sub_u0 = max(u0, prev_ctx_u1 - 0.5) if f_i > 0 else u0
+                                target_list.append(make_oriented_box(
+                                    cx, cn, angle_rad, sub_u0, u1, vs0, vs1, solid_bot, fy0 + 0.1, c_pod
+                                ))
                             target_list.append(make_oriented_box(
-                                cx, cn, angle_rad, u0, u1, vs0, vs1, step_bot if f_i == 0 else fy0 - 0.8, fy1, c_wall
+                                cx, cn, angle_rad, u0, u1, vs0, vs1, fy0, fy1, c_wall
                             ))
                             # Architectural west-facing panoramic glazing band & crisp stepped balcony slab
                             target_list.append(make_oriented_box(
@@ -895,6 +960,7 @@ def build_context_building_meshes(
                             target_list.append(make_oriented_box(
                                 cx, cn, angle_rad, u0 - 2.2, u0, vs0, vs1, fy0, fy0 + 0.35, c_wall
                             ))
+                        prev_ctx_u1 = max(prev_ctx_u1, u1)
                     top_y = datum_z + n_levels * FLOOR_H
                     for vs0, vs1 in [(v_ctr + gap, v_ctr + bldg_half_v), (v_ctr - bldg_half_v, v_ctr - gap)]:
                         target_list.append(make_vaulted_roof(
@@ -904,16 +970,25 @@ def build_context_building_meshes(
                 else:
                     n_levels = min(7, max(4, rights["units_per_bldg"] // (1 if proto == "E6-DW" else 2)))
                     datum_z = gz_w + 0.4
+                    gz_e_ctx = terrain.proposed(*local_to_world_2d(cx, cn, angle_rad, cu1, v_ctr))
+                    solid_bot = min(gz_w, gz_e_ctx) - 5.0
                     target_list.append(make_oriented_box(
                         cx, cn, angle_rad, cu0 - 1.5, cu1 + 1.0, v_ctr - bldg_half_v, v_ctr + bldg_half_v,
-                        gz_w - 4.2, datum_z, c_pod,
+                        solid_bot, datum_z, c_pod,
                     ))
+                    prev_dw_u1 = cu0 + 0.52 * cad_depth
                     for f_i in range(n_levels):
                         frac = f_i / max(1, n_levels - 1)
                         fy0 = datum_z + f_i * FLOOR_H
                         fy1 = fy0 + FLOOR_H
                         u0 = cu0 + (0.0 + 0.40 * frac) * cad_depth
                         u1 = cu0 + (0.52 + 0.48 * frac) * cad_depth
+                        if f_i > 0 and u1 > prev_dw_u1 - 0.5:
+                            target_list.append(make_oriented_box(
+                                cx, cn, angle_rad, max(u0, prev_dw_u1 - 0.5), u1, v_ctr - bldg_half_v, v_ctr + bldg_half_v,
+                                solid_bot, fy0 + 0.1, c_pod,
+                            ))
+                        prev_dw_u1 = max(prev_dw_u1, u1)
                         target_list.append(make_oriented_box(
                             cx, cn, angle_rad, u0, u1, v_ctr - bldg_half_v, v_ctr + bldg_half_v, fy0, fy1, c_wall
                         ))

@@ -1,10 +1,10 @@
 import { create } from 'zustand';
 import type {
+  CameraActionType,
   CameraPresetId,
   Language,
   LayerVisibility,
   SeasonId,
-  SheetSnap,
   SidebarTab,
   SightlineResult,
   TerrainMode,
@@ -20,6 +20,9 @@ interface AppState {
   hoveredAptId: string | null;
   cameraPreset: CameraPresetId;
   cameraSeq: number;
+  cameraAction: { type: CameraActionType; seq: number } | null;
+  focusPoint: { pos: [number, number, number]; seq: number } | null;
+  compassDeg: number;
   terrainMode: TerrainMode;
   visualStyle: VisualStyle;
   satelliteOverlay: boolean;
@@ -29,9 +32,9 @@ interface AppState {
   sectionEnabled: boolean;
   sectionId: string;
   sectionZ: number;
-  activeTab: SidebarTab;
-  sidebarOpen: boolean;
-  sheetSnap: SheetSnap;
+  toolsOpen: boolean;
+  toolsTab: SidebarTab;
+  helpOpen: boolean;
   provenanceOpen: boolean;
   sightline: SightlineResult | null;
 
@@ -42,6 +45,9 @@ interface AppState {
   selectApt: (aptId: string | null, flyToBalcony?: boolean) => void;
   setHoveredApt: (aptId: string | null) => void;
   setCameraPreset: (preset: CameraPresetId) => void;
+  triggerCameraAction: (type: CameraActionType) => void;
+  flyToPoint: (pos: [number, number, number]) => void;
+  setCompassDeg: (deg: number) => void;
   setTerrainMode: (mode: TerrainMode) => void;
   setVisualStyle: (style: VisualStyle) => void;
   setSatelliteOverlay: (on: boolean) => void;
@@ -51,9 +57,9 @@ interface AppState {
   setSectionEnabled: (enabled: boolean) => void;
   selectSection: (sectionId: string, z3js: number) => void;
   setSectionZ: (z3js: number) => void;
-  setActiveTab: (tab: SidebarTab) => void;
-  setSidebarOpen: (open: boolean) => void;
-  setSheetSnap: (snap: SheetSnap) => void;
+  setToolsOpen: (open: boolean) => void;
+  setToolsTab: (tab: SidebarTab) => void;
+  setHelpOpen: (open: boolean) => void;
   setProvenanceOpen: (open: boolean) => void;
   setSightline: (res: SightlineResult | null) => void;
 }
@@ -62,12 +68,15 @@ const initialUrl = typeof window !== 'undefined' ? decodeUrlState(window.locatio
 
 export const useAppStore = create<AppState>((set) => ({
   lang: initialUrl.lang ?? 'he',
-  selectedPlot: initialUrl.plot ?? '5',
+  selectedPlot: initialUrl.plot ?? null,
   selectedBuildingCode: null,
   selectedAptId: initialUrl.apt ?? null,
   hoveredAptId: null,
   cameraPreset: initialUrl.view ?? 'west_uphill',
   cameraSeq: 1,
+  cameraAction: null,
+  focusPoint: null,
+  compassDeg: 0,
   terrainMode: initialUrl.terrain ?? 'proposed',
   visualStyle: initialUrl.style ?? 'concept',
   satelliteOverlay: false,
@@ -80,15 +89,16 @@ export const useAppStore = create<AppState>((set) => ({
     osmExisting: true,
     trees: true,
     plotBadges: true,
+    contextBadges: false,
   },
   season: initialUrl.season ?? 'equinox',
   sunHour: initialUrl.hour ?? 15.5,
   sectionEnabled: initialUrl.view === 'section',
   sectionId: 'sec-6-6',
   sectionZ: 246.0,
-  activeTab: 'explore',
-  sidebarOpen: true,
-  sheetSnap: 'peek',
+  toolsOpen: false,
+  toolsTab: 'layers',
+  helpOpen: false,
   provenanceOpen: false,
   sightline: null,
 
@@ -99,9 +109,8 @@ export const useAppStore = create<AppState>((set) => ({
       selectedPlot: plot,
       selectedBuildingCode: null,
       selectedAptId: defaultAptId,
-      activeTab: 'explore',
+      toolsOpen: false,
       sightline: null,
-      // Keep user out of stuck balcony view if plot cleared
       cameraPreset: plot === null && s.cameraPreset.startsWith('balcony') ? 'west_uphill' : s.cameraPreset,
     })),
   selectBuildingCode: (code) => set({ selectedBuildingCode: code }),
@@ -117,8 +126,19 @@ export const useAppStore = create<AppState>((set) => ({
     set((s) => ({
       cameraPreset: preset,
       cameraSeq: s.cameraSeq + 1,
-      sectionEnabled: preset === 'section' ? true : s.sectionEnabled,
+      sectionEnabled: preset === 'section' ? true : preset !== 'balcony_west' && preset !== 'balcony_east' ? false : s.sectionEnabled,
     })),
+  triggerCameraAction: (type) =>
+    set((s) => ({
+      cameraAction: { type, seq: (s.cameraAction?.seq ?? 0) + 1 },
+      cameraPreset: type === 'resetView' ? 'west_uphill' : s.cameraPreset,
+      cameraSeq: type === 'resetView' ? s.cameraSeq + 1 : s.cameraSeq,
+    })),
+  flyToPoint: (pos) =>
+    set((s) => ({
+      focusPoint: { pos, seq: (s.focusPoint?.seq ?? 0) + 1 },
+    })),
+  setCompassDeg: (compassDeg) => set({ compassDeg }),
   setTerrainMode: (terrainMode) => set({ terrainMode }),
   setVisualStyle: (visualStyle) => set({ visualStyle }),
   setSatelliteOverlay: (satelliteOverlay) => set({ satelliteOverlay }),
@@ -141,9 +161,9 @@ export const useAppStore = create<AppState>((set) => ({
       cameraSeq: s.cameraSeq + 1,
     })),
   setSectionZ: (sectionZ) => set({ sectionZ }),
-  setActiveTab: (activeTab) => set({ activeTab }),
-  setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
-  setSheetSnap: (sheetSnap) => set({ sheetSnap }),
+  setToolsOpen: (toolsOpen) => set((s) => ({ toolsOpen, helpOpen: toolsOpen ? false : s.helpOpen })),
+  setToolsTab: (toolsTab) => set({ toolsTab, toolsOpen: true }),
+  setHelpOpen: (helpOpen) => set((s) => ({ helpOpen, toolsOpen: helpOpen ? false : s.toolsOpen })),
   setProvenanceOpen: (provenanceOpen) => set({ provenanceOpen }),
   setSightline: (sightline) => set({ sightline }),
 }));
