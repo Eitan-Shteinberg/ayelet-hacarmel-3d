@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
@@ -36,7 +36,6 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
   const initialized = useRef(false);
   const keysDown = useRef<Set<string>>(new Set());
   const lastCompassRef = useRef<number>(0);
-  const [isAnimating, setIsAnimating] = useState(false);
 
   const applyCameraTarget = (
     pos: [number, number, number],
@@ -51,10 +50,8 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
       ctrl.target.copy(desiredTarget.current);
       ctrl.update();
       animating.current = false;
-      setIsAnimating(false);
     } else {
       animating.current = true;
-      setIsAnimating(true);
     }
   };
 
@@ -78,14 +75,11 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
       if (apt) {
         const plotObj = p1961.plots.find((p) => p.plot === apt.plot);
         const angRad = ((plotObj?.ew_angle_deg ?? 0) * Math.PI) / 180;
-        const [bx, by, bz] = cameraPreset === 'balcony_west' ? apt.balcony_world_3js : apt.east_world_3js;
+        const camPos = apt.balcony_world_3js;
         const sign = cameraPreset === 'balcony_west' ? -1 : 1;
         // True rotated outward normal in Three.js (u+ = East -> [cos a, 0, -sin a])
         const nx = sign * Math.cos(angRad);
         const nz = -sign * Math.sin(angRad);
-        const railClearOffset =
-          cameraPreset === 'balcony_west' ? Math.max(1.85, apt.terrace_depth_m * 0.5 + 0.35) : 1.4;
-        const camPos: [number, number, number] = [bx + nx * railClearOffset, by + 0.15, bz + nz * railClearOffset];
         const lookAt: [number, number, number] = [
           camPos[0] + nx * 0.45,
           camPos[1] + (cameraPreset === 'balcony_west' ? -0.04 : 0.06),
@@ -235,7 +229,6 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
         if (code.startsWith('Arrow')) e.preventDefault();
         keysDown.current.add(code);
         animating.current = false;
-        setIsAnimating(false);
       }
     };
 
@@ -260,7 +253,6 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
     if (!ctrl) return;
     const onStart = () => {
       animating.current = false;
-      setIsAnimating(false);
     };
     ctrl.addEventListener('start', onStart);
     return () => {
@@ -286,7 +278,6 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
         camera.position.copy(desiredPos.current);
         ctrl.target.copy(desiredTarget.current);
         animating.current = false;
-        setIsAnimating(false);
       }
     }
 
@@ -354,6 +345,13 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
 
     ctrl.update();
 
+    if (isBalcony && !animating.current) {
+      // OrbitControls rotates about its target. Keep the resulting gaze but
+      // move its pivot and camera back together to the actual standing point.
+      ctrl.target.add(OFFSET.copy(desiredPos.current).sub(camera.position));
+      camera.position.copy(desiredPos.current);
+    }
+
     // 4) Update live North compass heading (throttled to >1.5° change -> zero needless React renders)
     camera.getWorldDirection(FORWARD);
     const heading = ((Math.atan2(FORWARD.x, -FORWARD.z) * 180) / Math.PI + 360) % 360;
@@ -379,8 +377,8 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
       rotateSpeed={isBalcony ? -0.36 : 0.65}
       zoomSpeed={0.85}
       panSpeed={0.95}
-      minDistance={isBalcony && !isAnimating ? 0.2 : 20}
-      maxDistance={isBalcony && !isAnimating ? 0.65 : 1650}
+      minDistance={isBalcony ? 0.2 : 20}
+      maxDistance={isBalcony ? 0.65 : 1650}
       maxPolarAngle={isBalcony ? Math.PI * 0.72 : Math.PI * 0.485}
       minPolarAngle={isBalcony ? Math.PI * 0.28 : 0.08}
       touches={{

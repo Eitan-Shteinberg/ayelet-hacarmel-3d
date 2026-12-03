@@ -46,6 +46,7 @@ export function BalconyHud({ p1961 }: BalconyHudProps) {
           </span>
           {sightline && sightline.aptId === apt.id && lookingWest && (
             <span
+              title={`${t(lang, 'sightDistNote')} (~${sightline.coastDistanceKm.toFixed(1)} km)`}
               className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
                 sightline.verdict === 'clear'
                   ? 'bg-sky-500/25 text-sky-200'
@@ -57,6 +58,7 @@ export function BalconyHud({ p1961 }: BalconyHudProps) {
               {sightline.clearRays}/{sightline.totalRays} {t(lang, 'sightRaysFmt')}
             </span>
           )}
+          {lookingWest && sightline?.aptId !== apt.id && <span className="text-[10px]">{t(lang, 'sightUnavailable')}</span>}
         </div>
 
         {/* Floor Up / Floor Down Stepper */}

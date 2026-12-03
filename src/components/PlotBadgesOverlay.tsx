@@ -91,7 +91,7 @@ export function PlotBadgesOverlay({ badges, elMapRef }: PlotBadgesOverlayProps) 
               <span>{b.plot}</span>
               {isInteractive && (
                 <span dir="ltr" className="opacity-90 font-medium text-[9.5px]">
-                  ({is1961 && isSheves ? `~${b.units}` : b.units})
+                  ({isInteractive && isSheves ? `~${b.units}` : b.units})
                 </span>
               )}
             </button>

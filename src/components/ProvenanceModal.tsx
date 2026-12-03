@@ -65,14 +65,8 @@ export function ProvenanceModal({ meta }: ProvenanceModalProps) {
               <h3 className="font-bold text-white text-xs">{t(lang, 'provPermitsHeading')}</h3>
               <div className="space-y-2">
                 {meta.permit_registry.map((entry) => {
-                  const hasPermittedDelta =
-                    entry.permitted_units !== null &&
-                    entry.base_units > 0 &&
-                    entry.permitted_units > entry.base_units;
-                  const delta = hasPermittedDelta
-                    ? (entry.permitted_units as number) - entry.base_units
-                    : 0;
-                  const deltaPct = hasPermittedDelta
+                  const delta = (entry.reported_units ?? entry.base_units) - entry.base_units;
+                  const deltaPct = delta > 0
                     ? Math.round((delta / entry.base_units) * 100)
                     : 0;
                   return (
@@ -91,10 +85,10 @@ export function ProvenanceModal({ meta }: ProvenanceModalProps) {
                         {entry.base_units > 0 && (
                           <span dir="ltr" className="inline-block font-mono text-sky-300">
                             {entry.base_units}
-                            {entry.permitted_units !== null
-                              ? ` → ${entry.permitted_units}`
+                            {entry.reported_units !== null
+                              ? ` → ${entry.reported_units}`
                               : ` (~${entry.projected_sheves_units})`}
-                            {hasPermittedDelta && (
+                            {delta > 0 && (
                               <span className="text-amber-300 ml-1">
                                 (+{delta} / +{deltaPct}%)
                               </span>

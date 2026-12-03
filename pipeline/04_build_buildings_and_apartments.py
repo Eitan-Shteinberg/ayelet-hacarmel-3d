@@ -14,9 +14,10 @@ from datetime import datetime, timezone
 
 import numpy as np
 from scipy.interpolate import RegularGridInterpolator
-from shapely.geometry import Point, Polygon, shape
+from shapely.geometry import LineString, Point, Polygon, shape
 from shapely.ops import triangulate as shp_triangulate, unary_union
 import trimesh
+from section_controls import TRACES, section_line
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORK = ROOT / "pipeline" / "work"
@@ -68,6 +69,69 @@ def local_to_world_2d(cx: float, cn: float, angle_rad: float, u: float, v: float
     """
     ca, sa = math.cos(angle_rad), math.sin(angle_rad)
     return (cx + u * ca - v * sa, cn + u * sa + v * ca)
+
+
+def reserve_ground_floor(core, unit_back, floor_height):
+    """Keep the continuous eastern stair/lift stack; recess its ground-floor lobby behind the third slot."""
+    split = round(core["y0"] + floor_height, 2)
+    if not core["u0"] < unit_back < core["u1"]:
+        raise ValueError("Ground-floor lobby cannot fit behind center apartment")
+    return [{**core, "u0": unit_back, "y1": split}, {**core, "y0": split}]
+
+
+def outside_box(box, void):
+    """Partition an axis-aligned structural box around its intersection with a void."""
+    axes = ("y", "u", "v")
+    if any(box[k+"1"] <= void[k+"0"] or box[k+"0"] >= void[k+"1"] for k in axes):
+        return [box]
+    middle, pieces = box.copy(), []
+    for k in axes:
+        lo, hi = k+"0", k+"1"
+        if middle[lo] < void[lo]:
+            pieces.append({**middle, hi: void[lo]})
+            middle[lo] = void[lo]
+        if middle[hi] > void[hi]:
+            pieces.append({**middle, lo: void[hi]})
+            middle[hi] = void[hi]
+    return pieces
+
+
+def fit_substructure(volumes):
+    # Form the stepped hillside base *under and behind* occupied floors.
+    # The west deck needs open air too; filling it buries the ground-floor eye.
+    keep = [v for v in volumes if v["kind"] not in ("foundation", "parking")]
+    occupied = [{**v, "u0": v.get("balcony_u0", v["u0"])}
+                for v in keep if v["kind"] in ("unit_slab", "core")]
+    for kind in ("parking", "foundation"):
+        for box in (v for v in volumes if v["kind"] == kind):
+            pieces = [box.copy()]
+            for other in occupied:
+                pieces = [p for piece in pieces for p in outside_box(piece, other)]
+            if kind == "parking":
+                face = "u0" if box["garage_side"] == "west" else "u1"
+                for p in pieces:
+                    p.pop("garage_side")
+                entries = [p for p in pieces if p[face] == box[face] and p["y1"]-p["y0"] >= 2.8 and p["v1"]-p["v0"] >= 4]
+                if entries:
+                    max(entries, key=lambda p: p["v1"]-p["v0"])["garage_side"] = box["garage_side"]
+            keep.extend(pieces)
+            occupied.extend(pieces)
+    foundations = [p for p in keep if p["kind"] == "foundation"]
+    for axis in "vyu":
+        groups = {}
+        for p in foundations:
+            key = tuple(p[k+s] for k in "uvy" if k != axis for s in "01")
+            groups.setdefault(key, []).append(p)
+        foundations = []
+        for group in groups.values():
+            merged = []
+            for p in sorted(group, key=lambda p: p[axis+"0"]):
+                if merged and merged[-1][axis+"1"] == p[axis+"0"]:
+                    merged[-1][axis+"1"] = p[axis+"1"]
+                else:
+                    merged.append(p)
+            foundations.extend(merged)
+    return [v for v in keep if v["kind"] != "foundation"] + foundations
 
 
 def make_oriented_box(
@@ -424,9 +488,8 @@ def build_project_1961_architecture(
                     v1 = round(v_center + (half_w * 0.78 if is_ph else half_w), 2)
                     slot_id = f"{id_prefix}p1-{b_code.lower()}-f{f_num:02d}-u1"
 
-                    balc_u = u0 - 1.3
+                    balc_u = u0 - t_dep * 0.5
                     bx, bn = local_to_world_2d(cx, cn, angle_rad, balc_u, v_center)
-                    east_x, east_n = local_to_world_2d(cx, cn, angle_rad, u1 + 1.0, v_center)
 
                     volumes.append({
                         "kind": "unit_slab",
@@ -456,7 +519,6 @@ def build_project_1961_architecture(
                         "est_net_sqm_band": sqm_est,
                         "terrace_depth_m": t_dep,
                         "balcony_world_3js": [round(bx, 2), round(fy0 + 1.6, 2), round(-bn, 2)],
-                        "east_world_3js": [round(east_x, 2), round(fy0 + 1.6, 2), round(-east_n, 2)],
                         "confidence": "scenario_estimate",
                     })
                     total_units_check += 1
@@ -486,7 +548,7 @@ def build_project_1961_architecture(
                     "height_above_datum_m": round(top_y + 3.3 - z_datum, 2),
                     "center_local": [round(cx, 2), round(cn, 2)],
                     "angle_rad": round(angle_rad, 5),
-                    "volumes": volumes,
+                    "volumes": fit_substructure(volumes),
                 })
 
         elif num in ("3", "4", "5", "6", "7"):
@@ -567,8 +629,7 @@ def build_project_1961_architecture(
                     sqm_est = "68–80" if is_small else ("120–140" if is_ph else ("95–115" if sheves_mode else "105–125"))
 
                     v_mid = 0.5 * (v0 + v1)
-                    bx, bn = local_to_world_2d(cx, cn, angle_rad, u0 - 1.3, v_mid)
-                    ex, en = local_to_world_2d(cx, cn, angle_rad, u1 + 1.0, v_mid)
+                    bx, bn = local_to_world_2d(cx, cn, angle_rad, u0 - t_dep * 0.5, v_mid)
 
                     volumes.append({
                         "kind": "unit_slab",
@@ -598,7 +659,6 @@ def build_project_1961_architecture(
                         "est_net_sqm_band": sqm_est,
                         "terrace_depth_m": t_dep,
                         "balcony_world_3js": [round(bx, 2), round(fy0 + 1.6, 2), round(-bn, 2)],
-                        "east_world_3js": [round(ex, 2), round(fy0 + 1.6, 2), round(-en, 2)],
                         "confidence": "scenario_estimate",
                     })
                     total_units_check += 1
@@ -632,7 +692,7 @@ def build_project_1961_architecture(
                 "height_above_datum_m": round(top_y + 3.4 - z_datum, 2),
                 "center_local": [round(cx, 2), round(cn, 2)],
                 "angle_rad": round(angle_rad, 5),
-                "volumes": volumes,
+                "volumes": fit_substructure(volumes),
             })
 
         else:
@@ -671,6 +731,8 @@ def build_project_1961_architecture(
             })
 
             prev_u1 = round(cu0 + 0.58 * cad_depth, 2)
+            if sheves_mode and num == "16":
+                volumes.extend(reserve_ground_floor(volumes.pop(), round(cu0 + 0.60 * cad_depth, 2), FLOOR_H))
             bldg_unit_count = 0
             for f_num in range(1, n_levels + 1):
                 frac = (f_num - 1) / max(1, n_levels - 1)
@@ -717,8 +779,7 @@ def build_project_1961_architecture(
                     sqm_est = "68–80" if is_small else ("120–140" if is_ph else ("98–118" if sheves_mode else "105–128"))
 
                     v_mid = 0.5 * (v0 + v1)
-                    bx, bn = local_to_world_2d(cx, cn, angle_rad, u0 - 1.3, v_mid)
-                    ex, en = local_to_world_2d(cx, cn, angle_rad, u1 + 1.0, v_mid)
+                    bx, bn = local_to_world_2d(cx, cn, angle_rad, u0 - t_dep * 0.5, v_mid)
 
                     volumes.append({
                         "kind": "unit_slab",
@@ -748,7 +809,6 @@ def build_project_1961_architecture(
                         "est_net_sqm_band": sqm_est,
                         "terrace_depth_m": t_dep,
                         "balcony_world_3js": [round(bx, 2), round(fy0 + 1.6, 2), round(-bn, 2)],
-                        "east_world_3js": [round(ex, 2), round(fy0 + 1.6, 2), round(-en, 2)],
                         "confidence": "scenario_estimate",
                     })
                     total_units_check += 1
@@ -783,7 +843,7 @@ def build_project_1961_architecture(
                 "height_above_datum_m": round(top_y + 3.4 - z_datum, 2),
                 "center_local": [round(cx, 2), round(cn, 2)],
                 "angle_rad": round(angle_rad, 5),
-                "volumes": volumes,
+                "volumes": fit_substructure(volumes),
             })
 
         plots_out.append({
@@ -798,23 +858,22 @@ def build_project_1961_architecture(
             "ground_z_east_m": round(z_east, 2),
             "statutory": {
                 "zone": rights["zone"],
-                "units": len(apartments),
-                "base_units": rights["units"],
+                "units": rights["units"],
                 "primary_sqm": rights["primary_sqm"],
                 "service_above_sqm": rights["service_above_sqm"],
                 "service_below_sqm": rights["service_below_sqm"],
                 "total_sqm": rights["total_sqm"],
-                "avg_primary_sqm_per_unit": round(rights["primary_sqm"] / len(apartments), 1),
+                "avg_primary_sqm_per_unit": round(rights["primary_sqm"] / rights["units"], 1),
                 "max_height_m": rights["max_height_m"],
                 "max_floors": rights["max_floors"],
                 "max_buildings": rights["max_buildings"],
                 "setbacks_m": rights["setbacks_m"],
-                "small_units_min_20pct": math.ceil(len(apartments) * 0.20),
-                "terraced_units_min_60pct": math.ceil(len(apartments) * 0.60),
-                "confidence": "scenario_estimate" if sheves_mode else "statutory_verified",
+                "small_units_min_20pct": math.ceil(rights["units"] * 0.20),
+                "terraced_units_min_60pct": math.ceil(rights["units"] * 0.60),
+                "confidence": "statutory_verified",
             },
             "appendix_2019": {
-                "prototype": f"{proto} (+שבס)" if sheves_mode else proto,
+                "prototype": proto,
                 "step_direction": rights["step_dir"],
                 "buildings_illustrated": rights["buildings_illustrated"],
                 "parking_access_he": (
@@ -825,7 +884,7 @@ def build_project_1961_architecture(
                     "Street 5 (east side)" if num == "1"
                     else ("Street 5 via open-space 414 (west side)" if num in ("8", "16") else "Street 3 (east side)")
                 ),
-                "confidence": "scenario_estimate" if sheves_mode else "planning_appendix_2019",
+                "confidence": "planning_appendix_2019",
             },
             "buildings": buildings,
             "apartments": apartments,
@@ -851,7 +910,7 @@ def build_project_1961_architecture(
 
 def _cad_split_uv_clusters(cad_entry: dict | None, cx: float, cn: float, angle_rad: float) -> list[tuple[float, float, float, float]]:
     """
-    For double Plot 33 (two twin O16-UP buildings staggered along curved Street 5),
+    For double Plot 33 (two twin O16-UP buildings staggered along Street 3),
     split CAD union polygons into North (v > 0) and South (v <= 0) building boxes.
     """
     if not cad_entry or not cad_entry.get("union_polys"):
@@ -885,10 +944,9 @@ def build_project_1960_architecture(
       - 9 statutory plots -> 10 identical O16-UP terraced hillside buildings (Plot 33 has twin 33א + 33ב
         anchored to their exact curved Street-5 CAD clusters with 12.5 m pedestrian corridor!).
       - Base 2019 (sheves_mode=False): 160 units (16/bldg, 32 on Plot 33), 8 terraced residential floors
-        above Street 5 covered green-roof parking podium (~28.5 m <= 34.0 m statutory cap).
-      - Certified SI 5281 (sheves_mode=True): 190 units (+30 / +18.75% Sheves, pid=5745, updated 16/02/2026),
-        19/bldg (38 on Plot 33), EXACTLY 9 terraced floors above ground (~31.4 m <= 34.0 m cap),
-        42,434 m2 certified gross area inside 45,550 m2 statutory envelope.
+        above a modeled parking podium on the west side, facing Street 3.
+      - Preliminary SI 5281 filing (pid=5745): 190 units, 9 floors, 42,434 m2 in aggregate.
+        The per-building allocation and modeled form are illustrative.
       - Every floor step is backed by solid Carmel-stone hillside foundation down to -5.5 m (zero floating!).
     """
     plots_out = []
@@ -956,7 +1014,11 @@ def build_project_1960_architecture(
             gz_w = terrain.proposed(bx_w, bn_w)
             gz_e = terrain.proposed(bx_e, bn_e)
 
-            street5_z = round(gz_w, 2)
+            frontage = shape(cells_by_num["502"]["geometry_local"]).intersection(
+                LineString([(-140, bn_w), (bx_w, bn_w)]))
+            if frontage.geom_type != "LineString" or frontage.is_empty:
+                raise ValueError(f"No Street 3 frontage west of building {b_code}")
+            street_z = round(terrain.proposed(frontage.centroid.x, bn_w), 2)
             podium_y0 = round(gz_w - 0.35, 2)
             z_datum = round(podium_y0 + 3.20, 2)
             deep_base = round(min(gz_w, gz_e) - 5.5, 2)
@@ -996,7 +1058,11 @@ def build_project_1960_architecture(
                 "y0": z_datum, "y1": round(z_datum + n_levels * FLOOR_H + 0.8, 2),
             })
 
-            prev_u1 = pod_u1
+            # Support the strip between consecutive apartment backs, starting
+            # at the first floor's back (the podium itself stops below it).
+            prev_u1 = round(bu0 + 0.44 * b_depth, 2)
+            if sheves_mode:
+                volumes.extend(reserve_ground_floor(volumes.pop(), round(bu0 + 0.44 * b_depth, 2), FLOOR_H))
             for f_num in range(1, n_levels + 1):
                 frac = (f_num - 1) / max(1, n_levels - 1)
                 fy0 = round(z_datum + (f_num - 1) * FLOOR_H, 2)
@@ -1046,7 +1112,6 @@ def build_project_1960_architecture(
                     v_ctr = 0.5 * (v0 + v1)
                     balc_u = u0 - 0.5 * t_dep
                     bx, bn = local_to_world_2d(cx, cn, angle_rad, balc_u, v_ctr)
-                    east_x, east_n = local_to_world_2d(cx, cn, angle_rad, u1 + 1.0, v_ctr)
 
                     volumes.append({
                         "kind": "unit_slab",
@@ -1063,9 +1128,9 @@ def build_project_1960_architecture(
                         "plot": num,
                         "building": b_code,
                         "floor": f_num,
-                        "rel_street_floors": round((fy0 - street5_z) / FLOOR_H, 1),
+                        "rel_street_floors": round((fy0 - street_z) / FLOOR_H, 1),
                         "elevation_asl_m": fy0,
-                        "eye_height_asl_m": round(fy0 + 1.65, 2),
+                        "eye_height_asl_m": round(fy0 + 1.6, 2),
                         "wing": w_code,
                         "label_he": f"מגרש {num} • {bldg_lbl_he}קומה {f_num} • {w_he}",
                         "label_en": f"Plot {num} • {bldg_lbl_en}Floor {f_num} • {w_en}",
@@ -1075,8 +1140,7 @@ def build_project_1960_architecture(
                         "est_rooms": rooms,
                         "est_net_sqm_band": sqm_est,
                         "terrace_depth_m": t_dep,
-                        "balcony_world_3js": [round(bx, 2), round(fy0 + 1.65, 2), round(-bn, 2)],
-                        "east_world_3js": [round(east_x, 2), round(fy0 + 1.65, 2), round(-east_n, 2)],
+                        "balcony_world_3js": [round(bx, 2), round(fy0 + 1.6, 2), round(-bn, 2)],
                         "confidence": "scenario_estimate",
                     })
                     total_units_check += 1
@@ -1105,12 +1169,12 @@ def build_project_1960_architecture(
                 "units": bldg_unit_count,
                 "floors": n_levels,
                 "datum_00_asl_m": z_datum,
-                "street_asl_m": street5_z,
+                "street_asl_m": street_z,
                 "roof_peak_asl_m": round(top_y + VAULT_H, 2),
                 "height_above_datum_m": round(top_y + VAULT_H - z_datum, 2),
                 "center_local": [round(cx, 2), round(cn, 2)],
                 "angle_rad": round(angle_rad, 5),
-                "volumes": volumes,
+                "volumes": fit_substructure(volumes),
             })
 
         plots_out.append({
@@ -1125,28 +1189,27 @@ def build_project_1960_architecture(
             "ground_z_east_m": round(z_east_plot, 2),
             "statutory": {
                 "zone": rights["zone"],
-                "units": len(apartments),
-                "base_units": rights["units"],
+                "units": rights["units"],
                 "primary_sqm": rights["primary_sqm"],
                 "service_above_sqm": rights["service_above_sqm"],
                 "service_below_sqm": rights["service_below_sqm"],
                 "total_sqm": rights["total_sqm"],
-                "avg_primary_sqm_per_unit": round(rights["primary_sqm"] / len(apartments), 1),
+                "avg_primary_sqm_per_unit": round(rights["primary_sqm"] / rights["units"], 1),
                 "max_height_m": rights["max_height_m"],
                 "max_floors": rights["max_floors"],
                 "max_buildings": rights["max_buildings"],
                 "setbacks_m": rights["setbacks_m"],
-                "small_units_min_20pct": math.ceil(len(apartments) * 0.20),
-                "terraced_units_min_60pct": math.ceil(len(apartments) * 0.60),
+                "small_units_min_20pct": math.ceil(rights["units"] * 0.20),
+                "terraced_units_min_60pct": math.ceil(rights["units"] * 0.60),
                 "confidence": "statutory_verified",
             },
             "appendix_2019": {
-                "prototype": f"{proto} (תקן 5281 • 9 ק׳)" if sheves_mode else proto,
+                "prototype": proto,
                 "step_direction": rights["step_dir"],
                 "buildings_illustrated": rights["buildings_illustrated"],
-                "parking_access_he": "רחוב מס׳ 5 (ממערב — חניה מקורה + גג ירוק)",
-                "parking_access_en": "Street 5 (west side — covered podium + green roof)",
-                "confidence": "statutory_verified" if sheves_mode else "planning_appendix_2019",
+                "parking_access_he": "חזית מערבית מול רחוב 3. כניסת הרכב בפועל לא אומתה.",
+                "parking_access_en": "West frontage faces Street 3. Vehicle access is unverified.",
+                "confidence": "planning_appendix_2019",
             },
             "buildings": buildings,
             "apartments": apartments,
@@ -1535,7 +1598,7 @@ def build_osm_instances(
 def build_carmel_trees(cells: list[dict], cad_trees: list[list[float]], terrain: TerrainSampler) -> list[list[float]]:
     """
     Combine REAL georeferenced 4_1.pdf architectural landscape trees (182 trees) +
-    roundabout centerpiece olive trees + street-side shade trees (Takanon §6.1.א) +
+    street-side shade trees (Takanon §6.1.א) +
     Carmel Nature Reserve pine/cypress forest.
     Tuple format: [x_3js, y_ground, z_3js, crown_radius, total_height, kind]
       kind: 0 = Aleppo Pine (spreading umbrella), 1 = Mediterranean Cypress (tall conical), 2 = Olive/Oak shade tree
@@ -1561,11 +1624,6 @@ def build_carmel_trees(cells: list[dict], cad_trees: list[list[float]], terrain:
 
     blocked = unary_union(block_polys).buffer(1.8)
     roads_union = unary_union(road_polys)
-
-    # 1. Centerpiece Mediterranean olive trees in the 3 roundabouts
-    for rx, rn in [(16.5, -110.0), (-85.0, 178.0), (25.0, 218.0)]:
-        z = terrain.proposed(rx, rn)
-        trees.append([round(rx, 1), round(z + 0.35, 1), round(-rn, 1), 3.4, 5.8, 2])
 
     # 2. Exact CAD landscape trees extracted from 4_1.pdf!
     for tx, tn, trad in cad_trees:
@@ -1628,34 +1686,36 @@ def compute_official_section_profiles(terrain: TerrainSampler, cells_by_num: dic
       - Section 6-6 (Plot 5 [1961] -> St 3 -> Plot 35 [1960])
     """
     specs = [
-        ("sec-4-4", "חתך 4-4 • מגרש 1 → רח׳ 5 → מגרש 16 → רח׳ 3 → מגרש 29", "Section 4-4 • Plot 1 → St 5 → Plot 16 → St 3 → Plot 29", 52.0, ["1", "16", "29"]),
-        ("sec-6-6", "חתך 6-6 • מגרש 5 (1961) → רח׳ 3 → מגרש 35 (1960)", "Section 6-6 • Plot 5 (1961) → St 3 → Plot 35 (1960)", -246.0, ["5", "35"]),
-        ("sec-5-5", "חתך 5-5 • מגרש 2 → רח׳ 5 → מוסדות ציבור 201 → רח׳ 3", "Section 5-5 • Plot 2 → St 5 → Public 201 → St 3", -68.0, ["2", "201"]),
-        ("sec-3-3", "חתך 3-3 • מסחרי 801 → רח׳ 5 → מגרש 18 → רח׳ 3 → מגרש 27", "Section 3-3 • Commercial 801 → St 5 → Plot 18 → St 3 → Plot 27", 132.0, ["801", "18", "27"]),
+        (4, "חתך 4-4 • מגרש 1 → רח׳ 5 → מגרש 16 → רח׳ 3 → מגרש 29", "Section 4-4 • Plot 1 → St 5 → Plot 16 → St 3 → Plot 29", ["1", "16", "29"]),
+        (6, "חתך 6-6 • מגרש 5 (1961) → רח׳ 3 → מגרש 35 (1960)", "Section 6-6 • Plot 5 (1961) → St 3 → Plot 35 (1960)", ["5", "35"]),
+        (5, "חתך 5-5 • מגרש 2 → רח׳ 5 → מוסדות ציבור 201 → רח׳ 3", "Section 5-5 • Plot 2 → St 5 → Public 201 → St 3", ["2", "201"]),
+        (3, "חתך 3-3 • מסחרי 801 → רח׳ 5 → מגרש 18 → רח׳ 3 → מגרש 27", "Section 3-3 • Commercial 801 → St 5 → Plot 18 → St 3 → Plot 27", ["801", "18", "27"]),
     ]
     out = []
     xs = np.linspace(-130.0, 170.0, 91)
-    for sid, label_he, label_en, n_val, plot_ids in specs:
+    for section, label_he, label_en, plot_ids in specs:
+        n_val, slope = TRACES[section]
         pts = []
         for x in xs:
             pts.append([
                 round(float(x), 1),
-                round(terrain.proposed(float(x), n_val), 2),
-                round(terrain.existing(float(x), n_val), 2),
+                round(terrain.proposed(float(x), n_val + slope*x), 2),
+                round(terrain.existing(float(x), n_val + slope*x), 2),
             ])
         markers = []
         for pid in plot_ids:
             if pid in cells_by_num:
                 c = cells_by_num[pid]
-                mx = c["centroid_local"][0]
+                mx = shape(c["geometry_local"]).intersection(section_line(section)).centroid.x
                 markers.append({
                     "plot": pid,
                     "x": round(mx, 1),
-                    "z": round(terrain.proposed(mx, n_val), 1),
+                    "z": round(terrain.proposed(mx, n_val + slope*mx), 1),
                     "group": c["group"],
                 })
         out.append({
-            "id": sid,
+            "id": f"sec-{section}-{section}",
+            "north_per_east": slope,
             "label_he": label_he,
             "label_en": label_en,
             "n_local_m": n_val,
@@ -1697,8 +1757,7 @@ def main() -> int:
     )
     print(f"  OK: Base={p1961['total_units']}u, Sheves={p1961_sheves['total_units']}u across {p1961['total_plots']} plots")
 
-    # 1b. Interactive Project 1960 architecture: BOTH 2019 Base (160u / 8fl) AND Certified SI 5281 (190u / 9fl)!
-    print("[BUILDINGS v5] Compiling Project 1960 Base (160u / 8fl) + Certified SI 5281 (190u / 9fl)...")
+    print("[BUILDINGS] Compiling Project 1960 base and preliminary-filing scenario...")
     p1960 = build_project_1960_architecture(cells_by_num, cad_plots, terrain, sheves_mode=False)
     p1960_si5281 = build_project_1960_architecture(cells_by_num, cad_plots, terrain, sheves_mode=True)
     p1960["sheves_scenario"] = {
@@ -1707,13 +1766,13 @@ def main() -> int:
         "bonus_pct": round((p1960_si5281["total_units"] / p1960["total_units"] - 1.0) * 100.0, 1),
         "lottery_units": 80,
         "market_units": p1960_si5281["total_units"] - 80,
-        "certified": True,
         "si5281_pid": 5745,
-        "certified_floors": 9,
-        "certified_area_sqm": 42434,
+        "filing_stage": "preliminary",
+        "reported_floors": 9,
+        "reported_area_sqm": 42434,
         "energy_rating": "B",
-        "basis_he": "מאומת ברישום תקן 5281 (מזהה 5745, עדכון 16/02/2026): 190 יח״ד (+30 / +18.8% שבס), 9 קומות מעל קרקע, 42,434 מ״ר, דירוג אנרגטי B. החלוקה הפנימית למגרשים (19 לבניין, 38 במגרש 33) והחדרים היא הערכת תרחיש.",
-        "basis_en": "Verified in Israel SI 5281 Registry (pid=5745, updated 16/02/2026): 190 units (+30 / +18.8% Sheves), 9 floors above ground, 42,434 m², Energy B. Uniform per-building split (19/bldg, 38 on Plot 33) & room mix are scenario estimates.",
+        "basis_he": "רישום מקדמי בתקן 5281 (5745, 16/02/2026): 190 יח״ד, 9 קומות ו־42,434 מ״ר לכל הפרויקט. לא היתר בנייה. החלוקה בין הבניינים, הדירות והמרפסות להמחשה.",
+        "basis_en": "Preliminary SI 5281 record 5745 (16 Feb 2026): 190 units, 9 floors and 42,434 m² for the project. Not a building permit. Building allocations, apartments and terraces are illustrative.",
         "plots": p1960_si5281["plots"],
     }
     (OUT_DATA / "project1960-architecture.json").write_text(
@@ -1772,6 +1831,12 @@ def main() -> int:
 
     # 5. Official Section Profiles (3-3..6-6)
     sections = compute_official_section_profiles(terrain, cells_by_num)
+    def street_camera(cell, first, ahead):
+        controls = terrain_meta["proposed_stats"]["section_road_crowns"]
+        def eye(section):
+            c = next(c for c in controls if c["cell"] == cell and c["section"] == section)
+            return [c["x"], round(terrain.proposed(c["x"], c["n"]) + 1.6, 2), -c["n"]]
+        return {"pos": eye(first), "target": eye(ahead)}
 
     # 6. Complete scene-metadata.json for the web viewer
     # Compact plot label badges for all residential & civic plots
@@ -1816,7 +1881,7 @@ def main() -> int:
                 "developer_he": "ספייס בניה וייזמות (לאטי)",
                 "developer_en": "Space Construction / Lati Group",
                 "base_units": 90,
-                "permitted_units": None,
+                "reported_units": None,
                 "projected_sheves_units": 107,
                 "floors_above_ground": "עד 8 (תב״ע)",
                 "floors_above_ground_en": "Up to 8 (Taba)",
@@ -1824,7 +1889,7 @@ def main() -> int:
                 "status_en": "Application filed (not yet SI 5281 certified)",
                 "updated": "02/12/2026",
                 "source_url": "https://www.dira.moch.gov.il/71087/1961/ProjectInfo",
-                "confidence": "statutory_verified",
+                "confidence": "registry_record",
             },
             {
                 "id": "p1960",
@@ -1833,7 +1898,7 @@ def main() -> int:
                 "developer_he": "ספייס בניה וייזמות (לאטי)",
                 "developer_en": "Space Construction / Lati Group",
                 "base_units": 160,
-                "permitted_units": 190,
+                "reported_units": 190,
                 "projected_sheves_units": 190,
                 "floors_above_ground": "9 קומות (42,434 מ״ר)",
                 "floors_above_ground_en": "9 floors (42,434 m²)",
@@ -1841,7 +1906,7 @@ def main() -> int:
                 "status_en": "Committee decision + SI 5281 Prelim Cert (+18.8% Sheves)",
                 "updated": "16/02/2026",
                 "source_url": "https://data.gov.il/dataset/greenbuildings",
-                "confidence": "statutory_verified",
+                "confidence": "registry_record",
             },
             {
                 "id": "shay2421",
@@ -1850,7 +1915,7 @@ def main() -> int:
                 "developer_he": "שי־חי יזמות והשקעות",
                 "developer_en": "Shay-Hai Development",
                 "base_units": 54,
-                "permitted_units": 70,
+                "reported_units": 70,
                 "projected_sheves_units": 70,
                 "floors_above_ground": "8 קומות (14,438 מ״ר)",
                 "floors_above_ground_en": "8 floors (14,438 m²)",
@@ -1858,7 +1923,7 @@ def main() -> int:
                 "status_en": "SI 5281 Stage A Permit Cert (+29.6% Sheves, Energy A)",
                 "updated": "19/11/2026",
                 "source_url": "https://data.gov.il/dataset/greenbuildings",
-                "confidence": "statutory_verified",
+                "confidence": "registry_record",
             },
             {
                 "id": "infra",
@@ -1867,7 +1932,7 @@ def main() -> int:
                 "developer_he": "אור הגליל תשתיות ופיתוח בע״מ",
                 "developer_en": "Or HaGalil Infrastructure & Dev Ltd.",
                 "base_units": 0,
-                "permitted_units": 0,
+                "reported_units": 0,
                 "projected_sheves_units": 0,
                 "floors_above_ground": "עבודות עפר, כבישים וקירות תמך",
                 "floors_above_ground_en": "Earthworks, roads & retaining walls",
@@ -1875,7 +1940,7 @@ def main() -> int:
                 "status_en": "Active construction site (Ministry of Labor #419492)",
                 "updated": "02/12/2026",
                 "source_url": "https://data.gov.il/dataset/b072e36c-a53b-49e1-be08-4a608fcf4638",
-                "confidence": "statutory_verified",
+                "confidence": "registry_record",
             },
         ],
         "plot_badges": plot_badges,
@@ -1902,14 +1967,8 @@ def main() -> int:
                 "pos": [280.0, 235.0, 90.0],
                 "target": [-140.0, 75.0, 65.0],
             },
-            "street3_eye": {
-                "pos": [8.0, 100.5, 295.0],
-                "target": [12.0, 102.0, 120.0],
-            },
-            "street5_eye": {
-                "pos": [-46.0, 91.5, -115.0],
-                "target": [-22.0, 96.0, 15.0],
-            },
+            "street3_eye": street_camera("502", 6, 5),
+            "street5_eye": street_camera("501", 3, 4),
             "plot1_focus": {
                 "pos": [-155.0, 122.0, -60.0],
                 "target": [-55.0, 92.0, -58.0],
@@ -1937,11 +1996,11 @@ def main() -> int:
             {
                 "layer_he": "טופוגרפיה מפורטת באתר (1,736 נקודות מדידה + חתכי כבישים)",
                 "layer_en": "Site Topography (1,736 Survey Spot Elevations + Section Road Grades)",
-                "confidence": "statutory_verified",
+                "confidence": "scenario_estimate",
                 "source": "Georeferenced 1:1250 Zoning Sheets 1 & 2 (RMS 0.016 m) + Sections 03 (4_3.pdf)",
                 "url": "https://apps.land.gov.il/IturTabotData/nispachim/haifa/3050783/4_3.pdf",
-                "notes_en": f"1,736 licensed-surveyor spot elevations (ILUM datum) fused with Street 3 & 5 proposed grades from Sections 3-3..6-6.",
-                "notes_he": "1,736 נקודות גובה ממפת המדידה בתשריטי התב״ע (RMS 1.6 ס״מ) משולבות עם מפלסי רחובות 3 ו־5 מחתכים 3-3 עד 6-6.",
+                "notes_en": "Existing ground interpolates survey spots; proposed ground interpolates seven printed street levels. Sheet-fit RMS is horizontal registration error, not vertical terrain accuracy.",
+                "notes_he": "הקרקע הקיימת מחושבת בין נקודות המדידה. הקרקע המוצעת מחושבת לפי שבעה מפלסי רחוב מסומנים. שגיאת התאמת הגיליון היא אופקית ואינה דיוק הגובה.",
             },
             {
                 "layer_he": "טופוגרפיה אזורית — הר הכרמל עד חוף הים התיכון",
@@ -1949,8 +2008,8 @@ def main() -> int:
                 "confidence": "context_dem",
                 "source": "Copernicus DEM GLO-30 (N32_E034 COG, ~30 m DSM, EGM2008)",
                 "url": "https://registry.opendata.aws/copernicus-dem/",
-                "notes_en": "Provides regional hillside silhouette & 0 m coastal horizon for sea-view sightlines; feathered smoothly into site survey.",
-                "notes_he": "מספק את צללית רכס הכרמל וקו החוף (0 מ׳) לבדיקת קווי ראייה לים, משולב בצורה חלקה עם מדידת האתר.",
+                "notes_en": "Regional surface from GLO-30; approximate shoreline from its water-body mask (ocean class 1). Rays target nearshore water, not the horizon; foliage and unmapped buildings are not tested.",
+                "notes_he": "פני השטח האזוריים לפי GLO-30, וקו החוף המקורב לפי סיווג ים במסכת המים שלו. הקרניים נבדקות עד למים סמוך לחוף, לא עד האופק; צמחייה ומבנים שלא מופו אינם נבדקים.",
             },
             {
                 "layer_he": "צורת המבנים המדורגים, גגות קשתיים וכניסות (נספח בינוי 2019)",

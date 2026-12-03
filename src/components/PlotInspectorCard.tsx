@@ -42,7 +42,7 @@ export function PlotInspectorCard({ p1961, p1960, isMobile }: PlotInspectorCardP
   const selectedApt = plot.apartments.find((a) => a.id === selectedAptId) ?? null;
   const is1960 = Boolean(plot1960);
   const isSheves = planMode === 'sheves_2026';
-  const bonusDelta = plot.statutory.base_units ? plot.statutory.units - plot.statutory.base_units : 0;
+  const bonusDelta = plot.apartments.length - plot.statutory.units;
 
   return (
     <aside
@@ -72,7 +72,7 @@ export function PlotInspectorCard({ p1961, p1960, isMobile }: PlotInspectorCardP
           </span>
           <span className="text-[10px] font-mono text-slate-400 shrink-0">#{projectData.lottery_id}</span>
           <span className="text-xs text-slate-200 font-medium truncate">
-            {plot.statutory.units} {t(lang, 'unitsShort')}
+            {isSheves && '~'}{plot.apartments.length} {t(lang, 'unitsShort')}
             {isSheves && bonusDelta > 0 && (
               <span
                 dir="ltr"
@@ -135,7 +135,7 @@ export function PlotInspectorCard({ p1961, p1960, isMobile }: PlotInspectorCardP
                     : 'text-amber-200/95 bg-amber-950/55 border-amber-400/35'
                 }`}
               >
-                {t(lang, is1960 ? 'plan1960CertifiedNote' : 'planShevesNote')}
+                {t(lang, is1960 ? 'plan1960FilingNote' : 'planShevesNote')}
               </p>
             )}
           </div>
@@ -149,6 +149,7 @@ export function PlotInspectorCard({ p1961, p1960, isMobile }: PlotInspectorCardP
               </div>
               {sightline && sightline.aptId === selectedApt.id && (
                 <span
+                  title={`${t(lang, 'sightDistNote')} (~${sightline.coastDistanceKm.toFixed(1)} km)`}
                   className={`text-[10px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1 shrink-0 ${
                     sightline.verdict === 'clear'
                       ? 'bg-sky-500/25 text-sky-200'
@@ -163,6 +164,7 @@ export function PlotInspectorCard({ p1961, p1960, isMobile }: PlotInspectorCardP
               )}
             </div>
 
+            <p className="text-[10px] text-slate-400">{t(lang, 'illustrativeSlot')} · {sightline?.aptId === selectedApt.id ? t(lang, 'sightDistNote') : t(lang, 'sightUnavailable')}</p>
             <div className="text-[11px] text-slate-300 flex flex-wrap gap-x-2.5 gap-y-0.5">
               <span>~{Math.round(selectedApt.elevation_asl_m)}m ASL</span>
               <span>·</span>
@@ -190,7 +192,7 @@ export function PlotInspectorCard({ p1961, p1960, isMobile }: PlotInspectorCardP
                 className="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold text-xs border border-slate-600 flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Mountain className="w-3.5 h-3.5 text-emerald-400" />
-                <span>{lang === 'he' ? 'לכרמל' : 'Carmel'}</span>
+                <span>{t(lang, 'lookEastCarmel')}</span>
               </button>
             </div>
           </div>
@@ -292,6 +294,7 @@ export function PlotInspectorCard({ p1961, p1960, isMobile }: PlotInspectorCardP
             <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-open:rotate-180 transition-transform" />
           </summary>
           <div className="px-2.5 pb-2.5 pt-1 border-t border-slate-800 space-y-1.5 text-slate-300">
+            <div className="flex justify-between"><span>{t(lang, 'confStatutory')}</span><span>{plot.statutory.units} {t(lang, 'unitsShort')}</span></div>
             <div className="flex justify-between">
               <span className="text-slate-400">{t(lang, 'landArea')}</span>
               <span>{Math.round(plot.area_m2).toLocaleString()} m²</span>

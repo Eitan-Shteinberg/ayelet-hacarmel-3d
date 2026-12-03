@@ -4,6 +4,7 @@ import type { ThreeEvent } from '@react-three/fiber';
 import type { BuildingVolume, Project1961Data, ProjectId } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { useArchTextures, type ArchTextures } from './useArchTextures';
+import { useOccluder } from './Occluders';
 
 interface Project1961BuildingsProps {
   data: Project1961Data;
@@ -18,6 +19,27 @@ interface BoxInstance {
 }
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
+
+// BoxGeometry UVs span 0..1 even after the mesh/instance is scaled. Pass face
+// dimensions in metres to both maps without cloning textures per facade.
+function metreBoxMapping(material: THREE.MeshStandardMaterial) {
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `
+      #include <uv_vertex>
+      #ifdef USE_MAP
+        mat4 boxMatrix = modelMatrix;
+        #ifdef USE_INSTANCING
+          boxMatrix = modelMatrix * instanceMatrix;
+        #endif
+        vec3 span = vec3(length(boxMatrix[0].xyz), length(boxMatrix[1].xyz), length(boxMatrix[2].xyz));
+        vec2 face = abs(normal.x) > .5 ? span.zy : (abs(normal.y) > .5 ? span.xz : span.xy);
+        vMapUv = (mapTransform * vec3(uv * face, 1.)).xy;
+        #ifdef USE_BUMPMAP
+          vBumpMapUv = (bumpMapTransform * vec3(uv * face, 1.)).xy;
+        #endif
+      #endif`);
+  };
+}
 
 function toWorldBox(
   cx: number,
@@ -103,13 +125,6 @@ function createVaultGeometry(du: number, dv: number, archH: number, segments = 1
     curveSegments: 1,
   });
   geo.translate(0, 0, -dv / 2);
-  const uv = geo.attributes.uv;
-  if (uv) {
-    for (let i = 0; i < uv.count; i++) {
-      uv.setXY(i, uv.getX(i) * 0.14, uv.getY(i) * 0.14);
-    }
-    uv.needsUpdate = true;
-  }
   geo.computeVertexNormals();
   return geo;
 }
@@ -180,6 +195,7 @@ function ProjectBuildingsInner({
   clippingPlanes: THREE.Plane[];
 }) {
   const selectedPlot = useAppStore((s) => s.selectedPlot);
+  const occluder = useOccluder(`project-${variant}`);
   const selectedAptId = useAppStore((s) => s.selectedAptId);
   const hoveredAptId = useAppStore((s) => s.hoveredAptId);
   const visualStyle = useAppStore((s) => s.visualStyle);
@@ -197,12 +213,12 @@ function ProjectBuildingsInner({
     const mkPhys = (opts: THREE.MeshPhysicalMaterialParameters) =>
       new THREE.MeshPhysicalMaterial({ ...opts, clippingPlanes, clipShadows: true });
 
-    return {
+    const materials = {
       stone: mkStd({
         color: isZoning ? (is1960 ? '#92400e' : '#1e3a8a') : is1960 ? '#d8c5a8' : '#e2dac7',
         map: isZoning ? null : textures.stone,
         bumpMap: isZoning ? null : textures.stoneBump,
-        bumpScale: 0.14,
+        bumpScale: 0.012,
         roughness: 0.88,
       }),
       wallBase: mkStd({
@@ -268,6 +284,10 @@ function ProjectBuildingsInner({
         metalness: isZoning ? 0.1 : 0.22,
       }),
     };
+    for (const mat of [materials.stone, materials.wallBase, materials.wallBaseG, materials.wallPlotSelected, materials.deck]) {
+      metreBoxMapping(mat);
+    }
+    return materials;
   }, [isZoning, is1960, textures, clippingPlanes]);
 
   useEffect(() => {
@@ -323,7 +343,7 @@ function ProjectBuildingsInner({
           const uc = 0.5 * (vol.u0 + vol.u1);
           const vc = 0.5 * (vol.v0 + vol.v1);
           const y1 = vol.y1 ?? vol.y0 + 3.0;
-          const dy = Math.max(0.2, y1 - vol.y0);
+          const dy = y1 - vol.y0;
           const yc = 0.5 * (vol.y0 + y1);
 
           if (vol.kind === 'foundation' || vol.kind === 'core') {
@@ -333,7 +353,7 @@ function ProjectBuildingsInner({
 
           if (vol.kind === 'parking') {
             push(stone, uc, yc, vc, du, dy, dv);
-            if (!isZoning) {
+            if (!isZoning && vol.garage_side) {
               const garageX = vol.garage_side === 'west' ? vol.u0 - 0.08 : vol.u1 + 0.08;
               const portalW = Math.min(5.2, dv * 0.34);
               push(garageDark, garageX, vol.y0 + 1.32, vc, 0.24, 2.45, portalW);
@@ -343,7 +363,6 @@ function ProjectBuildingsInner({
                   push(frame, garageX, vol.y0 + 1.85, vc + vf * dv, 0.16, 0.95, dv * 0.2);
                 }
               }
-              push(shrub, uc, y1 + 0.1, vc, du - 0.7, 0.2, dv - 0.7);
             }
             return;
           }
@@ -379,18 +398,18 @@ function ProjectBuildingsInner({
           }
 
           if (hasBalcony && bDu > 0.5) {
-            push(deck, bUc, vol.y0 + 0.14, vc, bDu, 0.28, dv);
-            push(cornice, vol.balcony_u0! + 0.12, vol.y0 + 0.4, vc, 0.24, 0.28, dv);
+            push(deck, bUc, vol.y0 - 0.14, vc, bDu, 0.28, dv);
+            push(cornice, vol.balcony_u0! + 0.12, vol.y0 + 0.14, vc, 0.24, 0.28, dv);
             if (isZoning) {
-              push(cornice, vol.balcony_u0! + 0.12, vol.y0 + 0.85, vc, 0.18, 0.65, dv);
+              push(cornice, vol.balcony_u0! + 0.12, vol.y0 + 0.68, vc, 0.18, 0.84, dv);
             } else {
-              push(balconyGlass, vol.balcony_u0! + 0.12, vol.y0 + 0.92, vc, 0.04, 0.78, dv - 0.16);
-              push(frame, vol.balcony_u0! + 0.12, vol.y0 + 1.32, vc, 0.08, 0.06, dv);
-              push(planter, vol.balcony_u0! + 0.42, vol.y0 + 0.46, vc, 0.42, 0.36, dv * 0.72);
-              push(shrub, vol.balcony_u0! + 0.42, vol.y0 + 0.72, vc, 0.38, 0.24, dv * 0.68);
+              push(balconyGlass, vol.balcony_u0! + 0.12, vol.y0 + 0.68, vc, 0.04, 0.8, dv - 0.16);
+              push(frame, vol.balcony_u0! + 0.12, vol.y0 + 1.10, vc, 0.08, 0.06, dv);
+              push(planter, vol.balcony_u0! + 0.42, vol.y0 + 0.18, vc, 0.42, 0.36, dv * 0.72);
+              push(shrub, vol.balcony_u0! + 0.42, vol.y0 + 0.46, vc, 0.38, 0.24, dv * 0.68);
             }
-            push(cornice, bUc, vol.y0 + 0.68, vol.v1 - 0.1, bDu, 0.95, 0.2);
-            push(cornice, bUc, vol.y0 + 0.68, vol.v0 + 0.1, bDu, 0.95, 0.2);
+            push(cornice, bUc, vol.y0 + 0.55, vol.v1 - 0.1, bDu, 1.1, 0.2);
+            push(cornice, bUc, vol.y0 + 0.55, vol.v0 + 0.1, bDu, 1.1, 0.2);
 
             if (!isZoning && vol.has_pergola) {
               push(frame, vol.u0 - bDu * 0.72, y1 - 0.1, vc, 0.14, 0.16, dv * 0.86);
@@ -440,7 +459,7 @@ function ProjectBuildingsInner({
   };
 
   return (
-    <group name={`project-${variant}-buildings`}>
+    <group ref={occluder} name={`project-${variant}-buildings`}>
       <InstancedBoxes name={`p${variant}-stone`} items={compiled.stone} material={mats.stone} castShadow receiveShadow />
       <InstancedBoxes name={`p${variant}-cornice`} items={compiled.cornice} material={mats.cornice} receiveShadow />
       <InstancedBoxes name={`p${variant}-deck`} items={compiled.deck} material={mats.deck} castShadow receiveShadow />

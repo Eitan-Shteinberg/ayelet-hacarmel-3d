@@ -6,15 +6,15 @@ Interactive, georeferenced 3D terrain, building, and apartment explorer for **Ay
 
 ## Highlights
 
-- **Survey-grade dual hillside terrain**: 1,736 licensed-surveyor spot elevations extracted directly from georeferenced 1:1250 statutory zoning sheets (`RMS < 2 cm` in ITM `EPSG:2039`) fused with proposed road grades from `4_3.pdf` Sections `3-3`–`6-6`, seamlessly blended into Copernicus GLO-30 out to Mount Carmel ridge (`352 m`) and the Mediterranean Sea (`0.0 m`). Switch live between **Proposed Graded** and **Existing Natural** ground.
-- **Architecturally faithful terraced buildings**: Models the actual Knafo Klimor 2019 planning prototypes (`E6-DW` twin buildings on Plot 1, `A8.3/10.3/12.3-DW` twin-wing downhill terraces on Plots 3–7, `B10/14-UP` uphill wedge terraces on Plots 8 & 16, `O16-UP` on Project 1960 including Double Plot 33, plus civic/commercial landmarks `801` & `201`) with curved vaulted roofs, recessed garden terraces, aluminum pergolas, and parking podiums. Switch between **2019 Architectural Concept** and **Schematic Zoning Envelopes**.
+- **Hillside terrain**: The 3 m site mesh interpolates 1,736 elevation spots and blends into the ~30 m Copernicus regional surface. The centimetre-scale sheet-fit residual is **horizontal registration**, not vertical terrain accuracy. Proposed grades interpolate seven road levels from [sheet 4_3](https://apps.land.gov.il/IturTabotData/nispachim/haifa/3050783/4_3.pdf). Its approximately registered key-plan traces cross XPLAN cells 501 (Street 5) and 502 (Street 3); for example, section 5–5 marks 93.60 m and 100.80 m respectively. Grading between controls, curb heights and landscaping are illustrative.
+- **Terraced buildings**: CAD-derived envelopes and guiding 2019 prototypes inform the massing. Stair cores, podiums, apartments, balconies, windows and finishes are modeled, not measured construction or permit drawings. Concept mode shows ground cover and proposed paving; planning mode adds zoning colors, parcel lines and contours. Optional Esri imagery uses the terrain mesh’s actual ITM extent and aspect ratio.
 - **Honest, provenance-tagged Project 1961 apartment explorer**: Interactive floor-stack picker for all 90 apartment slots with explicit badges distinguishing **Verified Statutory Rights** (`355-0578310`), **2019 Guiding Appendix**, and **Scenario Estimates** (while permit status remains `הוגשה בקשה`).
 - **Buyer analysis tools**:
-  - **Step onto Balcony POV** at exact `finishedFloor + 1.6 m` eye height with live `▲ Floor Up / ▼ Floor Down` elevator stepping and West (Sea) / East (Carmel) aspect toggle.
-  - **Real-time 3D Mediterranean Sea Sightline Raycaster** testing occlusion against terrain, planned buildings, and 865 existing Tirat Carmel OSM buildings.
+  - **Balcony POV** starts at deck center, 1.6 m above the modeled finished floor. West-facing rays originate at that same eye. Turning inland keeps you on the same deck, so the facade can block the view; there is no invented east balcony.
+  - **Sea check** tests seven rays to water two regional cells beyond the approximate shore from the [Copernicus GLO-30 water-body mask](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N32_00_E034_00_DEM/AUXFILES/Copernicus_DSM_COG_10_N32_00_E034_00_WBM.tif) (ocean class 1). No result is shown until all enabled structural layers are mounted. Trees, unmapped buildings, weather and the distant horizon are not tested; a clear ray is not a guaranteed sea view.
   - **Real Solar & Shadow Simulator** (`suncalc` for `32.7513°N, 34.9776°E`) across summer, equinox, and winter.
   - **3D WebGL Section Clipping Plane + 2D Elevation Profile** aligned to official `4_3.pdf` Sections `3-3`–`6-6`.
-- **Desktop & mobile bilingual UX**: Hebrew RTL default with instant English LTR toggle, desktop collapsible sidebar, mobile 3-state bottom sheet, touch-optimized camera controls, and shareable URL state.
+- **Planning evidence**: Base statutory counts are 90 (1961) and 160 (1960). The 107-unit 1961 option is hypothetical. The preliminary SI 5281 record for 1960 reports **190 units, 9 floors, 42,434 m² in aggregate**, not approval of individual buildings or apartments. Estimated splits never replace statutory rights in the data.
 
 ## Tech Stack
 
@@ -36,6 +36,7 @@ python -m venv pipeline/.venv
 pipeline/.venv/Scripts/pip install -r pipeline/requirements.txt
 pipeline/.venv/Scripts/python pipeline/01_fetch_sources.py
 pipeline/.venv/Scripts/python pipeline/02_extract_and_georef.py
+pipeline/.venv/Scripts/python pipeline/02b_extract_cad_from_pdfs.py
 pipeline/.venv/Scripts/python pipeline/03_build_terrain.py
 pipeline/.venv/Scripts/python pipeline/04_build_buildings_and_apartments.py
 pipeline/.venv/Scripts/python pipeline/05_validate_scene.py

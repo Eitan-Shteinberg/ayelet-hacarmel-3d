@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type MutableRefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { Environment, Lightformer, Sky } from '@react-three/drei';
@@ -15,6 +15,7 @@ import { Project1961Buildings } from './Project1961Buildings';
 import { ContextLayers } from './ContextLayers';
 import { CameraRig } from './CameraRig';
 import { SightlineAnalyzer } from './SightlineAnalyzer';
+import { Occluders } from './Occluders';
 import { t } from '../i18n/translations';
 
 interface SceneCanvasProps {
@@ -72,10 +73,10 @@ function NightSkyDome({ topColor, horizonColor }: { topColor: string; horizonCol
   );
 }
 
-function SectionPlaneMarker({ z3js, visible }: { z3js: number; visible: boolean }) {
+function SectionPlaneMarker({ z3js, slope, visible }: { z3js: number; slope: number; visible: boolean }) {
   if (!visible) return null;
   return (
-    <mesh position={[15, 115, z3js + 0.15]}>
+    <mesh position={[15, 115, z3js - slope * 15]} rotation={[0, Math.atan(slope), 0]}>
       <planeGeometry args={[460, 140]} />
       <meshBasicMaterial
         color="#38bdf8"
@@ -102,15 +103,17 @@ export function SceneCanvas({
   const sunHour = useAppStore((s) => s.sunHour);
   const sectionEnabled = useAppStore((s) => s.sectionEnabled);
   const sectionZ = useAppStore((s) => s.sectionZ);
+  const sectionId = useAppStore((s) => s.sectionId);
+  const slope = meta.sections.find(s => s.id === sectionId)?.north_per_east ?? 0;
   const lang = useAppStore((s) => s.lang);
   const [contextLost, setContextLost] = useState(false);
 
   const solar = useMemo(() => computeSolarPosition(season, sunHour, 900), [season, sunHour]);
 
-  const clipPlane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 0, -1), sectionZ), []);
-  useEffect(() => {
-    clipPlane.constant = sectionZ;
-  }, [clipPlane, sectionZ]);
+  const clipPlane = useMemo(() => new THREE.Plane(), []);
+  useLayoutEffect(() => {
+    clipPlane.setComponents(-slope, 0, -1, sectionZ).normalize();
+  }, [clipPlane, slope, sectionZ]);
 
   const clippingPlanes = useMemo(
     () => (sectionEnabled ? [clipPlane] : []),
@@ -226,24 +229,27 @@ export function SceneCanvas({
         shadow-normalBias={0.08}
       />
 
-      <Project1961Buildings data={p1961} variant="1961" clippingPlanes={clippingPlanes} />
-      <Project1961Buildings data={p1960} variant="1960" clippingPlanes={clippingPlanes} />
-      <TerrainLayer
-        clippingPlanes={clippingPlanes}
-        sunDirection={solar.direction}
-        sunColor={solar.sunColor}
-        skyHorizonColor={solar.skyHorizonColor}
-      />
-      <ContextLayers
-        osmBuildings={osmBuildings}
-        trees={trees}
-        badges={meta.plot_badges}
-        badgeElMapRef={badgeElMapRef}
-        clippingPlanes={clippingPlanes}
-      />
-      <SightlineAnalyzer p1961={combinedProjects} osmCount={osmBuildings.length} />
+      <Occluders>
+        <Project1961Buildings data={p1961} variant="1961" clippingPlanes={clippingPlanes} />
+        <Project1961Buildings data={p1960} variant="1960" clippingPlanes={clippingPlanes} />
+        <TerrainLayer
+          terrain={meta.terrain}
+          clippingPlanes={clippingPlanes}
+          sunDirection={solar.direction}
+          sunColor={solar.sunColor}
+          skyHorizonColor={solar.skyHorizonColor}
+        />
+        <ContextLayers
+          osmBuildings={osmBuildings}
+          trees={trees}
+          badges={meta.plot_badges}
+          badgeElMapRef={badgeElMapRef}
+          clippingPlanes={clippingPlanes}
+        />
+        <SightlineAnalyzer p1961={combinedProjects} coast={meta.terrain.coastline_local_en} />
+      </Occluders>
 
-      <SectionPlaneMarker z3js={sectionZ} visible={sectionEnabled} />
+      <SectionPlaneMarker z3js={sectionZ} slope={slope} visible={sectionEnabled} />
       <CameraRig meta={meta} p1961={combinedProjects} />
     </Canvas>
   );

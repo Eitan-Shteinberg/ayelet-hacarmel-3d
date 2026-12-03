@@ -12,6 +12,13 @@ import type {
 
 export const ITM_ORIGIN = { E0: 198193.0, N0: 739794.0, Z0: 0.0 } as const;
 
+export function imageryExport([x0, n0, x1, n1]: [number, number, number, number], pixelsPerMetre: number) {
+  const { E0, N0 } = ITM_ORIGIN;
+  const bbox = [E0 + x0, N0 + n0, E0 + x1, N0 + n1];
+  const size = [Math.round((x1 - x0) * pixelsPerMetre), Math.round((n1 - n0) * pixelsPerMetre)];
+  return `https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=${bbox}&bboxSR=2039&imageSR=2039&size=${size}&format=jpg&f=image`;
+}
+
 export function threeToItm(x: number, y: number, z: number): { E: number; N: number; Z: number } {
   return {
     E: Math.round((ITM_ORIGIN.E0 + x) * 100) / 100,

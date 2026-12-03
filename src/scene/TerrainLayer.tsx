@@ -4,20 +4,14 @@ import { useGLTF } from '@react-three/drei';
 import { useAppStore } from '../store/useAppStore';
 import { MediterraneanSea } from './MediterraneanSea';
 import { GlbErrorBoundary } from './GlbErrorBoundary';
+import { useOccluder } from './Occluders';
+import { imageryExport } from '../lib/geo';
+import type { SceneMetadata } from '../types';
 
 const BASE = import.meta.env.BASE_URL;
 
-// Exact EPSG:2039 site bbox: E0 + [-260, +320], N0 + [-480, +480]
-const ESRI_SITE_SAT_URL =
-  'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export' +
-  '?bbox=197933,739314,198513,740274&bboxSR=2039&imageSR=2039&size=1536,2048&format=jpg&f=image';
-
-// Exact EPSG:2039 regional bbox: E0 + [-3500, +2000], N0 + [-2200, +2200]
-const ESRI_REG_SAT_URL =
-  'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export' +
-  '?bbox=194693,737594,200193,741994&bboxSR=2039&imageSR=2039&size=1536,1280&format=jpg&f=image';
-
 interface TerrainLayerProps {
+  terrain: SceneMetadata['terrain'];
   clippingPlanes: THREE.Plane[];
   sunDirection: [number, number, number];
   sunColor: string;
@@ -49,7 +43,8 @@ function useExternalTexture(url: string | null) {
         setTex(loaded);
       },
       undefined,
-      () => {
+      error => {
+        console.warn(`Terrain texture unavailable: ${url}`, error);
         if (alive) setTex(null);
       }
     );
@@ -81,6 +76,7 @@ function TexturedTerrainMesh({
   clippingPlanes: THREE.Plane[];
 }) {
   const gltf = useGLTF(glbUrl);
+  const occluder = useOccluder(name);
   const baseTex = useExternalTexture(texUrl);
   const activeTex = satelliteTex ?? baseTex;
 
@@ -119,6 +115,7 @@ function TexturedTerrainMesh({
 
   return (
     <primitive
+      ref={occluder}
       object={clonedScene}
       onDoubleClick={(e: { stopPropagation: () => void; point: THREE.Vector3 }) => {
         e.stopPropagation();
@@ -130,6 +127,7 @@ function TexturedTerrainMesh({
 
 function RoundaboutsMesh({ clippingPlanes }: { clippingPlanes: THREE.Plane[] }) {
   const gltf = useGLTF(`${BASE}data/roundabouts.glb`);
+  const occluder = useOccluder('roundabouts');
   const cloned = useMemo(() => {
     const c = gltf.scene.clone(true);
     c.traverse((obj) => {
@@ -159,10 +157,11 @@ function RoundaboutsMesh({ clippingPlanes }: { clippingPlanes: THREE.Plane[] }) 
     });
   }, [cloned, clippingPlanes]);
 
-  return <primitive object={cloned} />;
+  return <primitive ref={occluder} object={cloned} />;
 }
 
 export function TerrainLayer({
+  terrain,
   clippingPlanes,
   sunDirection,
   sunColor,
@@ -170,32 +169,22 @@ export function TerrainLayer({
 }: TerrainLayerProps) {
   const terrainMode = useAppStore((s) => s.terrainMode);
   const satelliteOverlay = useAppStore((s) => s.satelliteOverlay);
-  const siteSatTex = useExternalTexture(satelliteOverlay ? ESRI_SITE_SAT_URL : null);
-  const regSatTex = useExternalTexture(satelliteOverlay ? ESRI_REG_SAT_URL : null);
+  const zoning = useAppStore(s => s.visualStyle === 'zoning');
+  const siteSatTex = useExternalTexture(satelliteOverlay ? imageryExport(terrain.site_bounds_local, 2) : null);
+  const regSatTex = useExternalTexture(satelliteOverlay ? imageryExport(terrain.regional_bounds_local, 8 / 30) : null);
 
   return (
     <group name="terrain-root">
       <GlbErrorBoundary>
         <Suspense fallback={null}>
-          {terrainMode === 'proposed' ? (
-            <TexturedTerrainMesh
-              key="site-proposed"
-              name="terrain-site"
-              glbUrl={`${BASE}data/terrain-site-proposed.glb`}
-              texUrl={`${BASE}data/terrain-site-proposed.webp`}
-              satelliteTex={siteSatTex}
-              clippingPlanes={clippingPlanes}
-            />
-          ) : (
-            <TexturedTerrainMesh
-              key="site-existing"
-              name="terrain-site"
-              glbUrl={`${BASE}data/terrain-site-existing.glb`}
-              texUrl={`${BASE}data/terrain-site-existing.webp`}
-              satelliteTex={siteSatTex}
-              clippingPlanes={clippingPlanes}
-            />
-          )}
+          <TexturedTerrainMesh
+            key={terrainMode}
+            name={`site-${terrainMode}`}
+            glbUrl={`${BASE}data/terrain-site-${terrainMode}.glb`}
+            texUrl={`${BASE}data/${zoning ? 'terrain-site' : 'ground'}-${terrainMode}.webp`}
+            satelliteTex={siteSatTex}
+            clippingPlanes={clippingPlanes}
+          />
         </Suspense>
       </GlbErrorBoundary>
 
@@ -220,10 +209,10 @@ export function TerrainLayer({
       </GlbErrorBoundary>
 
       <MediterraneanSea
+        coast={terrain.coastline_local_en}
         sunDirection={sunDirection}
         sunColor={sunColor}
         skyHorizonColor={skyHorizonColor}
-        clippingPlanes={clippingPlanes}
       />
     </group>
   );

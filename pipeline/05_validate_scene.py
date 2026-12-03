@@ -11,10 +11,9 @@ import pathlib
 import sys
 
 import numpy as np
-from scipy.interpolate import RegularGridInterpolator
+import trimesh
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-WORK = ROOT / "pipeline" / "work"
 OUT_DATA = ROOT / "public" / "data"
 
 
@@ -27,11 +26,19 @@ def main() -> int:
     p1960 = json.loads((OUT_DATA / "project1960-architecture.json").read_text(encoding="utf-8"))
     osm = json.loads((OUT_DATA / "osm-buildings.json").read_text(encoding="utf-8"))
     trees = json.loads((OUT_DATA / "carmel-trees.json").read_text(encoding="utf-8"))
-    grids = dict(np.load(WORK / "terrain-grids.npz"))
+    surface = trimesh.load(OUT_DATA / "terrain-site-proposed.glb", force="mesh", process=False).vertices
+    xs, ns = np.unique(surface[:, 0]), np.unique(-surface[:, 2])
+    heights = np.full((len(ns), len(xs)), np.nan)
+    heights[np.searchsorted(ns, -surface[:, 2]), np.searchsorted(xs, surface[:, 0])] = surface[:, 1]
 
-    itp_prop = RegularGridInterpolator(
-        (grids["ns_site"], grids["xs_site"]), grids["z_site_proposed"], bounds_error=False, fill_value=None
-    )
+    def ground(x, n):
+        # Match the SW-to-NE diagonal of the two rendered triangles, not a bilinear patch.
+        col = np.clip(np.searchsorted(xs, x) - 1, 0, len(xs)-2)
+        row = np.clip(np.searchsorted(ns, n) - 1, 0, len(ns)-2)
+        a = (x-xs[col]) / (xs[col+1]-xs[col])
+        b = (n-ns[row]) / (ns[row+1]-ns[row])
+        return (heights[row, col]*(1-max(a, b)) + heights[row+1, col+1]*min(a, b)
+                + heights[row, col+1]*max(0, a-b) + heights[row+1, col]*max(0, b-a))
 
     # 1. Validate BOTH Base 2019 (90u) and Sheves +19% (107u) Project 1961 datasets!
     expected_base = {"1": 12, "3": 8, "4": 10, "5": 12, "6": 12, "7": 12, "8": 10, "16": 14}
@@ -47,8 +54,9 @@ def main() -> int:
             apts_total += len(p["apartments"])
             sqm_total += p["statutory"]["total_sqm"]
 
-            if len(p["apartments"]) != p["statutory"]["units"]:
-                errors.append(f"[{tag}] Plot {pid}: slots ({len(p['apartments'])}) != units ({p['statutory']['units']})")
+            statutory_map = expected_base if tag.startswith("1961") else expected_1960_base
+            if p["statutory"]["units"] != statutory_map[pid]:
+                errors.append(f"[{tag}] Plot {pid}: base statutory rights changed")
 
             for b in p["buildings"]:
                 if b["height_above_datum_m"] > p["statutory"]["max_height_m"] + 0.01:
@@ -62,28 +70,46 @@ def main() -> int:
                 ang = b["angle_rad"]
                 ca, sa = math.cos(ang), math.sin(ang)
                 solid_vols = [v for v in b["volumes"] if v["kind"] in ("foundation", "parking", "unit_slab", "core")]
+                apts = {a["id"]: a for a in p["apartments"]}
                 for vol in solid_vols:
                     if vol["kind"] not in ("unit_slab", "parking"):
                         continue
                     y_need = vol["y0"]
-                    for u_chk in (vol["u0"] + 0.5, 0.5 * (vol["u0"] + vol["u1"]), vol["u1"] - 0.5):
-                        v_chk = 0.5 * (vol["v0"] + vol["v1"])
+                    if vol["kind"] == "unit_slab":
+                        apt = apts[vol["slot_id"]]
+                        x, y, z = apt["balcony_world_3js"]
+                        u = (x-cx)*ca + (-z-cn)*sa
+                        v = -(x-cx)*sa + (-z-cn)*ca
+                        if not (vol["balcony_u0"] + 0.5 < u < vol["balcony_u1"] - 0.5
+                                and vol["v0"] < v < vol["v1"] and abs(y-y_need-1.6) < 0.01
+                                and y > ground(x, -z)):
+                            errors.append(f"{apt['id']}: balcony eye outside walkable deck or underground")
+                        for other in solid_vols:
+                            if other is vol:
+                                continue
+                            if all(min(vol[k+"1"], other[k+"1"]) > max(vol[k+"0"], other[k+"0"]) for k in "uvy"):
+                                errors.append(f"{apt['id']}: interior overlaps {other['kind']}")
+                            if other["u0"] < u < other["u1"] and other["v0"] < v < other["v1"] and other["y0"] < y < other["y1"]:
+                                errors.append(f"{apt['id']}: balcony eye inside {other['kind']}")
+                    for fu, fv in ((u, v) for u in (0.02, 0.5, 0.98) for v in (0.02, 0.5, 0.98)):
+                        u_chk = vol["u0"] + fu*(vol["u1"]-vol["u0"])
+                        v_chk = vol["v0"] + fv*(vol["v1"]-vol["v0"])
                         wx = cx + u_chk * ca - v_chk * sa
                         wn = cn + u_chk * sa + v_chk * ca
-                        gz = float(itp_prop([[wn, wx]])[0])
-                        if y_need <= gz + 0.25:
+                        gz = ground(wx, wn)
+                        if y_need <= gz + 0.03:
                             continue
                         intervals = [
                             (sv["y0"], sv["y1"])
                             for sv in solid_vols
-                            if sv["u0"] - 0.3 <= u_chk <= sv["u1"] + 0.3 and sv["v0"] - 0.3 <= v_chk <= sv["v1"] + 0.3
+                            if sv["u0"] - 0.02 <= u_chk <= sv["u1"] + 0.02 and sv["v0"] - 0.02 <= v_chk <= sv["v1"] + 0.02
                         ]
                         intervals.sort()
-                        covered_hi = gz - 0.5
+                        covered_hi = gz
                         for a, b_hi in intervals:
-                            if a <= covered_hi + 0.35:
+                            if a <= covered_hi + 0.03:
                                 covered_hi = max(covered_hi, b_hi)
-                        if covered_hi < y_need - 0.35:
+                        if covered_hi < y_need - 0.03:
                             errors.append(
                                 f"[{tag}] Plot {pid} bldg {b['code']} {vol['kind']} (u={u_chk:.1f}, y0={y_need:.1f}m): "
                                 f"FLOATING GAP! Supported only up to {covered_hi:.1f}m (ground={gz:.1f}m)"
@@ -122,9 +148,28 @@ def main() -> int:
             errors.append(f"Georef {sheet_key} RMS too high: E={s['rms_e_m']}m, N={s['rms_n_m']}m")
 
     # 4. Validate coastline elevation sanity
-    west_sea_z = float(grids["z_reg"][:, 0].mean())
+    regional = trimesh.load(OUT_DATA / "terrain-regional.glb", force="mesh", process=False).vertices
+    west_sea_z = float(regional[regional[:, 0] == regional[:, 0].min(), 1].mean())
     if west_sea_z > 0.5:
         errors.append(f"Western regional edge should reach sea level (~0m), got {west_sea_z:.2f}m")
+
+    # Validate what ships, not just the intermediate elevation metadata.
+    crowns = meta["terrain"]["proposed_stats"]["section_road_crowns"]
+    if not np.isfinite(heights).all() or len(crowns) != 7:
+        errors.append("Incomplete site elevation grid or section road controls")
+    for c in crowns:
+        residual = ground(c["x"], c["n"]) - c["elevation_m"]
+        if abs(residual) > 0.1:
+            errors.append(f"Road {c['cell']} section {c['section']}: crown residual {residual:.2f} m")
+    islands = trimesh.load(OUT_DATA / "roundabouts.glb", force="mesh", process=False).split(only_watertight=False)
+    if len(islands) != 8:
+        errors.append("Expected four curbs and four planted island tops")
+    for part in islands:
+        dx, dy, dz = part.extents
+        x, _, z = part.bounds.mean(axis=0)
+        clearance = part.bounds[1, 1] - ground(x, -z)
+        if not (dy < 0.3 and abs(dx-dz) < 0.05 and dx > 8 and 0.12 < clearance < 0.28):
+            errors.append(f"Island ({x:.1f}, {-z:.1f}): wrong orientation or road clearance")
 
     # 5. Audit public/data/ payload sizes (raw & gzipped for GitHub Pages)
     total_raw_kb = 0.0

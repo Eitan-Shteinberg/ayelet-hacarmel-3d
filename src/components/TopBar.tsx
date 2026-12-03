@@ -26,6 +26,7 @@ export function TopBar({ isMobile, onCopyShareUrl }: TopBarProps) {
   const lang = useAppStore((s) => s.lang);
   const toggleLang = useAppStore((s) => s.toggleLang);
   const activeProject = useAppStore((s) => s.activeProject);
+  const selectedPlot = useAppStore(s => s.selectedPlot);
   const setActiveProject = useAppStore((s) => s.setActiveProject);
   const planMode = useAppStore((s) => s.planMode);
   const setPlanMode = useAppStore((s) => s.setPlanMode);
@@ -45,7 +46,7 @@ export function TopBar({ isMobile, onCopyShareUrl }: TopBarProps) {
 
   const view3dPreset: CameraPresetId =
     activeProject === '1961' ? 'focus_1961' : activeProject === '1960' ? 'focus_1960' : 'west_uphill';
-  const streetPreset: CameraPresetId = activeProject === '1960' ? 'street5_eye' : 'street3_eye';
+  const streetPreset: CameraPresetId = selectedPlot && ['1', '8', '16'].includes(selectedPlot) ? 'street5_eye' : 'street3_eye';
 
   const viewPills: { id: CameraPresetId; he: string; en: string; isActive: boolean }[] = [
     {
@@ -60,8 +61,8 @@ export function TopBar({ isMobile, onCopyShareUrl }: TopBarProps) {
     { id: 'overview', he: 'מבט על', en: 'Top Map', isActive: cameraPreset === 'overview' },
     {
       id: streetPreset,
-      he: activeProject === '1960' ? 'רחוב 5' : 'רחוב 3',
-      en: activeProject === '1960' ? 'Street 5' : 'Street 3',
+      he: streetPreset === 'street5_eye' ? 'רחוב 5' : 'רחוב 3',
+      en: streetPreset === 'street5_eye' ? 'Street 5' : 'Street 3',
       isActive: cameraPreset === 'street3_eye' || cameraPreset === 'street5_eye',
     },
   ];
@@ -70,8 +71,8 @@ export function TopBar({ isMobile, onCopyShareUrl }: TopBarProps) {
     activeProject === '1960'
       ? isSheves
         ? isHe
-          ? '5281 • 190'
-          : 'SI 5281'
+          ? 'מקדמי • 190'
+          : 'Prelim. 190'
         : isHe
           ? 'תב״ע 160'
           : 'Base 160'

@@ -20,6 +20,8 @@ from scipy.spatial import cKDTree
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, shape
 from shapely.ops import unary_union
 import trimesh
+import tifffile
+from section_controls import road_controls
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORK = ROOT / "pipeline" / "work"
@@ -41,30 +43,22 @@ REG_STEP = 30.0  # ~184 x 147 = ~27k vertices
 
 # Landscaped roundabouts along Streets 3 & 5 (local_E, local_N, outer_r_m, island_r_m)
 ROUNDABOUTS_LOCAL = [
-    (16.5, -110.0, 13.5, 6.2),   # Main junction roundabout (Street 3 x Street 5 south)
-    (-85.0, 178.0, 13.0, 5.8),   # Western entry roundabout (Street 5 x HaBrosh / Plot 801)
-    (25.0,  218.0, 13.0, 5.8),   # Northern Street 3 roundabout
+    (18.1, -117.6, 13.5, 7.5),  # Centers and approximate island radii from the 4_3 key plan
+    (-125.5, 176.9, 13.0, 7.5),
+    (30.8, 218.4, 13.0, 7.5),
+    (-4.6, -417.6, 17.0, 9.5),
 ]
 
-# Exact road crown elevation anchor points directly verified from Sections 3-3, 4-4, 5-5, 6-6 (4_3.pdf)
+# Secondary, approximate grading controls (not surveyed stations).
 # Format: (local_E, local_N, z_m, radius_influence_m, label)
 SECTION_ROAD_ANCHORS = [
     # Street 3 (cell 502) from south to north
     (6.0, -340.0, 91.5,  55.0, "St3 south near Plot 3"),
-    (6.5, -246.0, 94.85, 55.0, "St3 Sec 6-6 Plot 5/35"),
     (20.0, -150.0, 98.5, 55.0, "St3 near roundabout / Plot 7/33"),
-    (23.5, -70.0, 100.80, 50.0, "St3 Sec 5-5 Plot 201"),
-    (26.0,  42.0, 106.30, 55.0, "St3 Sec 4-4 Plot 16/29"),
-    (26.0, 130.0, 111.30, 55.0, "St3 Sec 3-3 Plot 18/27"),
-    # Street 5 (cell 501) loop west of 201/8/16/18
-    (-22.0, -70.0, 93.60, 45.0, "St5 Sec 5-5 Plot 201/2"),
-    (-30.0,  42.0, 89.30, 45.0, "St5 Sec 4-4 Plot 1/16"),
-    (-52.0, 135.0, 84.50, 45.0, "St5 Sec 3-3 Plot 801"),
-    # Public parking 512 (Sec 3-3)
-    (-32.0, 128.0, 87.70, 25.0, "Parking 512 Sec 3-3"),
+    (-24.5, 136.4, 87.70, 25.0, "Parking 513 Sec 3-3"),
     # Service path west of Plots 1, 2, 5
     (-86.0,  55.0, 78.54, 30.0, "Service path Sec 4-4 Plot 1"),
-    (-75.0, -65.0, 80.50, 30.0, "Service path Sec 5-5 Plot 2"),
+    (-66.8, -46.7, 80.50, 30.0, "Service path Sec 5-5 Plot 2"),
     (-62.0, -246.0, 81.10, 30.0, "Service path Sec 6-6 Plot 5"),
 ]
 
@@ -181,13 +175,13 @@ def build_proposed_terrain_grid(
         g = shape(c["geometry_local"])
         if c["group"] == "road":
             road_polys.append(g)
-            if num in ("502", "504"):
+            if num == "502":
                 street3_polys.append(g)
-            elif num in ("501", "503", "510"):
+            elif num == "501":
                 street5_polys.append(g)
         elif c["group"] == "parking":
             # Only apply Section 3-3 (87.7m) to the parking lot adjacent to Plot 801 / Plot 18 (~N=+128m)
-            if abs(c["centroid_local"][1] - 128.0) < 50.0:
+            if num == "513":
                 parking_polys.append(g)
 
     road_union = unary_union(road_polys)
@@ -203,7 +197,10 @@ def build_proposed_terrain_grid(
     # Apply section road crown corrections smoothly along road corridors
     corr_num = np.zeros_like(z_prop)
     corr_den = np.zeros_like(z_prop)
-    for ax, an, az, rad, _ in SECTION_ROAD_ANCHORS:
+    crowns = road_controls(cells)
+    for ax, an, az, rad, _ in SECTION_ROAD_ANCHORS + [
+        (c["x"], c["n"], c["elevation_m"], 50.0, c["cell"]) for c in crowns
+    ]:
         dist2 = (XX - ax) ** 2 + (NN - an) ** 2
         w = np.exp(-dist2 / (2.0 * (rad * 0.55) ** 2))
         # Local existing elevation at anchor
@@ -238,24 +235,34 @@ def build_proposed_terrain_grid(
     z_prop = (1.0 - road_influence) * z_prop + road_influence * z_road_target
     z_prop = z_existing + np.clip(z_prop - z_existing, -6.5, 5.5)
 
-    # 3. Grade Plot 801 commercial terrace (~84.5m east plaza, ~78.5m west base) and 512 parking (~87.7m)
+    # Section 3-3 shows the public parking beside 801 at 87.70 m (XPLAN cell 513).
     if np.any(park_mask):
         z_prop[park_mask] = 0.78 * 87.7 + 0.22 * z_prop[park_mask]
 
-    # Flatten roundabout centers so circular stone-curbed islands sit cleanly level
-    for rx, rn, r_out, _ in ROUNDABOUTS_LOCAL:
+    z_prop = gaussian_filter(z_prop, sigma=0.55)
+    # Interpolate *along each road*, not across the two parallel streets. Taper
+    # to the surrounding model at shoulders and beyond the first/last crossing.
+    for cell, mask in (("501", st5_mask), ("502", st3_mask)):
+        stations = sorted((c["n"], c["elevation_m"]) for c in crowns if c["cell"] == cell)
+        ns, zs = np.array(stations).T
+        outside = np.maximum(0, np.maximum(ns[0] - NN, NN - ns[-1]))
+        shoulder = distance_transform_edt(~mask) * SITE_STEP
+        t = np.clip(1 - np.maximum(shoulder / 14, outside / 32), 0, 1)
+        w = t * t * (3 - 2 * t)
+        z_prop += w * (np.interp(NN, ns, zs) - z_prop)
+
+    for rx, rn, r_out, r_isl in ROUNDABOUTS_LOCAL:
         d = np.hypot(XX - rx, NN - rn)
         if np.any(d <= r_out * 0.6):
             r_z = float(np.median(z_prop[d <= r_out * 0.6]))
-            w_r = np.clip(1.0 - (d - r_out * 0.5) / (r_out * 0.9), 0.0, 1.0)
+            w_r = np.clip(1.0 - (d - r_isl - SITE_STEP * 1.5) / r_out, 0.0, 1.0)
             w_r = 3 * w_r**2 - 2 * w_r**3
             z_prop = (1.0 - w_r) * z_prop + w_r * r_z
 
-    # Final subtle 0.55-sigma polish to eliminate single-cell stair artifacts while keeping crisp embankments
-    z_prop = gaussian_filter(z_prop, sigma=0.55)
     cut_fill = z_prop - z_existing
 
     stats = {
+        "section_road_crowns": crowns,
         "site_z_existing_range": [round(float(z_existing.min()), 2), round(float(z_existing.max()), 2)],
         "site_z_proposed_range": [round(float(z_prop.min()), 2), round(float(z_prop.max()), 2)],
         "max_cut_m": round(float(cut_fill.min()), 2),
@@ -273,6 +280,7 @@ def render_site_texture(
     blueline: list[dict],
     mode: str,  # "proposed" or "existing"
     out_path: pathlib.Path,
+    cartographic: bool = True,
 ) -> None:
     """
     Render a crisp 2048x2048 cartographic + topographic ground texture for the site mesh:
@@ -366,6 +374,8 @@ def render_site_texture(
             by_group.setdefault(c["group"], []).append(c)
 
         for grp in order:
+            if not cartographic and grp not in ("parking", "road"):
+                continue
             fill, outline, w_line = style_map[grp]
             for c in by_group.get(grp, []):
                 poly = shape(c["geometry_local"])
@@ -391,7 +401,7 @@ def render_site_texture(
             rx_i, ry_i = r_isl * px_per_m_x, r_isl * px_per_m_n
             draw.ellipse([cx - rx_o, cy - ry_o, cx + rx_o, cy + ry_o], fill=(56, 60, 68, 255), outline=(218, 220, 222, 235), width=3)
             draw.ellipse([cx - rx_i, cy - ry_i, cx + rx_i, cy + ry_i], fill=(96, 138, 76, 255), outline=(212, 206, 190, 255), width=4)
-    else:
+    elif cartographic:
         # Existing natural mode: keep bare Carmel hillside + subtle dashed plan & 1961 outlines
         for c in cells:
             if c["group"] == "lottery_1961":
@@ -400,6 +410,10 @@ def render_site_texture(
                 draw_poly(shape(c["geometry_local"]), (217, 119, 6, 30), (217, 119, 6, 160), 2)
             elif c["group"] == "road":
                 draw_poly(shape(c["geometry_local"]), None, (240, 240, 240, 105), 2)
+
+    if not cartographic:
+        img.save(out_path, format="WEBP", quality=86, method=4)
+        return
 
     # Plan statutory blue-line boundary
     for bl in blueline:
@@ -490,11 +504,31 @@ def grid_to_trimesh(
     return mesh
 
 
+def mapped_coast(xs, ns):
+    """Western ocean/land interface in local ITM, sampled at the regional grid step."""
+    with tifffile.TiffFile(ROOT / "pipeline" / "raw" / "water-mask.tif") as tif:
+        page = tif.pages[0]
+        mask = page.asarray()
+        sx, sy, _ = page.tags["ModelPixelScaleTag"].value
+        _, _, _, west, north, _ = page.tags["ModelTiepointTag"].value
+    xx, nn = np.meshgrid(xs, ns)
+    lon, lat = TF_2039_TO_4326.transform(xx + E0, nn + N0)
+    row, col = np.rint((north - lat) / sy).astype(int), np.rint((lon - west) / sx).astype(int)
+    if np.any(row < 0) or np.any(row >= mask.shape[0]) or np.any(col < 0) or np.any(col >= mask.shape[1]):
+        raise ValueError("Regional grid exceeds WBM coverage")
+    ocean = mask[row, col] == 1
+    if not ocean[:, 0].all() or not (~ocean).any(axis=1).all():
+        raise ValueError("No offshore-to-land transition on a regional transect")
+    land = np.argmax(~ocean, axis=1)
+    return (xs[land - 1] + xs[land]) * 0.5
+
+
 def render_regional_texture(
     z_reg: np.ndarray,
     xs_reg: np.ndarray,
     ns_reg: np.ndarray,
     osm_local: dict,
+    coast_x: np.ndarray,
     out_path: pathlib.Path,
 ) -> None:
     """Render realistic 1536x1280 Mediterranean coast + Tirat Carmel OSM road grid + Mount Carmel forest texture."""
@@ -530,7 +564,7 @@ def render_regional_texture(
     b = b * (1 - urban_w * 0.75) + (162 + mottle * 0.5) * (urban_w * 0.75)
 
     sand = (z_hi > 0.2) & (z_hi <= 4.0) & (xx_hi < -2200.0)
-    water = z_hi <= 0.2
+    water = xx_hi <= np.interp(np.linspace(n1, n0, H_TEX), ns_reg, coast_x)[:, None]
     r = np.where(sand, 214 + mottle * 0.4, r)
     g = np.where(sand, 198 + mottle * 0.4, g)
     b = np.where(sand, 160 + mottle * 0.3, b)
@@ -569,12 +603,14 @@ def build_roundabout_islands_mesh(z_prop: np.ndarray, xs_1d: np.ndarray, ns_1d: 
     parts = []
     for rx, rn, _, r_isl in ROUNDABOUTS_LOCAL:
         z0 = float(itp([[rn, rx]])[0])
-        curb = trimesh.creation.cylinder(radius=r_isl + 0.35, height=1.2, sections=24)
-        curb.apply_translation([rx, z0 - 0.35, -rn])
+        curb = trimesh.creation.cylinder(radius=r_isl + 0.35, height=0.24, sections=48)
+        curb.apply_transform(trimesh.transformations.rotation_matrix(-math.pi / 2, [1, 0, 0]))
+        curb.apply_translation([rx, z0 + 0.06, -rn])
         curb.visual.vertex_colors = np.tile(np.array([214, 206, 190, 255], dtype=np.uint8), (len(curb.vertices), 1))
         parts.append(curb)
-        turf = trimesh.creation.cylinder(radius=r_isl - 0.1, height=0.55, sections=24)
-        turf.apply_translation([rx, z0 + 0.15, -rn])
+        turf = trimesh.creation.cylinder(radius=r_isl, height=0.06, sections=48)
+        turf.apply_transform(trimesh.transformations.rotation_matrix(-math.pi / 2, [1, 0, 0]))
+        turf.apply_translation([rx, z0 + 0.18, -rn])
         turf.visual.vertex_colors = np.tile(np.array([96, 140, 74, 255], dtype=np.uint8), (len(turf.vertices), 1))
         parts.append(turf)
     return trimesh.util.concatenate(parts)
@@ -610,6 +646,8 @@ def main() -> int:
 
     print(f"[TERRAIN v2] Sampling regional Mount Carmel -> Mediterranean grid ({len(ns_reg)}x{len(xs_reg)})...")
     z_reg = model.sample_existing_grid(XX_r, NN_r)
+    coast_x = mapped_coast(xs_reg, ns_reg)
+    z_reg[XX_r < coast_x[:, None]] = 0
     in_overlap = (
         (XX_r >= SITE_X_MIN - 24.0) & (XX_r <= SITE_X_MAX + 24.0)
         & (NN_r >= SITE_N_MIN - 24.0) & (NN_r <= SITE_N_MAX + 24.0)
@@ -634,7 +672,10 @@ def main() -> int:
     print("[TERRAIN v2] Rendering high-res site + regional Tirat Carmel OSM textures...")
     render_site_texture(z_site_proposed, xs_site, ns_site, cells, blueline, "proposed", tex_prop)
     render_site_texture(z_site_existing, xs_site, ns_site, cells, blueline, "existing", tex_exist)
-    render_regional_texture(z_reg, xs_reg, ns_reg, osm_local, tex_reg)
+    for mode, grid in (("existing", z_site_existing), ("proposed", z_site_proposed)):
+        render_site_texture(grid, xs_site, ns_site, cells, blueline, mode,
+                            OUT_DATA / f"ground-{mode}.webp", cartographic=False)
+    render_regional_texture(z_reg, xs_reg, ns_reg, osm_local, coast_x, tex_reg)
 
     # 4. Export GLBs + 3D Roundabout Islands
     print("[TERRAIN v2] Exporting GLB meshes...")
@@ -660,12 +701,12 @@ def main() -> int:
     mesh_rb.export(out_rb)
 
     terrain_meta = {
-        "site_bounds_local": [SITE_X_MIN, SITE_N_MIN, SITE_X_MAX, SITE_N_MAX],
+        "site_bounds_local": [float(xs_site[0]), float(ns_site[0]), float(xs_site[-1]), float(ns_site[-1])],
         "site_grid_step_m": SITE_STEP,
-        "regional_bounds_local": [REG_X_MIN, REG_N_MIN, REG_X_MAX, REG_N_MAX],
+        "regional_bounds_local": [float(xs_reg[0]), float(ns_reg[0]), float(xs_reg[-1]), float(ns_reg[-1])],
         "regional_grid_step_m": REG_STEP,
         "proposed_stats": prop_stats,
-        "coastline_west_x_m": float(xs_reg[np.argmax(z_reg.mean(axis=0) > 1.0)]),
+        "coastline_local_en": np.column_stack([coast_x, ns_reg]).tolist(),
         "carmel_peak_m": round(float(z_reg.max()), 1),
         "glb_sizes_kb": {
             "terrain-site-proposed.glb": round(out_prop.stat().st_size / 1024, 1),

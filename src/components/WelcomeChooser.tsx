@@ -139,7 +139,7 @@ export function WelcomeChooser() {
                 </span>
                 <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-200 border border-emerald-400/35">
                   <CheckCircle2 className="w-3 h-3" />
-                  {isHe ? 'תקן 5281: 190' : 'SI 5281: 190'}
+                  {isHe ? 'רישום מקדמי: 190' : 'Preliminary filing: 190'}
                 </span>
               </div>
               <ArrowIcon className="w-4 h-4 text-amber-300 group-hover:translate-x-0.5 transition-transform shrink-0" />
@@ -155,9 +155,9 @@ export function WelcomeChooser() {
                 )}
               </span>
               <span className="text-slate-500">·</span>
-              <span>{isHe ? '190 יח״ד (160 תב״ע)' : '190 certified (160 base)'}</span>
+              <span>{isHe ? '160 יח״ד בתב״ע' : '160 statutory units'}</span>
               <span className="text-slate-500">·</span>
-              <span>{isHe ? '9 קומות · הקו העליון' : '9 floors · Upper ridge'}</span>
+              <span>{isHe ? '9 קומות ברישום המקדמי' : '9 floors in preliminary filing'}</span>
             </div>
           </button>
 

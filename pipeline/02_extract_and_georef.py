@@ -174,7 +174,7 @@ def parse_osm_context() -> dict:
     """Convert Overpass JSON into local-meter existing buildings and roads in Tirat Carmel."""
     osm_path = RAW / "osm-tirat-carmel.json"
     if not osm_path.exists():
-        return {"buildings": [], "roads": []}
+        raise FileNotFoundError(f"Missing OSM context: {osm_path}. Run stage 01 before regenerating.")
     raw = json.loads(osm_path.read_text(encoding="utf-8"))
     nodes = {}
     ways = []

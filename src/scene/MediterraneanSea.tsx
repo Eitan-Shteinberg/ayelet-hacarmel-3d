@@ -1,19 +1,36 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { SEA_SURFACE_Y, type Coast } from '../lib/coast';
 
 interface MediterraneanSeaProps {
   sunDirection: [number, number, number];
   sunColor: string;
   skyHorizonColor: string;
-  clippingPlanes: THREE.Plane[];
+  coast: Coast;
 }
 
 export function MediterraneanSea({
   sunDirection,
   sunColor,
   skyHorizonColor,
+  coast,
 }: MediterraneanSeaProps) {
+  const geometry = useMemo(() => {
+    const positions: number[] = [], depths: number[] = [], indices: number[] = [];
+    for (const [x, n] of coast) {
+      const i = depths.length;
+      positions.push(-12000, SEA_SURFACE_Y, -n, x, SEA_SURFACE_Y, -n);
+      depths.push(x + 12000, 0);
+      if (i > 0) indices.push(i-2, i-1, i+1, i-2, i+1, i);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setIndex(indices);
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('offshore', new THREE.Float32BufferAttribute(depths, 1));
+    return geo;
+  }, [coast]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
   const material = useMemo(() => {
     return new THREE.ShaderMaterial({
       uniforms: {
@@ -23,8 +40,11 @@ export function MediterraneanSea({
         uSkyColor: { value: new THREE.Color(skyHorizonColor) },
       },
       vertexShader: `
+        attribute float offshore;
+        varying float vOffshore;
         varying vec3 vWorldPos;
         void main() {
+          vOffshore = offshore;
           vec4 wp = modelMatrix * vec4(position, 1.0);
           vWorldPos = wp.xyz;
           gl_Position = projectionMatrix * viewMatrix * wp;
@@ -35,6 +55,7 @@ export function MediterraneanSea({
         uniform vec3 uSunDir;
         uniform vec3 uSunColor;
         uniform vec3 uSkyColor;
+        varying float vOffshore;
         varying vec3 vWorldPos;
 
         // Fast smooth multi-directional wave height derivative for Mediterranean ripples
@@ -55,8 +76,7 @@ export function MediterraneanSea({
           vec3 V = normalize(cameraPosition - vWorldPos);
           vec3 N = waveNormal(vWorldPos.xz, uTime);
 
-          // Shallow turquoise coastal shelf near Tirat Carmel beach (X ~ -2850m) -> deep Levantine blue west
-          float coastT = clamp((vWorldPos.x + 3400.0) / 700.0, 0.0, 1.0);
+          float coastT = 1.0 - smoothstep(0.0, 700.0, vOffshore);
           vec3 deepBlue = vec3(0.055, 0.225, 0.395);
           vec3 shallowTurquoise = vec3(0.11, 0.45, 0.56);
           vec3 waterBase = mix(deepBlue, shallowTurquoise, coastT * 0.85);
@@ -77,7 +97,7 @@ export function MediterraneanSea({
           col += uSunColor * (specBroad + specSharp);
 
           // Gentle coastal foam whisper right along shoreline
-          float foamBand = smoothstep(0.86, 1.0, coastT) * (0.45 + 0.55 * sin(vWorldPos.z * 0.04 + uTime * 1.1));
+          float foamBand = (1.0 - smoothstep(0.0, 6.0, vOffshore)) * (0.45 + 0.55 * sin(vWorldPos.z * 0.04 + uTime * 1.1));
           col = mix(col, vec3(0.92, 0.96, 0.98), clamp(foamBand * 0.32, 0.0, 0.35));
 
           // Soft atmospheric horizon haze blend in distance
@@ -106,11 +126,8 @@ export function MediterraneanSea({
   return (
     <mesh
       name="mediterranean-sea"
-      position={[-7200, -0.08, 0]}
-      rotation={[-Math.PI / 2, 0, 0]}
+      geometry={geometry}
       material={material}
-    >
-      <planeGeometry args={[9600, 14500, 1, 1]} />
-    </mesh>
+    />
   );
 }

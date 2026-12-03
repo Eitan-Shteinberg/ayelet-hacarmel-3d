@@ -238,7 +238,9 @@ export function AnalysisTab({ meta }: AnalysisTabProps) {
           </div>
         )}
 
-        {activeSection && <SectionProfileChart section={activeSection} lang={lang} />}
+        {activeSection && (!sectionEnabled || Math.abs(sectionZ - activeSection.z_3js) < 0.01)
+          ? <SectionProfileChart section={activeSection} lang={lang} />
+          : <p className="text-xs text-slate-400">{lang === 'he' ? 'חתך חופשי. בחרו חתך מסומן להצגת פרופיל הגובה שלו.' : 'Custom cut. Select a marked section to see its elevation profile.'}</p>}
       </div>
     </div>
   );

@@ -115,7 +115,7 @@ export const useAppStore = create<AppState>((set) => ({
   sunHour: initialUrl.hour ?? 15.5,
   sectionEnabled: initialUrl.view === 'section',
   sectionId: 'sec-6-6',
-  sectionZ: 246.0,
+  sectionZ: 246.7,
   toolsOpen: false,
   toolsTab: 'layers',
   helpOpen: false,

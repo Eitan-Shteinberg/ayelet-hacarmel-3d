@@ -51,11 +51,12 @@ function getSharedArchTextures(): Promise<ArchTextures> {
   if (!sharedPromise) {
     const loader = new THREE.TextureLoader();
     sharedPromise = Promise.all([
-      loadTileable(loader, `${BASE}data/textures/carmel-stone.webp`, 3, 1.5, true),
-      loadTileable(loader, `${BASE}data/textures/carmel-stone-bump.webp`, 3, 1.5, false),
-      loadTileable(loader, `${BASE}data/textures/stucco-plaster.webp`, 2, 1, true),
-      loadTileable(loader, `${BASE}data/textures/vault-roof-tiles.webp`, 3, 2, true),
-      loadTileable(loader, `${BASE}data/textures/balcony-deck.webp`, 2, 2, true),
+      // Eight stone courses per 2.4 m tile; eight 0.6 m pavers per deck tile.
+      loadTileable(loader, `${BASE}data/textures/carmel-stone.webp`, 1/2.4, 1/2.4, true),
+      loadTileable(loader, `${BASE}data/textures/carmel-stone-bump.webp`, 1/2.4, 1/2.4, false),
+      loadTileable(loader, `${BASE}data/textures/stucco-plaster.webp`, 1, 1, true),
+      loadTileable(loader, `${BASE}data/textures/vault-roof-tiles.webp`, 1/6.4, 1/6.4, true),
+      loadTileable(loader, `${BASE}data/textures/balcony-deck.webp`, 1/4.8, 1/4.8, true),
     ]).then(([stone, stoneBump, plaster, roofTiles, deck]) => {
       sharedResolved = { stone, stoneBump, plaster, roofTiles, deck };
       return sharedResolved;

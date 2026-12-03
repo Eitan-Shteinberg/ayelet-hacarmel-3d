@@ -5,6 +5,7 @@ import { useGLTF } from '@react-three/drei';
 import type { OsmBuildingInstance, PlotBadge, TreeTuple } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { GlbErrorBoundary } from './GlbErrorBoundary';
+import { useOccluder } from './Occluders';
 
 const BASE = import.meta.env.BASE_URL;
 const PROJ_VEC = new THREE.Vector3();
@@ -32,6 +33,7 @@ function StaticGlbLayer({
   opacity?: number;
 }) {
   const gltf = useGLTF(url);
+  const occluder = useOccluder(name);
 
   const cloned = useMemo(() => {
     const c = gltf.scene.clone(true);
@@ -68,7 +70,7 @@ function StaticGlbLayer({
   }, [cloned, clippingPlanes]);
 
   if (!visible) return null;
-  return <primitive object={cloned} />;
+  return <primitive ref={occluder} object={cloned} />;
 }
 
 function OsmExistingInstanced({
@@ -81,6 +83,7 @@ function OsmExistingInstanced({
   clippingPlanes: THREE.Plane[];
 }) {
   const bodyRef = useRef<THREE.InstancedMesh>(null);
+  const occluder = useOccluder('osm-instances');
   const roofRef = useRef<THREE.InstancedMesh>(null);
 
   useLayoutEffect(() => {
@@ -127,7 +130,7 @@ function OsmExistingInstanced({
   if (!visible || buildings.length === 0) return null;
 
   return (
-    <group name="osm-existing-group">
+    <group name="osm-existing-group" ref={occluder}>
       <instancedMesh
         ref={bodyRef}
         name="osm-existing-buildings"
@@ -378,7 +381,6 @@ export function ContextLayers({
             name="buildings-planned-other"
             visible={layers.otherPlanned}
             clippingPlanes={clippingPlanes}
-            opacity={0.86}
           />
         </Suspense>
       </GlbErrorBoundary>

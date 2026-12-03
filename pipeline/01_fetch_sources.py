@@ -127,6 +127,7 @@ COPERNICUS_COG_URL = (
     "Copernicus_DSM_COG_10_N32_00_E034_00_DEM/"
     "Copernicus_DSM_COG_10_N32_00_E034_00_DEM.tif"
 )
+WBM_URL = COPERNICUS_COG_URL.rsplit("/", 1)[0] + "/AUXFILES/Copernicus_DSM_COG_10_N32_00_E034_00_WBM.tif"
 # Expanded box reaching Mediterranean coastline (~34.945E) and Mt. Carmel ridge (~35.010E)
 DEM_BOUNDS_4326 = (34.935, 32.728, 35.012, 32.775)
 
@@ -282,12 +283,17 @@ def read_float32_geotiff_pure(tif_path: pathlib.Path, bounds_4326: tuple[float, 
                         r_a - r_start : r_b - r_start, c_a - c_start : c_b - c_start
                     ]
 
-        lons = origin_lon + (np.arange(col0, col1) + 0.5) * sx
-        lats = origin_lat - (np.arange(row0, row1) + 0.5) * sy
+        # This GLO-30 product is RasterPixelIsPoint: tiepoints locate sample centers.
+        lons = origin_lon + np.arange(col0, col1) * sx
+        lats = origin_lat - np.arange(row0, row1) * sy
         return sub, lons, lats, float(sx), float(sy)
 
 
 def fetch_copernicus_dem(provenance: dict) -> None:
+    wbm = RAW_DIR / "water-mask.tif"
+    if not wbm.exists():
+        download_url(WBM_URL, wbm)
+    provenance["sources"][wbm.name] = {"url": WBM_URL, "sha256": sha256_file(wbm)}
     full_path = RAW_DIR / "copernicus-glo30-n32-e034.tif"
     clip_npz = WORK_DIR / "copernicus-glo30-clip.npz"
     if not full_path.exists() or full_path.stat().st_size < 10000:
@@ -351,6 +357,7 @@ def fetch_osm_context(provenance: dict) -> None:
     endpoints = [
         "https://overpass-api.de/api/interpreter",
         "https://overpass.kumi.systems/api/interpreter",
+        "https://api.openstreetmap.org/api/0.6/map.json?bbox=34.956,32.742,34.985,32.764",
     ]
     last_err = None
     osm_headers = {
@@ -359,11 +366,14 @@ def fetch_osm_context(provenance: dict) -> None:
     }
     for ep in endpoints:
         try:
-            r = requests.post(ep, data={"data": query}, headers=osm_headers, timeout=75)
+            r = (requests.get(ep, headers=osm_headers, timeout=75) if "map.json?" in ep
+                 else requests.post(ep, data={"data": query}, headers=osm_headers, timeout=75))
             r.raise_for_status()
             data = r.json()
-            out_path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
             elems = data.get("elements", [])
+            if not any(el.get("tags", {}).get("building") for el in elems):
+                raise ValueError("OSM response contains no buildings")
+            out_path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
             print(f"  OK from {ep}: {len(elems)} OSM elements")
             provenance["sources"]["osm-tirat-carmel.json"] = {
                 "url": ep,
@@ -375,14 +385,11 @@ def fetch_osm_context(provenance: dict) -> None:
                 "status": "ok",
             }
             return
-        except Exception as exc:
+        except (requests.RequestException, ValueError) as exc:
             last_err = exc
             print(f"  WARN: {ep} failed: {exc}")
             time.sleep(2)
-    provenance["sources"]["osm-tirat-carmel.json"] = {
-        "status": f"failed: {last_err}",
-        "acquired_utc": datetime.now(timezone.utc).isoformat(),
-    }
+    raise RuntimeError("Unable to acquire required OSM context") from last_err
 
 
 def main() -> int:

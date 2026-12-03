@@ -31,8 +31,8 @@ export function PlotQuickBar({ p1961, p1960, isMobile }: PlotQuickBarProps) {
     activeProject === '1960'
       ? isSheves
         ? isHe
-          ? 'תקן 5281 • 190'
-          : 'SI 5281 • 190'
+          ? 'רישום מקדמי • 190'
+          : 'Preliminary • 190'
         : isHe
           ? 'תב״ע 160'
           : 'Base 160'
@@ -78,7 +78,7 @@ export function PlotQuickBar({ p1961, p1960, isMobile }: PlotQuickBarProps) {
                         ? 'bg-blue-950/75 text-blue-100 border border-blue-400/25 hover:bg-blue-800/80'
                         : 'bg-slate-800/85 text-slate-100 hover:bg-slate-700'
                   }`}
-                  title={`${isHe ? 'מגרש' : 'Plot'} ${p.plot} (#1961 · ${p.statutory.units} ${isHe ? 'יח״ד' : 'units'})`}
+                  title={`${isHe ? 'מגרש' : 'Plot'} ${p.plot} (#1961 · ${isSheves ? '~' : ''}${p.apartments.length} ${isHe ? 'יח״ד' : 'units'})`}
                 >
                   {p.plot}
                 </button>
@@ -113,7 +113,7 @@ export function PlotQuickBar({ p1961, p1960, isMobile }: PlotQuickBarProps) {
                         ? 'bg-amber-950/70 text-amber-100 border border-amber-400/25 hover:bg-amber-800/75'
                         : 'bg-slate-800/85 text-slate-100 hover:bg-slate-700'
                   }`}
-                  title={`${isHe ? 'מגרש' : 'Plot'} ${p.plot} (#1960 · ${p.statutory.units} ${isHe ? 'יח״ד' : 'units'})`}
+                  title={`${isHe ? 'מגרש' : 'Plot'} ${p.plot} (#1960 · ${isSheves ? '~' : ''}${p.apartments.length} ${isHe ? 'יח״ד' : 'units'})`}
                 >
                   {p.plot}
                 </button>

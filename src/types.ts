@@ -24,6 +24,7 @@ export type ConfidenceTier =
   | 'statutory_verified'
   | 'planning_appendix_2019'
   | 'scenario_estimate'
+  | 'registry_record'
   | 'context_dem';
 
 export interface BuildingVolume {
@@ -78,7 +79,6 @@ export interface ApartmentSlot {
   est_net_sqm_band: string;
   terrace_depth_m: number;
   balcony_world_3js: [number, number, number];
-  east_world_3js: [number, number, number];
   confidence: ConfidenceTier;
 }
 
@@ -95,7 +95,6 @@ export interface Plot1961 {
   statutory: {
     zone: string;
     units: number;
-    base_units?: number;
     primary_sqm: number;
     service_above_sqm: number;
     service_below_sqm: number;
@@ -127,10 +126,10 @@ export interface ShevesScenarioData {
   bonus_pct: number;
   lottery_units: number;
   market_units: number;
-  certified?: boolean;
+  filing_stage?: 'preliminary';
   si5281_pid?: number;
-  certified_floors?: number;
-  certified_area_sqm?: number;
+  reported_floors?: number;
+  reported_area_sqm?: number;
   energy_rating?: string;
   basis_he: string;
   basis_en: string;
@@ -160,7 +159,7 @@ export interface PermitRegistryEntry {
   developer_he: string;
   developer_en: string;
   base_units: number;
-  permitted_units: number | null;
+  reported_units: number | null;
   projected_sheves_units: number;
   floors_above_ground: string;
   floors_above_ground_en: string;
@@ -184,6 +183,7 @@ export interface SectionProfile {
   label_he: string;
   label_en: string;
   n_local_m: number;
+  north_per_east: number;
   z_3js: number;
   samples: [number, number, number][]; // [x, z_proposed, z_existing]
   markers: { plot: string; x: number; z: number; group: string }[];
@@ -219,7 +219,7 @@ export interface SceneMetadata {
     site_bounds_local: [number, number, number, number];
     site_grid_step_m: number;
     regional_bounds_local: [number, number, number, number];
-    coastline_west_x_m: number;
+    coastline_local_en: [number, number][];
     carmel_peak_m: number;
   };
   georeferencing: {
@@ -251,7 +251,7 @@ export interface SightlineResult {
   totalRays: number;
   nearestBlockerDistM: number | null;
   blockerSummary: string | null;
-  seaHorizonDistanceKm: number;
+  coastDistanceKm: number;
 }
 
 export interface LayerVisibility {

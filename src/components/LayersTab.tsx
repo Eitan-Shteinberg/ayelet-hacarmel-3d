@@ -62,7 +62,7 @@ export function LayersTab() {
         </div>
         {planMode === 'sheves_2026' && (
           <p className="text-[10px] leading-snug text-emerald-200/90 bg-emerald-950/45 border border-emerald-400/30 rounded-lg px-2.5 py-1.5">
-            {t(lang, 'plan1960CertifiedNote')} {t(lang, 'planShevesNote')}
+            {t(lang, 'plan1960FilingNote')} {t(lang, 'planShevesNote')}
           </p>
         )}
       </div>

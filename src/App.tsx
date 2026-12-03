@@ -91,9 +91,12 @@ export function App() {
       });
 
     fetch(`${BASE}data/osm-buildings.json`)
-      .then((r) => (r.ok ? r.json() : []))
+      .then((r) => {
+        if (!r.ok) throw new Error(`osm-buildings.json HTTP ${r.status}`);
+        return r.json();
+      })
       .then((d) => alive && setOsmBuildings(d))
-      .catch(() => {});
+      .catch(err => console.warn('OSM context unavailable; withholding enabled-layer sightlines.', err));
 
     fetch(`${BASE}data/carmel-trees.json`)
       .then((r) => (r.ok ? r.json() : []))
@@ -169,7 +172,7 @@ export function App() {
         const maxRoof = Math.max(...pl.buildings.map((bl) => bl.roof_peak_asl_m));
         return {
           ...b,
-          units: pl.statutory.units,
+          units: pl.apartments.length,
           pos_3js: [b.pos_3js[0], Number((maxRoof + 4.0).toFixed(2)), b.pos_3js[2]] as [
             number,
             number,

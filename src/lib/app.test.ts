@@ -5,13 +5,17 @@ import {
   decodeUrlState,
   encodeUrlState,
   ITM_ORIGIN,
+  imageryExport,
   itmToThree,
   resolveActiveProject1961,
   threeToItm,
 } from './geo';
 import { computeSolarPosition, formatHour } from './solar';
+import { BoxGeometry, Group, Mesh } from 'three';
+import { nearshoreTarget, requiredOccluders, type Coast } from './coast';
+import { analyzeSightline } from './sightline';
 import { TRANSLATIONS } from '../i18n/translations';
-import type { Project1961Data, SceneMetadata } from '../types';
+import type { LayerVisibility, Project1961Data, SceneMetadata } from '../types';
 
 describe('EPSG:2039 <-> Three.js coordinate transforms', () => {
   it('maps the official Plan 355-0578310 origin to [0, 0, 0]', () => {
@@ -26,6 +30,17 @@ describe('EPSG:2039 <-> Three.js coordinate transforms', () => {
 
     const back = threeToItm(x, y, z);
     expect(back).toEqual({ E: 198250, N: 739900, Z: 105.5 });
+  });
+
+  it('requests aerial imagery without Esri padding either mesh extent', () => {
+    const meta: SceneMetadata = JSON.parse(readFileSync(resolve('public', 'data', 'scene-metadata.json'), 'utf8'));
+    for (const [bounds, scale] of [[meta.terrain.site_bounds_local, 2], [meta.terrain.regional_bounds_local, 8/30]] as const) {
+      const params = new URL(imageryExport(bounds, scale)).searchParams;
+      const [x0, n0, x1, n1] = params.get('bbox')!.split(',').map(Number);
+      const [w, h] = params.get('size')!.split(',').map(Number);
+      expect((x1-x0)*h).toBe((n1-n0)*w);
+      expect(itmToThree(x0, n1, 0)).toEqual([bounds[0], 0, -bounds[3]]);
+    }
   });
 });
 
@@ -145,7 +160,8 @@ describe('Compiled Project 1961 dataset integrity', () => {
     expect(shevesIds).toHaveLength(107);
     expect(new Set(shevesIds).size).toBe(107);
     for (const plot of shevesActive.plots) {
-      expect(plot.apartments).toHaveLength(plot.statutory.units);
+      expect(plot.statutory).toEqual(p1961.plots.find(p => p.plot === plot.plot)?.statutory);
+      expect(plot.apartments.length).toBeGreaterThan(plot.statutory.units);
       for (const b of plot.buildings) {
         expect(b.height_above_datum_m).toBeLessThanOrEqual(plot.statutory.max_height_m + 0.01);
         expect(b.floors).toBeLessThanOrEqual(plot.statutory.max_floors);
@@ -155,7 +171,8 @@ describe('Compiled Project 1961 dataset integrity', () => {
     expect(meta.permit_registry?.length).toBeGreaterThanOrEqual(3);
     const entry1960 = meta.permit_registry?.find((e) => e.id === 'p1960');
     expect(entry1960?.base_units).toBe(160);
-    expect(entry1960?.permitted_units).toBe(190);
+    expect(entry1960?.reported_units).toBe(190);
+    expect(entry1960?.confidence).toBe('registry_record');
 
     // Verify Project 1960 Base (160u / 8fl) & Certified SI 5281 (190u / 9fl) interactive datasets
     const p1960: Project1961Data = JSON.parse(
@@ -168,7 +185,7 @@ describe('Compiled Project 1961 dataset integrity', () => {
 
     const si1960 = resolveActiveProject1961(p1960, 'sheves_2026');
     expect(si1960.total_units).toBe(190);
-    expect(si1960.sheves_scenario?.certified).toBe(true);
+    expect(si1960.sheves_scenario?.filing_stage).toBe('preliminary');
     const si1960Ids = si1960.plots.flatMap((p) => p.apartments.map((a) => a.id));
     expect(si1960Ids).toHaveLength(190);
     expect(new Set(si1960Ids).size).toBe(190);
@@ -176,10 +193,55 @@ describe('Compiled Project 1961 dataset integrity', () => {
     expect(plot33.buildings).toHaveLength(2);
     expect(plot33.apartments).toHaveLength(38);
     for (const plot of si1960.plots) {
+      expect(plot.statutory).toEqual(p1960.plots.find(p => p.plot === plot.plot)?.statutory);
       for (const b of plot.buildings) {
         expect(b.floors).toBe(9);
         expect(b.height_above_datum_m).toBeLessThanOrEqual(plot.statutory.max_height_m + 0.01);
       }
     }
+  });
+
+  describe('Modeled nearshore sightlines', () => {
+    const coast: Coast = [[-110, -250], [-90, 250]];
+    const plot: Project1961Data = JSON.parse(readFileSync(resolve('public', 'data', 'project1961-architecture.json'), 'utf8'));
+    const apt = { ...plot.plots[0].apartments[0], balcony_world_3js: [0, 5, 0] as [number, number, number] };
+    const layers: LayerVisibility = { p1961: true, p1960: false, otherPlanned: false, publicSites: false,
+      retainingWalls: false, osmExisting: true, trees: true, plotBadges: true, contextBadges: false };
+
+    it('uses the mapped coastline per origin and bearing, and refuses out-of-coverage rays', () => {
+      expect(nearshoreTarget(0, 0, 0, coast)?.distance).toBeCloseTo(100);
+      expect(nearshoreTarget(10, -100, 0, coast)?.distance).toBeCloseTo(106);
+      expect(nearshoreTarget(0, 0, -24, coast)?.distance).not.toEqual(nearshoreTarget(0, 0, 24, coast)?.distance);
+      expect(nearshoreTarget(0, 300, 0, coast)).toBeNull();
+      const meta: SceneMetadata = JSON.parse(readFileSync(resolve('public', 'data', 'scene-metadata.json'), 'utf8'));
+      for (const p of [...plot.plots, ...plot.sheves_scenario!.plots]) {
+        for (const a of p.apartments) {
+          const [x, , z] = a.balcony_world_3js;
+          for (const d of [-24, 0, 24]) expect(nearshoreTarget(x, z, d, meta.terrain.coastline_local_en)).not.toBeNull();
+        }
+      }
+    });
+
+    it('withholds incomplete scenes, uses the deck eye and includes close and coastal obstructions', () => {
+      const keys = requiredOccluders(layers, 'proposed');
+      const roots = new Map(keys.map(k => [k, new Group()]));
+      roots.delete('osm-complex-buildings');
+      expect(analyzeSightline(apt, coast, roots, keys)).toBeNull();
+      const city = new Group();
+      roots.set('osm-complex-buildings', city);
+      expect(analyzeSightline(apt, coast, roots, keys)?.result.clearRays).toBe(7);
+      const wall = new Mesh(new BoxGeometry(0.2, 20, 200));
+      city.add(wall);
+      for (const x of [-0.8, -99]) {
+        wall.position.x = x;
+        const analysis = analyzeSightline(apt, coast, roots, keys)!;
+        expect(analysis.result.clearRays).toBe(0);
+        expect(analysis.rays[0].points[0]).toEqual(apt.balcony_world_3js);
+      }
+      wall.position.x = -200;
+      expect(analyzeSightline(apt, coast, roots, keys)?.result.clearRays).toBe(7);
+      expect(analyzeSightline(apt, coast, roots, requiredOccluders(layers, 'existing'))).toBeNull();
+      wall.geometry.dispose();
+    });
   });
 });
