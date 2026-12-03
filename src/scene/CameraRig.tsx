@@ -76,16 +76,20 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
     if (cameraPreset === 'balcony_west' || cameraPreset === 'balcony_east') {
       const apt = findApt() ?? findPlot().apartments[findPlot().apartments.length - 1];
       if (apt) {
+        const plotObj = p1961.plots.find((p) => p.plot === apt.plot);
+        const angRad = ((plotObj?.ew_angle_deg ?? 0) * Math.PI) / 180;
         const [bx, by, bz] = cameraPreset === 'balcony_west' ? apt.balcony_world_3js : apt.east_world_3js;
-        const dirX = cameraPreset === 'balcony_west' ? -1 : 1;
-        // Position eye just past the outer terrace rail so the handrail never slices the lower lens
+        const sign = cameraPreset === 'balcony_west' ? -1 : 1;
+        // True rotated outward normal in Three.js (u+ = East -> [cos a, 0, -sin a])
+        const nx = sign * Math.cos(angRad);
+        const nz = -sign * Math.sin(angRad);
         const railClearOffset =
           cameraPreset === 'balcony_west' ? Math.max(1.85, apt.terrace_depth_m * 0.5 + 0.35) : 1.4;
-        const camPos: [number, number, number] = [bx + dirX * railClearOffset, by + 0.15, bz];
+        const camPos: [number, number, number] = [bx + nx * railClearOffset, by + 0.15, bz + nz * railClearOffset];
         const lookAt: [number, number, number] = [
-          camPos[0] + dirX * 0.45,
+          camPos[0] + nx * 0.45,
           camPos[1] + (cameraPreset === 'balcony_west' ? -0.04 : 0.06),
-          bz,
+          camPos[2] + nz * 0.45,
         ];
         applyCameraTarget(camPos, lookAt, true);
         return;
@@ -197,6 +201,7 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
       if (code === 'Escape') {
         const s = useAppStore.getState();
         if (s.provenanceOpen) s.setProvenanceOpen(false);
+        else if (s.chooserOpen) s.setChooserOpen(false);
         else if (s.helpOpen) s.setHelpOpen(false);
         else if (s.toolsOpen) s.setToolsOpen(false);
         else if (s.cameraPreset.startsWith('balcony')) s.setCameraPreset('west_uphill');

@@ -1,5 +1,5 @@
-import { Info, Layers, Scissors, Sun, X } from 'lucide-react';
-import type { SceneMetadata, SidebarTab } from '../types';
+import { Compass, Info, Layers, Navigation, Scissors, Sun, X } from 'lucide-react';
+import type { CameraPresetId, SceneMetadata, SidebarTab } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { t } from '../i18n/translations';
 import { LayersTab } from './LayersTab';
@@ -14,11 +14,24 @@ export function ToolsDrawer({ meta, isMobile }: ToolsDrawerProps) {
   const lang = useAppStore((s) => s.lang);
   const toolsOpen = useAppStore((s) => s.toolsOpen);
   const toolsTab = useAppStore((s) => s.toolsTab);
+  const cameraPreset = useAppStore((s) => s.cameraPreset);
+  const activeProject = useAppStore((s) => s.activeProject);
+  const setCameraPreset = useAppStore((s) => s.setCameraPreset);
   const setToolsOpen = useAppStore((s) => s.setToolsOpen);
   const setToolsTab = useAppStore((s) => s.setToolsTab);
   const setProvenanceOpen = useAppStore((s) => s.setProvenanceOpen);
 
   if (!toolsOpen) return null;
+
+  const isHe = lang === 'he';
+  const view3d: CameraPresetId =
+    activeProject === '1961' ? 'focus_1961' : activeProject === '1960' ? 'focus_1960' : 'west_uphill';
+  const mobileViews: { id: CameraPresetId; label: string }[] = [
+    { id: view3d, label: isHe ? 'מבט 3D' : '3D' },
+    { id: 'overview', label: isHe ? 'מבט על' : 'Map' },
+    { id: 'street3_eye', label: isHe ? 'רח׳ 3' : 'St. 3' },
+    { id: 'street5_eye', label: isHe ? 'רח׳ 5' : 'St. 5' },
+  ];
 
   const tabs: { id: SidebarTab; labelHe: string; labelEn: string; Icon: typeof Layers }[] = [
     { id: 'layers', labelHe: 'שכבות ושטח', labelEn: 'Layers', Icon: Layers },
@@ -27,10 +40,10 @@ export function ToolsDrawer({ meta, isMobile }: ToolsDrawerProps) {
 
   return (
     <aside
-      aria-label={lang === 'he' ? 'כלים ושכבות' : 'Tools & Layers'}
+      aria-label={isHe ? 'כלים ושכבות' : 'Tools & Layers'}
       className={
         isMobile
-          ? 'fixed bottom-[66px] inset-x-3 z-30 max-h-[60dvh] glass-panel rounded-2xl shadow-2xl flex flex-col overflow-hidden'
+          ? 'fixed bottom-[62px] inset-x-3 z-30 max-h-[60dvh] glass-panel rounded-2xl shadow-2xl flex flex-col overflow-hidden'
           : 'fixed top-[68px] end-3 z-30 w-[312px] max-h-[calc(100dvh-146px)] glass-panel rounded-2xl shadow-2xl flex flex-col overflow-hidden'
       }
     >
@@ -48,7 +61,7 @@ export function ToolsDrawer({ meta, isMobile }: ToolsDrawerProps) {
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
-                <span>{lang === 'he' ? labelHe : labelEn}</span>
+                <span>{isHe ? labelHe : labelEn}</span>
               </button>
             );
           })}
@@ -64,6 +77,29 @@ export function ToolsDrawer({ meta, isMobile }: ToolsDrawerProps) {
       </div>
 
       <div className="flex-1 overflow-y-auto custom-scroll p-3.5">
+        {/* Quick Camera Angles on Mobile */}
+        {isMobile && (
+          <div className="grid grid-cols-4 gap-1 mb-3.5 p-1 rounded-xl bg-slate-900/80 border border-slate-700/80">
+            {mobileViews.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => {
+                  setCameraPreset(v.id);
+                  setToolsOpen(false);
+                }}
+                className={`py-1.5 px-1 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                  cameraPreset === v.id ? 'bg-blue-600 text-white shadow' : 'text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                {v.id === 'overview' && <Compass className="w-3 h-3" />}
+                {(v.id === 'street3_eye' || v.id === 'street5_eye') && <Navigation className="w-3 h-3" />}
+                <span>{v.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
         {toolsTab === 'layers' ? <LayersTab /> : <AnalysisTab meta={meta} />}
 
         <div className="mt-4 pt-3 border-t border-slate-700/70 flex items-center justify-between">

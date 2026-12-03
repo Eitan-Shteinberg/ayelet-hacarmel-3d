@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useGLTF } from '@react-three/drei';
 import { useAppStore } from '../store/useAppStore';
 import { MediterraneanSea } from './MediterraneanSea';
+import { GlbErrorBoundary } from './GlbErrorBoundary';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -174,43 +175,49 @@ export function TerrainLayer({
 
   return (
     <group name="terrain-root">
-      <Suspense fallback={null}>
-        {terrainMode === 'proposed' ? (
-          <TexturedTerrainMesh
-            key="site-proposed"
-            name="terrain-site"
-            glbUrl={`${BASE}data/terrain-site-proposed.glb`}
-            texUrl={`${BASE}data/terrain-site-proposed.webp`}
-            satelliteTex={siteSatTex}
-            clippingPlanes={clippingPlanes}
-          />
-        ) : (
-          <TexturedTerrainMesh
-            key="site-existing"
-            name="terrain-site"
-            glbUrl={`${BASE}data/terrain-site-existing.glb`}
-            texUrl={`${BASE}data/terrain-site-existing.webp`}
-            satelliteTex={siteSatTex}
-            clippingPlanes={clippingPlanes}
-          />
-        )}
-      </Suspense>
+      <GlbErrorBoundary>
+        <Suspense fallback={null}>
+          {terrainMode === 'proposed' ? (
+            <TexturedTerrainMesh
+              key="site-proposed"
+              name="terrain-site"
+              glbUrl={`${BASE}data/terrain-site-proposed.glb`}
+              texUrl={`${BASE}data/terrain-site-proposed.webp`}
+              satelliteTex={siteSatTex}
+              clippingPlanes={clippingPlanes}
+            />
+          ) : (
+            <TexturedTerrainMesh
+              key="site-existing"
+              name="terrain-site"
+              glbUrl={`${BASE}data/terrain-site-existing.glb`}
+              texUrl={`${BASE}data/terrain-site-existing.webp`}
+              satelliteTex={siteSatTex}
+              clippingPlanes={clippingPlanes}
+            />
+          )}
+        </Suspense>
+      </GlbErrorBoundary>
 
       {terrainMode === 'proposed' && (
-        <Suspense fallback={null}>
-          <RoundaboutsMesh clippingPlanes={clippingPlanes} />
-        </Suspense>
+        <GlbErrorBoundary>
+          <Suspense fallback={null}>
+            <RoundaboutsMesh clippingPlanes={clippingPlanes} />
+          </Suspense>
+        </GlbErrorBoundary>
       )}
 
-      <Suspense fallback={null}>
-        <TexturedTerrainMesh
-          name="terrain-regional"
-          glbUrl={`${BASE}data/terrain-regional.glb`}
-          texUrl={`${BASE}data/terrain-regional.webp`}
-          satelliteTex={regSatTex}
-          clippingPlanes={clippingPlanes}
-        />
-      </Suspense>
+      <GlbErrorBoundary>
+        <Suspense fallback={null}>
+          <TexturedTerrainMesh
+            name="terrain-regional"
+            glbUrl={`${BASE}data/terrain-regional.glb`}
+            texUrl={`${BASE}data/terrain-regional.webp`}
+            satelliteTex={regSatTex}
+            clippingPlanes={clippingPlanes}
+          />
+        </Suspense>
+      </GlbErrorBoundary>
 
       <MediterraneanSea
         sunDirection={sunDirection}

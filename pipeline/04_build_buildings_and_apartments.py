@@ -1463,19 +1463,32 @@ def build_retaining_walls(cells: list[dict], terrain: TerrainSampler) -> trimesh
     return trimesh.util.concatenate(walls) if walls else trimesh.creation.box(extents=[0.1, 0.1, 0.1])
 
 
-def build_osm_instances(osm_local: dict, blueline: list[dict], terrain: TerrainSampler) -> list[dict]:
+def build_osm_instances(
+    osm_local: dict, blueline: list[dict], terrain: TerrainSampler
+) -> tuple[list[dict], trimesh.Trimesh | None]:
     """
-    Pack existing Tirat Carmel OSM buildings (outside the planned Ayelet HaCarmel site)
-    as lightweight oriented-box instances for single-draw-call InstancedMesh rendering.
+    Pack existing Tirat Carmel OSM buildings (outside the planned Ayelet HaCarmel site):
+      - Rectangular buildings -> lightweight oriented-box instances for InstancedMesh rendering.
+      - Complex courtyard / L-shaped / campus footprints (MRR inflation > 1.32x or > 2,500 m2,
+        such as the 49-vertex 8,741 m2 school/campus directly west of Ayelet HaCarmel) ->
+        exact Shapely-extruded 3D polygons in osm-complex.glb so no oversized fake gray slabs appear!
     """
     bl_union = shape(blueline[0]).buffer(10.0) if blueline else None
     instances = []
+    complex_meshes = []
+    COL_OSM_WALL = (224, 217, 203, 255)
+    COL_OSM_ROOF = (182, 178, 170, 255)
+
     for b in osm_local.get("buildings", []):
         cx, cn = b["centroid"]
         # Keep buildings within sightline box (especially west Tirat Carmel toward sea!)
         if not (-2200.0 <= cx <= 350.0 and -1200.0 <= cn <= 1200.0):
             continue
         poly = Polygon(b["ring"])
+        if not poly.is_valid:
+            poly = poly.buffer(0)
+        if poly.is_empty or poly.area < 8.0:
+            continue
         if bl_union is not None and bl_union.contains(Point(cx, cn)):
             continue
         mrr = poly.minimum_rotated_rectangle
@@ -1488,16 +1501,35 @@ def build_osm_instances(osm_local: dict, blueline: list[dict], terrain: TerrainS
         len2 = math.hypot(*e2)
         if len1 < 2.5 or len2 < 2.5:
             continue
-        ang = math.atan2(e1[1], e1[0])
+
         gz = terrain.existing(cx, cn)
         h = float(b["height_m"])
+        inflation = mrr.area / max(1.0, poly.area)
+
+        if inflation > 1.32 or mrr.area > 2500.0:
+            # Exact polygon extrusion (anchored -3.5m below terrain so sloped campus foundations never float)
+            z_samples = [terrain.existing(float(x), float(n)) for x, n in list(poly.exterior.coords)[::max(1, len(poly.exterior.coords) // 8)]]
+            z_lo = min(z_samples) - 3.5
+            z_top = gz + h
+            simp = poly.simplify(0.4, preserve_topology=True)
+            m_wall = extrude_cad_polygon_3js(simp, z_lo, z_top, COL_OSM_WALL)
+            m_roof = extrude_cad_polygon_3js(simp.buffer(-0.25) if simp.area > 40 else simp, z_top, z_top + 0.35, COL_OSM_ROOF)
+            if m_wall is not None:
+                complex_meshes.append(m_wall)
+            if m_roof is not None:
+                complex_meshes.append(m_roof)
+            continue
+
+        ang = math.atan2(e1[1], e1[0])
         instances.append({
             "pos": [round(cx, 1), round(gz + h * 0.5 - 1.0, 1), round(-cn, 1)],
             "size": [round(len1, 1), round(h + 2.0, 1), round(len2, 1)],
             "rotY": round(ang, 3),
             "h": round(h, 1),
         })
-    return instances
+
+    complex_glb = trimesh.util.concatenate(complex_meshes) if complex_meshes else None
+    return instances, complex_glb
 
 
 def build_carmel_trees(cells: list[dict], cad_trees: list[list[float]], terrain: TerrainSampler) -> list[list[float]]:
@@ -1726,12 +1758,17 @@ def main() -> int:
     glb_sizes["retaining-walls.glb"] = round(walls_path.stat().st_size / 1024, 1)
     print(f"  Exported retaining-walls.glb: {glb_sizes['retaining-walls.glb']} KB ({len(walls_mesh.faces)} tris)")
 
-    # 4. Existing Tirat Carmel OSM buildings + CAD/Street/Reserve Carmel trees
-    osm_inst = build_osm_instances(osm_local, plan_data["blueline_local"], terrain)
+    # 4. Existing Tirat Carmel OSM buildings (instanced boxes + exact-polygon complex campuses) + Carmel trees
+    osm_inst, osm_complex = build_osm_instances(osm_local, plan_data["blueline_local"], terrain)
     (OUT_DATA / "osm-buildings.json").write_text(json.dumps(osm_inst, separators=(",", ":")), encoding="utf-8")
+    if osm_complex is not None:
+        osm_complex_path = OUT_DATA / "osm-complex.glb"
+        osm_complex.export(osm_complex_path)
+        glb_sizes["osm-complex.glb"] = round(osm_complex_path.stat().st_size / 1024, 1)
+        print(f"  Exported osm-complex.glb: {glb_sizes['osm-complex.glb']} KB ({len(osm_complex.faces)} tris)")
     trees = build_carmel_trees(cells, cad_data.get("cad_trees", []), terrain)
     (OUT_DATA / "carmel-trees.json").write_text(json.dumps(trees, separators=(",", ":")), encoding="utf-8")
-    print(f"[CONTEXT] Exported {len(osm_inst)} OSM Tirat Carmel buildings & {len(trees)} CAD+Reserve Carmel trees")
+    print(f"[CONTEXT] Exported {len(osm_inst)} instanced OSM buildings + exact complex campuses & {len(trees)} Carmel trees")
 
     # 5. Official Section Profiles (3-3..6-6)
     sections = compute_official_section_profiles(terrain, cells_by_num)
@@ -1850,8 +1887,16 @@ def main() -> int:
                 "target": [0.0, 95.0, 75.0],
             },
             "west_uphill": {
-                "pos": [-340.0, 185.0, 145.0],
-                "target": [15.0, 98.0, 75.0],
+                "pos": [-355.0, 200.0, 150.0],
+                "target": [26.0, 102.0, 58.0],
+            },
+            "focus_1961": {
+                "pos": [-285.0, 166.0, 148.0],
+                "target": [-12.0, 96.0, 74.0],
+            },
+            "focus_1960": {
+                "pos": [-255.0, 208.0, 82.0],
+                "target": [78.0, 118.0, 10.0],
             },
             "east_to_sea": {
                 "pos": [280.0, 235.0, 90.0],

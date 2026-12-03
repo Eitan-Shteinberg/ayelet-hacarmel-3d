@@ -1,15 +1,20 @@
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
-import { Html, useGLTF } from '@react-three/drei';
+import { useFrame } from '@react-three/fiber';
+import { useGLTF } from '@react-three/drei';
 import type { OsmBuildingInstance, PlotBadge, TreeTuple } from '../types';
 import { useAppStore } from '../store/useAppStore';
+import { GlbErrorBoundary } from './GlbErrorBoundary';
 
 const BASE = import.meta.env.BASE_URL;
+const PROJ_VEC = new THREE.Vector3();
+const WORLD_VEC = new THREE.Vector3();
 
 interface ContextLayersProps {
   osmBuildings: OsmBuildingInstance[];
   trees: TreeTuple[];
   badges: PlotBadge[];
+  badgeElMapRef: MutableRefObject<Map<string, HTMLDivElement>>;
   clippingPlanes: THREE.Plane[];
 }
 
@@ -297,120 +302,127 @@ function CarmelTreesInstanced({
   );
 }
 
-function PlotBadgesLayer({ badges }: { badges: PlotBadge[] }) {
-  const layers = useAppStore((s) => s.layers);
-  const activeProject = useAppStore((s) => s.activeProject);
-  const selectedPlot = useAppStore((s) => s.selectedPlot);
-  const cameraPreset = useAppStore((s) => s.cameraPreset);
-  const planMode = useAppStore((s) => s.planMode);
-  const selectPlot = useAppStore((s) => s.selectPlot);
+function PlotBadgesProjector({
+  badges,
+  elMapRef,
+}: {
+  badges: PlotBadge[];
+  elMapRef: MutableRefObject<Map<string, HTMLDivElement>>;
+}) {
+  const byPlot = useMemo(() => new Map(badges.map((b) => [b.plot, b])), [badges]);
 
-  // Keep <Html> portals mounted and toggle visibility via CSS to avoid React 19 / drei portal unmount races
-  const globalHidden = !layers.plotBadges || cameraPreset.startsWith('balcony');
+  useFrame(({ camera, size }) => {
+    const map = elMapRef.current;
+    if (map.size === 0) return;
 
-  return (
-    <group name="plot-badges">
-      {badges.map((b) => {
-        const is1961 = b.group === 'lottery_1961';
-        const is1960 = b.group === 'lottery_1960';
-        const isInteractive = is1961 || is1960;
-        const isSelected = isInteractive && selectedPlot === b.plot;
+    const halfW = size.width * 0.5;
+    const halfH = size.height * 0.5;
 
-        const isVisible =
-          !globalHidden &&
-          (is1961
-            ? layers.p1961 && (activeProject === '1961' || layers.contextBadges)
-            : is1960
-              ? layers.p1960 && (activeProject === '1960' || layers.contextBadges)
-              : layers.contextBadges &&
-                (b.group === 'commercial_public' || b.group === 'public_institution') &&
-                layers.publicSites);
+    map.forEach((el, plotId) => {
+      const b = byPlot.get(plotId);
+      if (!b) return;
+      WORLD_VEC.set(b.pos_3js[0], b.pos_3js[1], b.pos_3js[2]);
+      PROJ_VEC.copy(WORLD_VEC).project(camera);
 
-        const cls = is1961
-          ? isSelected
-            ? 'bg-sky-500 text-white ring-2 ring-white scale-110 shadow-lg shadow-sky-500/40'
-            : planMode === 'sheves_2026'
-              ? 'bg-amber-600/95 text-white hover:bg-amber-500 shadow-md border border-amber-200/80'
-              : 'bg-blue-600/95 text-white hover:bg-sky-500 shadow-md border border-blue-300/60'
-          : is1960
-            ? isSelected
-              ? 'bg-amber-400 text-slate-950 ring-2 ring-white scale-110 shadow-lg shadow-amber-500/40'
-              : planMode === 'sheves_2026'
-                ? 'bg-emerald-600/95 text-white hover:bg-emerald-500 shadow-md border border-emerald-200/80'
-                : 'bg-amber-600/95 text-white hover:bg-amber-500 shadow-md border border-amber-200/70'
-            : 'bg-teal-700/90 text-white border border-teal-200/50 shadow';
+      // Behind camera or clipped outside NDC frustum
+      if (PROJ_VEC.z > 1 || PROJ_VEC.z < -1) {
+        if (el.dataset.tf !== 'H') {
+          el.style.opacity = '0';
+          el.style.visibility = 'hidden';
+          el.dataset.tf = 'H';
+        }
+        return;
+      }
 
-        return (
-          <Html
-            key={`badge-${b.plot}`}
-            position={b.pos_3js}
-            center
-            distanceFactor={380}
-            zIndexRange={[10, 0]}
-            style={{ display: isVisible ? 'block' : 'none', pointerEvents: isVisible ? 'auto' : 'none' }}
-          >
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (isInteractive) selectPlot(b.plot);
-              }}
-              className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold leading-none whitespace-nowrap transition-transform ${
-                isInteractive ? 'cursor-pointer' : 'cursor-default pointer-events-none opacity-85'
-              } ${cls}`}
-              title={`${b.plot} (${b.prototype})`}
-            >
-              {b.plot}
-              {isInteractive && <span className="ms-1 opacity-85 font-medium text-[9px]">•{b.units}</span>}
-            </button>
-          </Html>
-        );
-      })}
-    </group>
-  );
+      const sx = PROJ_VEC.x * halfW + halfW;
+      const sy = -PROJ_VEC.y * halfH + halfH;
+      if (sx < -60 || sx > size.width + 60 || sy < -40 || sy > size.height + 40) {
+        if (el.dataset.tf !== 'H') {
+          el.style.opacity = '0';
+          el.style.visibility = 'hidden';
+          el.dataset.tf = 'H';
+        }
+        return;
+      }
+
+      const dist = Math.max(60, camera.position.distanceTo(WORLD_VEC));
+      const sc = THREE.MathUtils.clamp(420 / dist, 0.82, 1.06);
+      const tf = `translate3d(${sx.toFixed(1)}px,${sy.toFixed(1)}px,0) translate(-50%,-50%) scale(${sc.toFixed(3)})`;
+      if (el.dataset.tf !== tf) {
+        el.style.visibility = 'visible';
+        el.style.opacity = '1';
+        el.style.transform = tf;
+        el.dataset.tf = tf;
+      }
+    });
+  });
+
+  return null;
 }
 
-export function ContextLayers({ osmBuildings, trees, badges, clippingPlanes }: ContextLayersProps) {
+export function ContextLayers({
+  osmBuildings,
+  trees,
+  badges,
+  badgeElMapRef,
+  clippingPlanes,
+}: ContextLayersProps) {
   const layers = useAppStore((s) => s.layers);
 
   return (
     <group name="context-layers">
-      <Suspense fallback={null}>
-        <StaticGlbLayer
-          url={`${BASE}data/buildings-planned-other.glb`}
-          name="buildings-planned-other"
-          visible={layers.otherPlanned}
-          clippingPlanes={clippingPlanes}
-          opacity={0.86}
-        />
-      </Suspense>
-      <Suspense fallback={null}>
-        <StaticGlbLayer
-          url={`${BASE}data/buildings-public.glb`}
-          name="buildings-public"
-          visible={layers.publicSites}
-          clippingPlanes={clippingPlanes}
-        />
-      </Suspense>
-      <Suspense fallback={null}>
-        <StaticGlbLayer
-          url={`${BASE}data/retaining-walls.glb`}
-          name="retaining-walls"
-          visible={layers.retainingWalls}
-          clippingPlanes={clippingPlanes}
-        />
-      </Suspense>
+      <GlbErrorBoundary>
+        <Suspense fallback={null}>
+          <StaticGlbLayer
+            url={`${BASE}data/buildings-planned-other.glb`}
+            name="buildings-planned-other"
+            visible={layers.otherPlanned}
+            clippingPlanes={clippingPlanes}
+            opacity={0.86}
+          />
+        </Suspense>
+      </GlbErrorBoundary>
+      <GlbErrorBoundary>
+        <Suspense fallback={null}>
+          <StaticGlbLayer
+            url={`${BASE}data/buildings-public.glb`}
+            name="buildings-public"
+            visible={layers.publicSites}
+            clippingPlanes={clippingPlanes}
+          />
+        </Suspense>
+      </GlbErrorBoundary>
+      <GlbErrorBoundary>
+        <Suspense fallback={null}>
+          <StaticGlbLayer
+            url={`${BASE}data/retaining-walls.glb`}
+            name="retaining-walls"
+            visible={layers.retainingWalls}
+            clippingPlanes={clippingPlanes}
+          />
+        </Suspense>
+      </GlbErrorBoundary>
       <OsmExistingInstanced
         buildings={osmBuildings}
         visible={layers.osmExisting}
         clippingPlanes={clippingPlanes}
       />
+      <GlbErrorBoundary>
+        <Suspense fallback={null}>
+          <StaticGlbLayer
+            url={`${BASE}data/osm-complex.glb`}
+            name="osm-complex-buildings"
+            visible={layers.osmExisting}
+            clippingPlanes={clippingPlanes}
+          />
+        </Suspense>
+      </GlbErrorBoundary>
       <CarmelTreesInstanced
         trees={trees}
         visible={layers.trees}
         clippingPlanes={clippingPlanes}
       />
-      <PlotBadgesLayer badges={badges} />
+      <PlotBadgesProjector badges={badges} elMapRef={badgeElMapRef} />
     </group>
   );
 }

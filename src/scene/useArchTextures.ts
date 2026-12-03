@@ -36,50 +36,50 @@ function loadTileable(
   });
 }
 
-export function useArchTextures(): ArchTextures {
-  const [textures, setTextures] = useState<ArchTextures>({
-    stone: null,
-    stoneBump: null,
-    plaster: null,
-    roofTiles: null,
-    deck: null,
-  });
+const EMPTY_TEXTURES: ArchTextures = {
+  stone: null,
+  stoneBump: null,
+  plaster: null,
+  roofTiles: null,
+  deck: null,
+};
 
-  useEffect(() => {
-    let alive = true;
+let sharedPromise: Promise<ArchTextures> | null = null;
+let sharedResolved: ArchTextures | null = null;
+
+function getSharedArchTextures(): Promise<ArchTextures> {
+  if (!sharedPromise) {
     const loader = new THREE.TextureLoader();
-    Promise.all([
+    sharedPromise = Promise.all([
       loadTileable(loader, `${BASE}data/textures/carmel-stone.webp`, 3, 1.5, true),
       loadTileable(loader, `${BASE}data/textures/carmel-stone-bump.webp`, 3, 1.5, false),
       loadTileable(loader, `${BASE}data/textures/stucco-plaster.webp`, 2, 1, true),
       loadTileable(loader, `${BASE}data/textures/vault-roof-tiles.webp`, 3, 2, true),
       loadTileable(loader, `${BASE}data/textures/balcony-deck.webp`, 2, 2, true),
     ]).then(([stone, stoneBump, plaster, roofTiles, deck]) => {
-      if (!alive) {
-        stone?.dispose();
-        stoneBump?.dispose();
-        plaster?.dispose();
-        roofTiles?.dispose();
-        deck?.dispose();
-        return;
-      }
-      setTextures({ stone, stoneBump, plaster, roofTiles, deck });
+      sharedResolved = { stone, stoneBump, plaster, roofTiles, deck };
+      return sharedResolved;
     });
+  }
+  return sharedPromise;
+}
 
+export function useArchTextures(): ArchTextures {
+  const [textures, setTextures] = useState<ArchTextures>(() => sharedResolved ?? EMPTY_TEXTURES);
+
+  useEffect(() => {
+    if (sharedResolved) {
+      setTextures(sharedResolved);
+      return;
+    }
+    let alive = true;
+    getSharedArchTextures().then((loaded) => {
+      if (alive) setTextures(loaded);
+    });
     return () => {
       alive = false;
     };
   }, []);
-
-  useEffect(() => {
-    return () => {
-      textures.stone?.dispose();
-      textures.stoneBump?.dispose();
-      textures.plaster?.dispose();
-      textures.roofTiles?.dispose();
-      textures.deck?.dispose();
-    };
-  }, [textures]);
 
   return textures;
 }

@@ -4,6 +4,7 @@ import type {
   PlanMode,
   Project1961Data,
   ProjectId,
+  ProjectScope,
   SeasonId,
   TerrainMode,
   VisualStyle,
@@ -25,7 +26,7 @@ export function itmToThree(E: number, N: number, Z: number): [number, number, nu
 
 export interface ShareableUrlState {
   lang?: Language;
-  project?: ProjectId;
+  project?: ProjectScope;
   plot?: string | null;
   apt?: string | null;
   view?: CameraPresetId;
@@ -59,6 +60,8 @@ export function resolveActiveProject1961(data: Project1961Data, mode: PlanMode):
 const VALID_VIEWS = new Set<CameraPresetId>([
   'overview',
   'west_uphill',
+  'focus_1961',
+  'focus_1960',
   'east_to_sea',
   'street3_eye',
   'street5_eye',
@@ -73,7 +76,7 @@ export function decodeUrlState(search: string): ShareableUrlState {
   const lang = params.get('lang');
   if (lang === 'he' || lang === 'en') out.lang = lang;
   const project = params.get('project');
-  if (project === '1961' || project === '1960') out.project = project;
+  if (project === '1961' || project === '1960' || project === 'both') out.project = project;
   const plot = params.get('plot');
   if (plot && VALID_INTERACTIVE_PLOTS.has(plot)) {
     out.plot = plot;
@@ -103,7 +106,7 @@ export function decodeUrlState(search: string): ShareableUrlState {
 export function encodeUrlState(state: ShareableUrlState): string {
   const params = new URLSearchParams();
   if (state.lang) params.set('lang', state.lang);
-  if (state.project && state.project !== '1961') params.set('project', state.project);
+  if (state.project) params.set('project', state.project);
   if (state.plot) params.set('plot', state.plot);
   if (state.apt) params.set('apt', state.apt);
   if (state.view && state.view !== 'overview') params.set('view', state.view);

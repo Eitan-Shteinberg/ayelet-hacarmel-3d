@@ -6,10 +6,11 @@ import { ConfidenceBadge } from './ConfidenceBadge';
 
 interface PlotInspectorCardProps {
   p1961: Project1961Data;
+  p1960: Project1961Data;
   isMobile: boolean;
 }
 
-export function PlotInspectorCard({ p1961, isMobile }: PlotInspectorCardProps) {
+export function PlotInspectorCard({ p1961, p1960, isMobile }: PlotInspectorCardProps) {
   const lang = useAppStore((s) => s.lang);
   const selectedPlot = useAppStore((s) => s.selectedPlot);
   const selectedBuildingCode = useAppStore((s) => s.selectedBuildingCode);
@@ -29,15 +30,17 @@ export function PlotInspectorCard({ p1961, isMobile }: PlotInspectorCardProps) {
     return null;
   }
 
-  const plot = p1961.plots.find((p) => p.plot === selectedPlot);
+  const plot1960 = p1960.plots.find((p) => p.plot === selectedPlot);
+  const plot = plot1960 ?? p1961.plots.find((p) => p.plot === selectedPlot);
   if (!plot) return null;
+  const projectData = plot1960 ? p1960 : p1961;
 
   const activeBldg =
     plot.buildings.find((b) => b.code === selectedBuildingCode) ?? plot.buildings[0];
   const bldgApts = plot.apartments.filter((a) => a.building === activeBldg.code);
   const floorNums = Array.from(new Set(bldgApts.map((a) => a.floor))).sort((a, b) => b - a);
   const selectedApt = plot.apartments.find((a) => a.id === selectedAptId) ?? null;
-  const is1960 = p1961.lottery_id === '1960';
+  const is1960 = Boolean(plot1960);
   const isSheves = planMode === 'sheves_2026';
   const bonusDelta = plot.statutory.base_units ? plot.statutory.units - plot.statutory.base_units : 0;
 
@@ -46,12 +49,19 @@ export function PlotInspectorCard({ p1961, isMobile }: PlotInspectorCardProps) {
       aria-label={`${t(lang, 'plotWord')} ${plot.plot}`}
       className={
         isMobile
-          ? 'fixed bottom-[66px] inset-x-3 z-20 max-h-[48dvh] glass-panel rounded-2xl shadow-2xl flex flex-col overflow-hidden'
+          ? 'fixed bottom-[62px] inset-x-3 z-20 max-h-[46dvh] glass-panel rounded-2xl shadow-2xl flex flex-col overflow-hidden'
           : 'fixed top-[68px] start-3 z-20 w-[304px] max-h-[calc(100dvh-146px)] glass-panel rounded-2xl shadow-2xl flex flex-col overflow-hidden'
       }
     >
+      {/* Subtle mobile bottom-sheet pill indicator */}
+      {isMobile && (
+        <div className="pt-1.5 flex justify-center shrink-0">
+          <div className="w-9 h-1 rounded-full bg-slate-500/60" />
+        </div>
+      )}
+
       {/* Clean single-line Header */}
-      <div className="px-3.5 py-2.5 border-b border-slate-700/70 flex items-center justify-between gap-2 shrink-0">
+      <div className="px-3.5 py-2 border-b border-slate-700/70 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <span
             className={`px-2 py-0.5 rounded-lg text-xs font-bold ${
@@ -60,7 +70,7 @@ export function PlotInspectorCard({ p1961, isMobile }: PlotInspectorCardProps) {
           >
             {t(lang, 'plotWord')} {plot.plot}
           </span>
-          <span className="text-[10px] font-mono text-slate-400 shrink-0">#{p1961.lottery_id}</span>
+          <span className="text-[10px] font-mono text-slate-400 shrink-0">#{projectData.lottery_id}</span>
           <span className="text-xs text-slate-200 font-medium truncate">
             {plot.statutory.units} {t(lang, 'unitsShort')}
             {isSheves && bonusDelta > 0 && (
@@ -87,7 +97,7 @@ export function PlotInspectorCard({ p1961, isMobile }: PlotInspectorCardProps) {
       {/* Scrollable Body */}
       <div className="flex-1 overflow-y-auto custom-scroll p-3 space-y-2.5">
         {/* Compact 2-Pill Plan Scenario Switch: Base 2019 vs. Sheves (1961) / Certified SI 5281 (1960) */}
-        {p1961.sheves_scenario && (
+        {projectData.sheves_scenario && (
           <div className="space-y-1.5">
             <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-slate-900/80 border border-slate-700/80">
               <button

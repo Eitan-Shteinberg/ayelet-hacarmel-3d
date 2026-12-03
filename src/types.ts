@@ -1,5 +1,6 @@
 export type Language = 'he' | 'en';
 export type ProjectId = '1961' | '1960';
+export type ProjectScope = '1961' | '1960' | 'both';
 export type TerrainMode = 'proposed' | 'existing';
 export type VisualStyle = 'concept' | 'zoning';
 export type PlanMode = 'base_2019' | 'sheves_2026';
@@ -10,6 +11,8 @@ export type SheetSnap = 'peek' | 'half' | 'full';
 export type CameraPresetId =
   | 'overview'
   | 'west_uphill'
+  | 'focus_1961'
+  | 'focus_1960'
   | 'east_to_sea'
   | 'street3_eye'
   | 'street5_eye'

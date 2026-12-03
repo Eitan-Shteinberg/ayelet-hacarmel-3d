@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type {
   OsmBuildingInstance,
@@ -11,6 +11,8 @@ import { t } from './i18n/translations';
 import { encodeUrlState, resolveActiveProject1961 } from './lib/geo';
 import { SceneCanvas } from './scene/SceneCanvas';
 import { TopBar } from './components/TopBar';
+import { WelcomeChooser } from './components/WelcomeChooser';
+import { PlotBadgesOverlay } from './components/PlotBadgesOverlay';
 import { PlotQuickBar } from './components/PlotQuickBar';
 import { PlotInspectorCard } from './components/PlotInspectorCard';
 import { ToolsDrawer } from './components/ToolsDrawer';
@@ -38,6 +40,7 @@ export function App() {
   const isMobile = useIsMobile();
   const lang = useAppStore((s) => s.lang);
   const activeProject = useAppStore((s) => s.activeProject);
+  const chooserOpen = useAppStore((s) => s.chooserOpen);
   const selectedPlot = useAppStore((s) => s.selectedPlot);
   const selectedAptId = useAppStore((s) => s.selectedAptId);
   const cameraPreset = useAppStore((s) => s.cameraPreset);
@@ -53,6 +56,7 @@ export function App() {
   const [osmBuildings, setOsmBuildings] = useState<OsmBuildingInstance[]>([]);
   const [trees, setTrees] = useState<TreeTuple[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const badgeElMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -102,6 +106,8 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    // Keep clean root URL while welcome chooser is still open so refreshing still shows the chooser cleanly
+    if (chooserOpen) return;
     const query = encodeUrlState({
       lang,
       project: activeProject,
@@ -116,7 +122,19 @@ export function App() {
     });
     const nextUrl = `${window.location.pathname}${query}`;
     window.history.replaceState(null, '', nextUrl);
-  }, [lang, activeProject, selectedPlot, selectedAptId, cameraPreset, terrainMode, visualStyle, planMode, season, sunHour]);
+  }, [
+    chooserOpen,
+    lang,
+    activeProject,
+    selectedPlot,
+    selectedAptId,
+    cameraPreset,
+    terrainMode,
+    visualStyle,
+    planMode,
+    season,
+    sunHour,
+  ]);
 
   const activeP1961 = useMemo(
     () => (p1961 ? resolveActiveProject1961(p1961, planMode) : null),
@@ -183,8 +201,6 @@ export function App() {
     );
   }
 
-  const currentProjectData = activeProject === '1960' ? activeP1960 : activeP1961;
-
   return (
     <div className="relative w-full h-[100dvh] overflow-hidden bg-slate-950">
       {/* Unobstructed Full-Bleed Interactive 3D Viewport */}
@@ -196,9 +212,16 @@ export function App() {
           combinedProjects={combinedProjects}
           osmBuildings={osmBuildings}
           trees={trees}
+          badgeElMapRef={badgeElMapRef}
           isMobile={isMobile}
         />
       </main>
+
+      {/* Crisp Zero-Portal Screen-Space 3D Plot Badges (z-10, never overlaps drawers/modals!) */}
+      <PlotBadgesOverlay badges={activeMeta.plot_badges} elMapRef={badgeElMapRef} />
+
+      {/* First-Visit Project Chooser (1961 / 1960 / Both) over live sunlit 3D hillside */}
+      <WelcomeChooser />
 
       {/* Minimal Floating Top Bar */}
       <TopBar isMobile={isMobile} onCopyShareUrl={handleCopyShareUrl} />
@@ -206,8 +229,8 @@ export function App() {
       {/* First-Person Balcony HUD (supports all 17 plots across 1961 & 1960) */}
       <BalconyHud p1961={combinedProjects} />
 
-      {/* Compact Focused Plot & Floor Card (adapts cleanly to 1961 or 1960) */}
-      <PlotInspectorCard p1961={currentProjectData} isMobile={isMobile} />
+      {/* Compact Focused Plot & Floor Card (works seamlessly for 1961, 1960, or Both) */}
+      <PlotInspectorCard p1961={activeP1961} p1960={activeP1960} isMobile={isMobile} />
 
       {/* On-Demand Unified Tools Drawer (Layers, Sun, Section, Sources — hidden by default) */}
       <ToolsDrawer meta={activeMeta} isMobile={isMobile} />
@@ -215,8 +238,8 @@ export function App() {
       {/* Interactive Compass, Zoom +/- & Mouse/Keyboard Controls Guide */}
       <NavigationHud isMobile={isMobile} />
 
-      {/* Sleek Single-Row Project & Plot Quick Selector at Bottom Center */}
-      <PlotQuickBar p1961={activeP1961} p1960={activeP1960} />
+      {/* Sleek Zero-Cutoff Plot Quick Selector at Bottom Center */}
+      <PlotQuickBar p1961={activeP1961} p1960={activeP1960} isMobile={isMobile} />
 
       {/* Data Provenance & Geodetic Accuracy Modal */}
       <ProvenanceModal meta={activeMeta} />

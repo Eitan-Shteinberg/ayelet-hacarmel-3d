@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { Environment, Lightformer, Sky } from '@react-three/drei';
@@ -24,6 +24,7 @@ interface SceneCanvasProps {
   combinedProjects: Project1961Data;
   osmBuildings: OsmBuildingInstance[];
   trees: TreeTuple[];
+  badgeElMapRef: MutableRefObject<Map<string, HTMLDivElement>>;
   isMobile: boolean;
 }
 
@@ -94,6 +95,7 @@ export function SceneCanvas({
   combinedProjects,
   osmBuildings,
   trees,
+  badgeElMapRef,
   isMobile,
 }: SceneCanvasProps) {
   const season = useAppStore((s) => s.season);
@@ -236,6 +238,7 @@ export function SceneCanvas({
         osmBuildings={osmBuildings}
         trees={trees}
         badges={meta.plot_badges}
+        badgeElMapRef={badgeElMapRef}
         clippingPlanes={clippingPlanes}
       />
       <SightlineAnalyzer p1961={combinedProjects} osmCount={osmBuildings.length} />

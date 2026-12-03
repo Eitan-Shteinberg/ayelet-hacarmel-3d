@@ -26,13 +26,13 @@ export function SightlineAnalyzer({ p1961, osmCount }: SightlineAnalyzerProps) {
 
   const [rays, setRays] = useState<RayVisual[]>([]);
 
-  const selectedApt = useMemo(() => {
-    if (!selectedAptId) return null;
+  const { selectedApt, selectedPlotAngleRad } = useMemo(() => {
+    if (!selectedAptId) return { selectedApt: null, selectedPlotAngleRad: 0 };
     for (const p of p1961.plots) {
       const a = p.apartments.find((x) => x.id === selectedAptId);
-      if (a) return a;
+      if (a) return { selectedApt: a, selectedPlotAngleRad: (p.ew_angle_deg * Math.PI) / 180 };
     }
-    return null;
+    return { selectedApt: null, selectedPlotAngleRad: 0 };
   }, [p1961, selectedAptId]);
 
   useEffect(() => {
@@ -44,8 +44,10 @@ export function SightlineAnalyzer({ p1961, osmCount }: SightlineAnalyzerProps) {
 
     const runRaycast = () => {
       const origin = new THREE.Vector3(...selectedApt.balcony_world_3js);
-      // Place ray origin cleanly at the outer glass railing edge so own balcony/pergola never self-occludes
-      origin.x -= Math.max(1.6, selectedApt.terrace_depth_m - 0.7);
+      // Step outward along the rotated building west normal so angled plots (e.g. Plot 33 at -7.1deg) clear their own glass rail cleanly
+      const stepOut = Math.max(1.8, selectedApt.terrace_depth_m * 0.55 + 0.3);
+      origin.x -= Math.cos(selectedPlotAngleRad) * stepOut;
+      origin.z += Math.sin(selectedPlotAngleRad) * stepOut;
 
       // Collect opaque structural + terrain occluders (skipping sea, sky dome, trees, and transparent glass rails)
       const occluders: THREE.Object3D[] = [];
@@ -145,7 +147,7 @@ export function SightlineAnalyzer({ p1961, osmCount }: SightlineAnalyzerProps) {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
     };
-  }, [selectedApt, layers, terrainMode, osmCount, scene, camera, setSightline]);
+  }, [selectedApt, selectedPlotAngleRad, layers, terrainMode, osmCount, scene, camera, setSightline]);
 
   // Draw subtle sightline rays when inspecting an apartment (hidden inside balcony POV so view is unobstructed)
   if (rays.length === 0 || cameraPreset.startsWith('balcony') || toolsOpen) {

@@ -83,6 +83,15 @@ describe('URL state serialization', () => {
     expect(inferred.plot).toBe('31');
     expect(inferred.plan).toBe('sheves_2026');
 
+    // Explicit ?project=both round-trips cleanly
+    const bothQ = encodeUrlState({ lang: 'he', project: 'both', view: 'focus_1960', plan: 'sheves_2026' });
+    expect(decodeUrlState(bothQ)).toEqual({
+      lang: 'he',
+      project: 'both',
+      view: 'focus_1960',
+      plan: 'sheves_2026',
+    });
+
     const sanitized = decodeUrlState('?plot=999&view=invalid&hour=42');
     expect(sanitized.plot).toBeUndefined();
     expect(sanitized.view).toBeUndefined();

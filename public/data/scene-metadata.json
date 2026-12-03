@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-03T16:11:45.958610+00:00",
+  "generated_utc": "2026-12-03T16:45:28.197951+00:00",
   "site": {
     "name_he": "איילת הכרמל, טירת כרמל",
     "name_en": "Ayelet HaCarmel, Tirat Carmel",
@@ -96,7 +96,8 @@
     "terrain-regional.webp": 76.2,
     "buildings-planned-other.glb": 297.6,
     "buildings-public.glb": 65.3,
-    "retaining-walls.glb": 12.7
+    "retaining-walls.glb": 12.7,
+    "osm-complex.glb": 556.7
   },
   "permit_registry": [
     {
@@ -3069,14 +3070,38 @@
     },
     "west_uphill": {
       "pos": [
-        -340.0,
-        185.0,
-        145.0
+        -355.0,
+        200.0,
+        150.0
       ],
       "target": [
-        15.0,
-        98.0,
-        75.0
+        26.0,
+        102.0,
+        58.0
+      ]
+    },
+    "focus_1961": {
+      "pos": [
+        -285.0,
+        166.0,
+        148.0
+      ],
+      "target": [
+        -12.0,
+        96.0,
+        74.0
+      ]
+    },
+    "focus_1960": {
+      "pos": [
+        -255.0,
+        208.0,
+        82.0
+      ],
+      "target": [
+        78.0,
+        118.0,
+        10.0
       ]
     },
     "east_to_sea": {
@@ -3189,8 +3214,8 @@
       "confidence": "context_dem",
       "source": "OpenStreetMap contributors (ODbL 1.0)",
       "url": "https://www.openstreetmap.org/copyright",
-      "notes_en": "865 western neighborhood buildings used as visual context and sea-view occluder checks.",
-      "notes_he": "865 מבנים קיימים במערב טירת כרמל להקשר חזותי ובדיקת חסימת קו ראייה לים."
+      "notes_en": "784 western neighborhood buildings used as visual context and sea-view occluder checks.",
+      "notes_he": "784 מבנים קיימים במערב טירת כרמל להקשר חזותי ובדיקת חסימת קו ראייה לים."
     }
   ]
 }

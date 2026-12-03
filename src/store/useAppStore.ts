@@ -5,7 +5,7 @@ import type {
   Language,
   LayerVisibility,
   PlanMode,
-  ProjectId,
+  ProjectScope,
   SeasonId,
   SidebarTab,
   SightlineResult,
@@ -16,7 +16,8 @@ import { decodeUrlState, inferProjectForPlot } from '../lib/geo';
 
 interface AppState {
   lang: Language;
-  activeProject: ProjectId;
+  activeProject: ProjectScope;
+  chooserOpen: boolean;
   selectedPlot: string | null;
   selectedBuildingCode: string | null;
   selectedAptId: string | null;
@@ -44,7 +45,8 @@ interface AppState {
 
   setLang: (lang: Language) => void;
   toggleLang: () => void;
-  setActiveProject: (project: ProjectId) => void;
+  setActiveProject: (project: ProjectScope, fromWelcome?: boolean) => void;
+  setChooserOpen: (open: boolean) => void;
   selectPlot: (plot: string | null, defaultAptId?: string | null) => void;
   selectBuildingCode: (code: string | null) => void;
   selectApt: (aptId: string | null, flyToBalcony?: boolean) => void;
@@ -71,22 +73,32 @@ interface AppState {
 }
 
 const initialUrl = typeof window !== 'undefined' ? decodeUrlState(window.location.search) : {};
+const hasDeepLink = Boolean(initialUrl.project || initialUrl.plot || initialUrl.apt);
+
+function presetForProject(scope: ProjectScope): CameraPresetId {
+  if (scope === '1961') return 'focus_1961';
+  if (scope === '1960') return 'focus_1960';
+  return 'west_uphill';
+}
 
 export const useAppStore = create<AppState>((set) => ({
   lang: initialUrl.lang ?? 'he',
-  activeProject: initialUrl.project ?? inferProjectForPlot(initialUrl.plot),
+  activeProject: initialUrl.project ?? (initialUrl.plot ? inferProjectForPlot(initialUrl.plot) : 'both'),
+  chooserOpen: !hasDeepLink,
   selectedPlot: initialUrl.plot ?? null,
   selectedBuildingCode: null,
   selectedAptId: initialUrl.apt ?? null,
   hoveredAptId: null,
-  cameraPreset: initialUrl.view ?? 'west_uphill',
+  cameraPreset:
+    initialUrl.view ??
+    (initialUrl.project ? presetForProject(initialUrl.project) : 'west_uphill'),
   cameraSeq: 1,
   cameraAction: null,
   focusPoint: null,
   compassDeg: 0,
   terrainMode: initialUrl.terrain ?? 'proposed',
   visualStyle: initialUrl.style ?? 'concept',
-  planMode: initialUrl.plan ?? 'base_2019',
+  planMode: initialUrl.plan ?? (initialUrl.project === '1960' ? 'sheves_2026' : 'base_2019'),
   satelliteOverlay: false,
   layers: {
     p1961: true,
@@ -112,27 +124,49 @@ export const useAppStore = create<AppState>((set) => ({
 
   setLang: (lang) => set({ lang }),
   toggleLang: () => set((s) => ({ lang: s.lang === 'he' ? 'en' : 'he' })),
-  setActiveProject: (activeProject) =>
+  setActiveProject: (activeProject, fromWelcome = false) =>
     set((s) => {
-      const keepSelection = s.selectedPlot !== null && inferProjectForPlot(s.selectedPlot) === activeProject;
+      const keepSelection =
+        !fromWelcome &&
+        s.selectedPlot !== null &&
+        (activeProject === 'both' || inferProjectForPlot(s.selectedPlot) === activeProject);
+      const nextPlan: PlanMode = fromWelcome
+        ? activeProject === '1961'
+          ? 'base_2019'
+          : 'sheves_2026'
+        : s.planMode;
+      const shouldMoveCamera = fromWelcome || !keepSelection;
       return {
         activeProject,
+        chooserOpen: false,
+        planMode: nextPlan,
         selectedPlot: keepSelection ? s.selectedPlot : null,
         selectedBuildingCode: keepSelection ? s.selectedBuildingCode : null,
         selectedAptId: keepSelection ? s.selectedAptId : null,
         sightline: keepSelection ? s.sightline : null,
-        cameraPreset: !keepSelection && s.cameraPreset.startsWith('balcony') ? 'west_uphill' : s.cameraPreset,
+        cameraPreset: shouldMoveCamera ? presetForProject(activeProject) : s.cameraPreset,
+        cameraSeq: shouldMoveCamera ? s.cameraSeq + 1 : s.cameraSeq,
       };
     }),
+  setChooserOpen: (chooserOpen) => set({ chooserOpen }),
   selectPlot: (plot, defaultAptId = null) =>
     set((s) => ({
-      activeProject: plot ? inferProjectForPlot(plot) : s.activeProject,
+      chooserOpen: false,
+      activeProject:
+        plot === null
+          ? s.activeProject
+          : s.activeProject === 'both'
+            ? 'both'
+            : inferProjectForPlot(plot),
       selectedPlot: plot,
       selectedBuildingCode: null,
       selectedAptId: defaultAptId,
       toolsOpen: false,
       sightline: null,
-      cameraPreset: plot === null && s.cameraPreset.startsWith('balcony') ? 'west_uphill' : s.cameraPreset,
+      cameraPreset:
+        plot === null && s.cameraPreset.startsWith('balcony')
+          ? presetForProject(s.activeProject)
+          : s.cameraPreset,
     })),
   selectBuildingCode: (code) => set({ selectedBuildingCode: code }),
   selectApt: (aptId, flyToBalcony = false) =>
@@ -152,7 +186,7 @@ export const useAppStore = create<AppState>((set) => ({
   triggerCameraAction: (type) =>
     set((s) => ({
       cameraAction: { type, seq: (s.cameraAction?.seq ?? 0) + 1 },
-      cameraPreset: type === 'resetView' ? 'west_uphill' : s.cameraPreset,
+      cameraPreset: type === 'resetView' ? presetForProject(s.activeProject) : s.cameraPreset,
       cameraSeq: type === 'resetView' ? s.cameraSeq + 1 : s.cameraSeq,
     })),
   flyToPoint: (pos) =>
