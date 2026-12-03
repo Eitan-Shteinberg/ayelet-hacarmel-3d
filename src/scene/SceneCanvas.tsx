@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
+import { Environment, Lightformer, Sky } from '@react-three/drei';
 import type {
   OsmBuildingInstance,
   Project1961Data,
@@ -24,7 +25,7 @@ interface SceneCanvasProps {
   isMobile: boolean;
 }
 
-function SkyGradientDome({ topColor, horizonColor }: { topColor: string; horizonColor: string }) {
+function NightSkyDome({ topColor, horizonColor }: { topColor: string; horizonColor: string }) {
   const mat = useMemo(() => {
     return new THREE.ShaderMaterial({
       side: THREE.BackSide,
@@ -94,7 +95,6 @@ export function SceneCanvas({ meta, p1961, osmBuildings, trees, isMobile }: Scen
 
   const solar = useMemo(() => computeSolarPosition(season, sunHour, 900), [season, sunHour]);
 
-  // WebGL clipping plane: slices everything SOUTH of sectionZ (Z > sectionZ) so camera from south sees clean cut!
   const clipPlane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 0, -1), sectionZ), []);
   useEffect(() => {
     clipPlane.constant = sectionZ;
@@ -132,7 +132,7 @@ export function SceneCanvas({ meta, p1961, osmBuildings, trees, isMobile }: Scen
         localClippingEnabled: true,
         powerPreference: isMobile ? 'default' : 'high-performance',
         toneMapping: THREE.ACESFilmicToneMapping,
-        toneMappingExposure: 1.04,
+        toneMappingExposure: 1.02,
       }}
       onCreated={({ gl }) => {
         const canvas = gl.domElement;
@@ -143,17 +143,64 @@ export function SceneCanvas({ meta, p1961, osmBuildings, trees, isMobile }: Scen
       }}
       className="w-full h-full block touch-none"
     >
-      <SkyGradientDome topColor={solar.skyTopColor} horizonColor={solar.skyHorizonColor} />
-      <fog attach="fog" args={[solar.skyHorizonColor, 1800, 9200]} />
+      {/* Physical Rayleigh/Mie Atmospheric Sky synced live to Tirat Carmel solar vector */}
+      {solar.isDaylight ? (
+        <Sky
+          distance={20000}
+          sunPosition={solar.position}
+          turbidity={4.2}
+          rayleigh={1.15}
+          mieCoefficient={0.0045}
+          mieDirectionalG={0.82}
+        />
+      ) : (
+        <NightSkyDome topColor={solar.skyTopColor} horizonColor={solar.skyHorizonColor} />
+      )}
+      <fog attach="fog" args={[solar.skyHorizonColor, 2000, 10500]} />
 
-      {/* SunCalc directional sunlight with calibrated shadow frustum covering Ayelet HaCarmel */}
+      {/* Procedural Sky + Mediterranean Ground Bounce IBL for realistic window, glass rail & aluminum reflections */}
+      <Environment resolution={128} frames={1} environmentIntensity={solar.isDaylight ? 0.55 : 0.18}>
+        <Lightformer
+          form="ring"
+          intensity={1.6}
+          color={solar.skyTopColor}
+          position={[0, 12, 0]}
+          rotation={[Math.PI / 2, 0, 0]}
+          scale={24}
+        />
+        <Lightformer
+          form="circle"
+          intensity={3.5}
+          color={solar.sunColor}
+          position={[solar.direction[0] * 14, Math.max(2, solar.direction[1] * 14), solar.direction[2] * 14]}
+          scale={5}
+        />
+        <Lightformer
+          form="rect"
+          intensity={0.9}
+          color="#b9d6ee"
+          position={[-14, 3, 0]}
+          rotation={[0, Math.PI / 2, 0]}
+          scale={[30, 8, 1]}
+        />
+        <Lightformer
+          form="rect"
+          intensity={0.55}
+          color="#a3987e"
+          position={[0, -8, 0]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          scale={[32, 32, 1]}
+        />
+      </Environment>
+
+      {/* SunCalc directional sunlight with calibrated shadow frustum & crisp normalBias */}
       <hemisphereLight
-        args={[solar.skyHorizonColor, '#6e765c', solar.ambientIntensity]}
+        args={[solar.skyHorizonColor, '#7a755e', solar.ambientIntensity]}
       />
       <directionalLight
         position={solar.position}
         color={solar.sunColor}
-        intensity={solar.sunIntensity}
+        intensity={solar.sunIntensity * 1.15}
         castShadow
         shadow-mapSize-width={shadowMapSize}
         shadow-mapSize-height={shadowMapSize}
@@ -163,11 +210,17 @@ export function SceneCanvas({ meta, p1961, osmBuildings, trees, isMobile }: Scen
         shadow-camera-bottom={-480}
         shadow-camera-near={100}
         shadow-camera-far={2200}
-        shadow-bias={-0.0004}
+        shadow-bias={-0.00025}
+        shadow-normalBias={0.08}
       />
 
       <Project1961Buildings data={p1961} clippingPlanes={clippingPlanes} />
-      <TerrainLayer clippingPlanes={clippingPlanes} />
+      <TerrainLayer
+        clippingPlanes={clippingPlanes}
+        sunDirection={solar.direction}
+        sunColor={solar.sunColor}
+        skyHorizonColor={solar.skyHorizonColor}
+      />
       <ContextLayers
         osmBuildings={osmBuildings}
         trees={trees}

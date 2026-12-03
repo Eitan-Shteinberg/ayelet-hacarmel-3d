@@ -44,16 +44,17 @@ export function SightlineAnalyzer({ p1961, osmCount }: SightlineAnalyzerProps) {
 
     const runRaycast = () => {
       const origin = new THREE.Vector3(...selectedApt.balcony_world_3js);
-      // Push ray origin 1.2m west outside the balcony railing so own building doesn't self-occlude
-      origin.x -= 1.2;
+      // Place ray origin cleanly at the outer glass railing edge so own balcony/pergola never self-occludes
+      origin.x -= Math.max(1.6, selectedApt.terrace_depth_m - 0.7);
 
-      // Collect visible occluder meshes (terrain + all visible buildings, skipping sea & trees)
+      // Collect opaque structural + terrain occluders (skipping sea, sky dome, trees, and transparent glass rails)
       const occluders: THREE.Object3D[] = [];
       scene.traverse((obj) => {
         if (!obj.visible) return;
         if ((obj as THREE.Mesh).isMesh || (obj as THREE.InstancedMesh).isInstancedMesh) {
           const n = obj.name || '';
           const pName = obj.parent?.name || '';
+          const mat = (obj as THREE.Mesh).material as THREE.Material | undefined;
           if (
             n === 'mediterranean-sea' ||
             n.startsWith('apt-' + selectedApt.id) ||
@@ -61,7 +62,9 @@ export function SightlineAnalyzer({ p1961, osmCount }: SightlineAnalyzerProps) {
             pName === 'sightline-rays' ||
             pName === 'carmel-trees' ||
             obj.type === 'Line2' ||
-            obj.type === 'LineSegments2'
+            obj.type === 'LineSegments2' ||
+            obj.scale.x > 5000 ||
+            (mat && mat.transparent && mat.opacity < 0.6)
           ) {
             return;
           }
@@ -135,8 +138,8 @@ export function SightlineAnalyzer({ p1961, osmCount }: SightlineAnalyzerProps) {
     };
 
     // Run quickly for instant feedback, then refresh once GLB terrain/context finishes mounting
-    const t1 = window.setTimeout(runRaycast, 150);
-    const t2 = window.setTimeout(runRaycast, 1200);
+    const t1 = window.setTimeout(runRaycast, 250);
+    const t2 = window.setTimeout(runRaycast, 1800);
 
     return () => {
       window.clearTimeout(t1);

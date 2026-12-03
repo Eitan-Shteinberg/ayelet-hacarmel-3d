@@ -75,47 +75,79 @@ function OsmExistingInstanced({
   visible: boolean;
   clippingPlanes: THREE.Plane[];
 }) {
-  const ref = useRef<THREE.InstancedMesh>(null);
+  const bodyRef = useRef<THREE.InstancedMesh>(null);
+  const roofRef = useRef<THREE.InstancedMesh>(null);
 
   useLayoutEffect(() => {
-    const mesh = ref.current;
-    if (!mesh || !visible) return;
+    const body = bodyRef.current;
+    const roof = roofRef.current;
+    if (!body || !roof || !visible) return;
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
+    const roofColor = new THREE.Color();
+
     for (let i = 0; i < buildings.length; i++) {
       const b = buildings[i];
       dummy.position.set(b.pos[0], b.pos[1], b.pos[2]);
       dummy.rotation.set(0, b.rotY, 0);
       dummy.scale.set(b.size[0], b.size[1], b.size[2]);
       dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-      // Subtle realistic shade variation across Tirat Carmel neighborhood
-      const shade = 0.78 + ((i * 37) % 15) * 0.01;
-      color.setRGB(shade, shade * 0.98, shade * 0.94);
-      mesh.setColorAt(i, color);
+      body.setMatrixAt(i, dummy.matrix);
+
+      // Warm Mediterranean Tirat Carmel facade palette (cream, sand, off-white, pale ochre)
+      const v = 0.80 + ((i * 37) % 16) * 0.01;
+      color.setRGB(v, v * 0.96, v * 0.89);
+      body.setColorAt(i, color);
+
+      // Distinct rooftop gravel / terracotta cap so western city reads realistically from balconies
+      const roofY = b.pos[1] + b.size[1] * 0.5 + 0.16;
+      dummy.position.set(b.pos[0], roofY, b.pos[2]);
+      dummy.scale.set(b.size[0] * 0.96, 0.34, b.size[2] * 0.96);
+      dummy.updateMatrix();
+      roof.setMatrixAt(i, dummy.matrix);
+      if (b.h <= 7.5 && i % 3 === 0) {
+        roofColor.set('#9c563a'); // Terracotta tiled low-rise roof
+      } else {
+        const rv = 0.62 + ((i * 19) % 12) * 0.015;
+        roofColor.setRGB(rv, rv * 0.98, rv * 0.95); // Flat Mediterranean gravel/solar roof
+      }
+      roof.setColorAt(i, roofColor);
     }
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    body.instanceMatrix.needsUpdate = true;
+    roof.instanceMatrix.needsUpdate = true;
+    if (body.instanceColor) body.instanceColor.needsUpdate = true;
+    if (roof.instanceColor) roof.instanceColor.needsUpdate = true;
   }, [buildings, visible]);
 
   if (!visible || buildings.length === 0) return null;
 
   return (
-    <instancedMesh
-      ref={ref}
-      name="osm-existing-buildings"
-      args={[undefined, undefined, buildings.length]}
-      castShadow
-      receiveShadow
-    >
-      <boxGeometry args={[1, 1, 1]} />
-      <meshStandardMaterial
-        color="#d9d5cc"
-        roughness={0.88}
-        clippingPlanes={clippingPlanes}
-        clipShadows
-      />
-    </instancedMesh>
+    <group name="osm-existing-group">
+      <instancedMesh
+        ref={bodyRef}
+        name="osm-existing-buildings"
+        args={[undefined, undefined, buildings.length]}
+        castShadow
+        receiveShadow
+      >
+        <boxGeometry args={[1, 1, 1]} />
+        <meshStandardMaterial
+          color="#efe9dc"
+          roughness={0.88}
+          clippingPlanes={clippingPlanes}
+          clipShadows
+        />
+      </instancedMesh>
+      <instancedMesh
+        ref={roofRef}
+        name="osm-existing-roofs"
+        args={[undefined, undefined, buildings.length]}
+        receiveShadow
+      >
+        <boxGeometry args={[1, 1, 1]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.92} clippingPlanes={clippingPlanes} />
+      </instancedMesh>
+    </group>
   );
 }
 
@@ -128,76 +160,137 @@ function CarmelTreesInstanced({
   visible: boolean;
   clippingPlanes: THREE.Plane[];
 }) {
-  const { pines, cypresses } = useMemo(() => {
+  const { pines, cypresses, olives } = useMemo(() => {
     const p: TreeTuple[] = [];
     const c: TreeTuple[] = [];
+    const o: TreeTuple[] = [];
     for (const tr of trees) {
       if (tr[5] === 1) c.push(tr);
+      else if (tr[5] === 2) o.push(tr);
       else p.push(tr);
     }
-    return { pines: p, cypresses: c };
+    return { pines: p, cypresses: c, olives: o };
   }, [trees]);
 
-  const pineRef = useRef<THREE.InstancedMesh>(null);
+  const trunks = useMemo(() => [...pines, ...olives], [pines, olives]);
+
+  const trunkRef = useRef<THREE.InstancedMesh>(null);
+  const pineLowRef = useRef<THREE.InstancedMesh>(null);
+  const pineTopRef = useRef<THREE.InstancedMesh>(null);
   const cypressRef = useRef<THREE.InstancedMesh>(null);
+  const oliveRef = useRef<THREE.InstancedMesh>(null);
 
   useLayoutEffect(() => {
+    if (!visible) return;
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
 
-    if (pineRef.current && visible) {
-      pines.forEach((tr, i) => {
+    // Warm timber trunks for Aleppo pines & olive shade trees
+    if (trunkRef.current) {
+      trunks.forEach((tr, i) => {
         const [x, y, z, r, h] = tr;
-        dummy.position.set(x, y + h * 0.55, z);
-        dummy.rotation.set(0, (i * 1.7) % 6.28, 0);
-        dummy.scale.set(r, h * 0.6, r);
+        const trunkH = h * 0.45;
+        dummy.position.set(x, y + trunkH * 0.5 - 0.3, z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(Math.max(0.24, r * 0.12), trunkH + 0.6, Math.max(0.24, r * 0.12));
         dummy.updateMatrix();
-        pineRef.current!.setMatrixAt(i, dummy.matrix);
-        col.setHSL(0.28 + ((i % 7) - 3) * 0.008, 0.34, 0.25 + (i % 5) * 0.02);
-        pineRef.current!.setColorAt(i, col);
+        trunkRef.current!.setMatrixAt(i, dummy.matrix);
       });
-      pineRef.current.instanceMatrix.needsUpdate = true;
-      if (pineRef.current.instanceColor) pineRef.current.instanceColor.needsUpdate = true;
+      trunkRef.current.instanceMatrix.needsUpdate = true;
     }
 
-    if (cypressRef.current && visible) {
+    // Two-lobe spreading Aleppo pine crowns (rich Carmel forest silhouettes)
+    if (pineLowRef.current && pineTopRef.current) {
+      pines.forEach((tr, i) => {
+        const [x, y, z, r, h] = tr;
+        const rot = (i * 1.7) % 6.28;
+        dummy.position.set(x, y + h * 0.54, z);
+        dummy.rotation.set(0, rot, 0);
+        dummy.scale.set(r * 1.05, h * 0.36, r * 0.95);
+        dummy.updateMatrix();
+        pineLowRef.current!.setMatrixAt(i, dummy.matrix);
+        col.setHSL(0.27 + ((i % 7) - 3) * 0.008, 0.35, 0.21 + (i % 5) * 0.016);
+        pineLowRef.current!.setColorAt(i, col);
+
+        // Sunlit upper spreading umbrella lobe
+        dummy.position.set(x + Math.cos(rot) * 0.45, y + h * 0.78, z + Math.sin(rot) * 0.45);
+        dummy.scale.set(r * 0.78, h * 0.28, r * 0.74);
+        dummy.updateMatrix();
+        pineTopRef.current!.setMatrixAt(i, dummy.matrix);
+        col.setHSL(0.26 + ((i % 7) - 3) * 0.008, 0.38, 0.28 + (i % 5) * 0.018);
+        pineTopRef.current!.setColorAt(i, col);
+      });
+      pineLowRef.current.instanceMatrix.needsUpdate = true;
+      pineTopRef.current.instanceMatrix.needsUpdate = true;
+      if (pineLowRef.current.instanceColor) pineLowRef.current.instanceColor.needsUpdate = true;
+      if (pineTopRef.current.instanceColor) pineTopRef.current.instanceColor.needsUpdate = true;
+    }
+
+    // Tall slender Mediterranean cypresses
+    if (cypressRef.current) {
       cypresses.forEach((tr, i) => {
         const [x, y, z, r, h] = tr;
-        dummy.position.set(x, y + h * 0.5, z);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(r * 0.55, h, r * 0.55);
+        dummy.position.set(x, y + h * 0.52, z);
+        dummy.rotation.set(0, (i * 0.9) % 6.28, 0);
+        dummy.scale.set(r * 0.62, h * 0.95, r * 0.62);
         dummy.updateMatrix();
         cypressRef.current!.setMatrixAt(i, dummy.matrix);
-        col.setHSL(0.32 + ((i % 5) - 2) * 0.007, 0.36, 0.20 + (i % 4) * 0.02);
+        col.setHSL(0.32 + ((i % 5) - 2) * 0.007, 0.36, 0.18 + (i % 4) * 0.018);
         cypressRef.current!.setColorAt(i, col);
       });
       cypressRef.current.instanceMatrix.needsUpdate = true;
       if (cypressRef.current.instanceColor) cypressRef.current.instanceColor.needsUpdate = true;
     }
-  }, [pines, cypresses, visible]);
+
+    // Silvery-green Mediterranean olive & street-side shade trees
+    if (oliveRef.current) {
+      olives.forEach((tr, i) => {
+        const [x, y, z, r, h] = tr;
+        dummy.position.set(x, y + h * 0.65, z);
+        dummy.rotation.set(0, (i * 2.1) % 6.28, 0);
+        dummy.scale.set(r * 0.95, h * 0.42, r * 0.9);
+        dummy.updateMatrix();
+        oliveRef.current!.setMatrixAt(i, dummy.matrix);
+        col.setHSL(0.24 + ((i % 5) - 2) * 0.01, 0.28, 0.33 + (i % 4) * 0.02);
+        oliveRef.current!.setColorAt(i, col);
+      });
+      oliveRef.current.instanceMatrix.needsUpdate = true;
+      if (oliveRef.current.instanceColor) oliveRef.current.instanceColor.needsUpdate = true;
+    }
+  }, [pines, cypresses, olives, trunks, visible]);
 
   if (!visible || trees.length === 0) return null;
 
   return (
     <group name="carmel-trees">
-      {pines.length > 0 && (
-        <instancedMesh ref={pineRef} args={[undefined, undefined, pines.length]} castShadow>
-          <dodecahedronGeometry args={[1, 0]} />
-          <meshStandardMaterial
-            color="#ffffff"
-            roughness={0.92}
-            clippingPlanes={clippingPlanes}
-          />
+      {trunks.length > 0 && (
+        <instancedMesh ref={trunkRef} args={[undefined, undefined, trunks.length]} castShadow>
+          <cylinderGeometry args={[0.7, 1.0, 1, 5]} />
+          <meshStandardMaterial color="#6e543e" roughness={0.95} clippingPlanes={clippingPlanes} />
         </instancedMesh>
+      )}
+      {pines.length > 0 && (
+        <>
+          <instancedMesh ref={pineLowRef} args={[undefined, undefined, pines.length]} castShadow receiveShadow>
+            <icosahedronGeometry args={[1, 1]} />
+            <meshStandardMaterial color="#ffffff" roughness={0.9} flatShading clippingPlanes={clippingPlanes} />
+          </instancedMesh>
+          <instancedMesh ref={pineTopRef} args={[undefined, undefined, pines.length]} castShadow>
+            <icosahedronGeometry args={[1, 1]} />
+            <meshStandardMaterial color="#ffffff" roughness={0.88} flatShading clippingPlanes={clippingPlanes} />
+          </instancedMesh>
+        </>
       )}
       {cypresses.length > 0 && (
         <instancedMesh ref={cypressRef} args={[undefined, undefined, cypresses.length]} castShadow>
-          <coneGeometry args={[1, 1, 6]} />
-          <meshStandardMaterial
-            color="#ffffff"
-            roughness={0.92}
-            clippingPlanes={clippingPlanes}
-          />
+          <coneGeometry args={[1, 1, 7]} />
+          <meshStandardMaterial color="#ffffff" roughness={0.9} flatShading clippingPlanes={clippingPlanes} />
+        </instancedMesh>
+      )}
+      {olives.length > 0 && (
+        <instancedMesh ref={oliveRef} args={[undefined, undefined, olives.length]} castShadow receiveShadow>
+          <icosahedronGeometry args={[1, 1]} />
+          <meshStandardMaterial color="#ffffff" roughness={0.88} flatShading clippingPlanes={clippingPlanes} />
         </instancedMesh>
       )}
     </group>

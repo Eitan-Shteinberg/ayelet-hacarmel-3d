@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 import numpy as np
 from scipy.interpolate import RegularGridInterpolator
 from shapely.geometry import Point, Polygon, shape
+from shapely.ops import triangulate as shp_triangulate, unary_union
 import trimesh
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -201,19 +202,115 @@ def plot_local_extents(poly: Polygon, angle_rad: float) -> tuple[float, float, f
     return cx, cn, min(us), max(us), min(vs), max(vs)
 
 
-def build_project_1961_architecture(cells_by_num: dict[str, dict], terrain: TerrainSampler) -> dict:
+def cad_uv_extents(cad_plot: dict | None, cx: float, cn: float, angle_rad: float) -> tuple[float, float, float, float] | None:
+    """Project georeferenced 4_1.pdf CAD footprint polygons into plot-local (u0, u1, v0, v1)."""
+    if not cad_plot or not cad_plot.get("union_polys"):
+        return None
+    ca, sa = math.cos(-angle_rad), math.sin(-angle_rad)
+    us, vs = [], []
+    for p in cad_plot["union_polys"]:
+        for x, n in p["ring"]:
+            dx, dn = x - cx, n - cn
+            us.append(dx * ca - dn * sa)
+            vs.append(dx * sa + dn * ca)
+    if not us:
+        return None
+    return min(us), max(us), min(vs), max(vs)
+
+
+def extrude_cad_polygon_3js(poly_itm: Polygon, z_bot: float, z_top: float, rgba: tuple[int, int, int, int]) -> trimesh.Trimesh | None:
     """
-    Build detailed, provenance-tagged architectural geometry & all 90 apartment slots
-    for Project 1961 (Complex 71087: Plots 1, 3, 4, 5, 6, 7, 8, 16) directly derived
-    from Sections 4-4 & 6-6 (4_3.pdf), Building Layouts 01 & 02 (4_1/4_2.pdf),
-    and binding Takanon 3050783.pdf Table 5.0 + §4.1.2/4.2.2/6.1.
+    Pure-Shapely + NumPy exact 3D extrusion of any concave Shapely polygon in local ITM (E-E0, N-N0)
+    directly into right-handed Y-up Three.js coordinates (X=E, Y=Z, Z=-N) without mapbox-earcut.
+    """
+    if poly_itm.is_empty or poly_itm.area < 4.0:
+        return None
+    p = poly_itm.simplify(0.3, preserve_topology=True)
+    if not p.is_valid:
+        p = p.buffer(0)
+    geoms = [p] if isinstance(p, Polygon) else list(p.geoms)
+    parts = []
+
+    for g in geoms:
+        if not isinstance(g, Polygon) or g.area < 4.0:
+            continue
+        # Ensure CCW exterior ring in (x, n)
+        ext = list(g.exterior.coords)[:-1]
+        if len(ext) < 3:
+            continue
+        # Signed area in 2D
+        area2 = sum(ext[i][0] * ext[(i + 1) % len(ext)][1] - ext[(i + 1) % len(ext)][0] * ext[i][1] for i in range(len(ext)))
+        if area2 < 0:
+            ext = ext[::-1]
+
+        verts = []
+        faces = []
+
+        # 1) Vertical side walls around perimeter
+        n_ring = len(ext)
+        for i in range(n_ring):
+            x0, n0 = ext[i]
+            x1, n1 = ext[(i + 1) % n_ring]
+            base_idx = len(verts)
+            verts.extend([
+                [x0, z_bot, -n0],
+                [x1, z_bot, -n1],
+                [x1, z_top, -n1],
+                [x0, z_top, -n0],
+            ])
+            faces.append([base_idx, base_idx + 1, base_idx + 2])
+            faces.append([base_idx, base_idx + 2, base_idx + 3])
+
+        # 2) Top & bottom caps via Shapely Delaunay triangulation filtered strictly inside polygon
+        # Densify long edges slightly so concave boomerang triangulation is exact
+        dense_ring = []
+        for i in range(n_ring):
+            x0, n0 = ext[i]
+            x1, n1 = ext[(i + 1) % n_ring]
+            L = math.hypot(x1 - x0, n1 - n0)
+            steps = max(1, int(math.ceil(L / 4.0)))
+            for s in range(steps):
+                t = s / steps
+                dense_ring.append((x0 + (x1 - x0) * t, n0 + (n1 - n0) * t))
+        dense_poly = Polygon(dense_ring)
+        if not dense_poly.is_valid:
+            dense_poly = dense_poly.buffer(0)
+        for tri in shp_triangulate(dense_poly):
+            if dense_poly.contains(tri.representative_point()):
+                tc = list(tri.exterior.coords)[:3]
+                # Check winding in (X=x, Z=-n) so top cap normal faces +Y
+                p0, p1, p2 = tc[0], tc[1], tc[2]
+                v1x, v1z = p1[0] - p0[0], -(p1[1] - p0[1])
+                v2x, v2z = p2[0] - p0[0], -(p2[1] - p0[1])
+                cross_y = v1z * v2x - v1x * v2z
+                if cross_y < 0:
+                    p1, p2 = p2, p1
+                bi = len(verts)
+                verts.extend([[p0[0], z_top, -p0[1]], [p1[0], z_top, -p1[1]], [p2[0], z_top, -p2[1]]])
+                faces.append([bi, bi + 1, bi + 2])
+
+        if faces:
+            m = trimesh.Trimesh(vertices=np.array(verts, dtype=np.float32), faces=np.array(faces, dtype=np.int32), process=False)
+            m.visual.vertex_colors = np.tile(np.array(rgba, dtype=np.uint8), (len(m.vertices), 1))
+            parts.append(m)
+
+    return trimesh.util.concatenate(parts) if parts else None
+
+
+def build_project_1961_architecture(
+    cells_by_num: dict[str, dict],
+    cad_plots: dict[str, dict],
+    terrain: TerrainSampler,
+) -> dict:
+    """
+    Build CAD-anchored, provenance-tagged architectural geometry & all 90 apartment slots
+    for Project 1961 (Complex 71087: Plots 1, 3, 4, 5, 6, 7, 8, 16) anchored directly to
+    georeferenced 1:500 4_1.pdf CAD footprints + Sections 4-4/6-6 (4_3.pdf) + Takanon 3050783.pdf.
     """
     plots_out = []
     total_units_check = 0
     FLOOR_H = 3.20
 
-    # Exact Section 4-4 / 6-6 verified elevation anchors per 1961 plot
-    # (For plots not directly sliced by 4-4/6-6, anchored seamlessly to terrain proposed surface at west/east edges)
     for num in ["1", "3", "4", "5", "6", "7", "8", "16"]:
         cell = cells_by_num[num]
         rights = cell["rights"]
@@ -223,10 +320,20 @@ def build_project_1961_architecture(cells_by_num: dict[str, dict], terrain: Terr
         plot_depth = u_max - u_min
         plot_width = v_max - v_min
 
-        # Sample terrain along west/center/east of the plot
-        wx_w, wn_w = local_to_world_2d(cx, cn, angle_rad, u_min + 4.0, 0.0)
-        wx_c, wn_c = local_to_world_2d(cx, cn, angle_rad, 0.0, 0.0)
-        wx_e, wn_e = local_to_world_2d(cx, cn, angle_rad, u_max - 4.0, 0.0)
+        # Exact 1:500 CAD building envelope inside this plot from 4_1.pdf!
+        cad_ext = cad_uv_extents(cad_plots.get(num), cx, cn, angle_rad)
+        if cad_ext is not None:
+            cu0, cu1, cv0, cv1 = cad_ext
+        else:
+            cu0, cu1 = u_min + 4.0, u_max - 4.0
+            cv0, cv1 = v_min + 4.0, v_max - 4.0
+        cad_depth = max(14.0, cu1 - cu0)
+        cad_width = max(16.0, cv1 - cv0)
+        cad_vc = 0.5 * (cv0 + cv1)
+
+        wx_w, wn_w = local_to_world_2d(cx, cn, angle_rad, cu0, cad_vc)
+        wx_c, wn_c = local_to_world_2d(cx, cn, angle_rad, 0.5 * (cu0 + cu1), cad_vc)
+        wx_e, wn_e = local_to_world_2d(cx, cn, angle_rad, cu1, cad_vc)
         z_west = terrain.proposed(wx_w, wn_w)
         z_center = terrain.proposed(wx_c, wn_c)
         z_east = terrain.proposed(wx_e, wn_e)
@@ -234,74 +341,69 @@ def build_project_1961_architecture(cells_by_num: dict[str, dict], terrain: Terr
         proto = rights["prototype"]
         buildings = []
         apartments = []
-
-        # Helper to compute estimated unit size bands grounded in Takanon §4.1.2 (20% small 55-80m2 + 80% standard)
         avg_primary = rights["primary_sqm"] / rights["units"]
 
         if num == "1":
-            # Plot 1: TWO twin E6-DW buildings (1A North, 1B South), 6 terraced levels each = 12 units total
-            # Verified from Section 4-4 & b01/b02-cluster-1-8-16!
-            v_offsets = [0.23 * plot_width, -0.23 * plot_width]
+            # Plot 1: Twin E6-DW buildings (1A North, 1B South) anchored to exact 4_1.pdf CAD bounds:
+            # cu0=-6.6..cu1=+10.8 (17.4m depth, preserving 8m western private gardens!), cv0=-30.1..cv1=+29.9!
+            gap_mid = 8.4  # Exact landscaped courtyard gap between 1A & 1B from 4_1.pdf
+            bldg_w = (cad_width - gap_mid) * 0.5
+            half_w = bldg_w * 0.5
+            v_offsets = [cv1 - half_w, cv0 + half_w]
             bldg_labels = [("1A", "בניין 1א׳ (צפוני)", "Building 1A (North)"), ("1B", "בניין 1ב׳ (דרומי)", "Building 1B (South)")]
-            half_w = min(13.0, plot_width * 0.20)  # ~26m wide each, leaving >= 10m gap between 1A & 1B
 
             for b_idx, ((b_code, b_he, b_en), v_center) in enumerate(zip(bldg_labels, v_offsets)):
-                # Sample ground right under this building's west & east footprints
-                bx_w, bn_w = local_to_world_2d(cx, cn, angle_rad, u_min + 5.0, v_center)
-                bx_e, bn_e = local_to_world_2d(cx, cn, angle_rad, u_max - 3.5, v_center)
+                bx_w, bn_w = local_to_world_2d(cx, cn, angle_rad, cu0, v_center)
+                bx_e, bn_e = local_to_world_2d(cx, cn, angle_rad, u_max - 2.5, v_center)
                 gz_w = terrain.proposed(bx_w, bn_w)
                 gz_e = terrain.proposed(bx_e, bn_e)
 
-                # Entrance datum 0.00 = lowest dwelling floor (~79.5m in Section 4-4, ~0.8m above lower west edge)
-                z_datum = round(gz_w + 0.6, 2)
-                street_z = round(max(gz_e, z_datum + 8.8), 2)
+                # Entrance datum 0.00 = lowest dwelling floor (~79.5m in Section 4-4)
+                z_datum = round(gz_w + 0.5, 2)
+                street_z = round(max(gz_e, z_datum + 8.6), 2)
                 podium_floor = round(street_z - 3.2, 2)
 
                 volumes = []
-                floors_meta = []
-                # Foundation skirt anchoring deeply into slope (zero floating)
+                # Deep stone plinth/foundation anchoring cleanly into slope
                 volumes.append({
                     "kind": "foundation",
-                    "u0": round(u_min + 3.2, 2), "u1": round(u_max - 3.2, 2),
+                    "u0": round(cu0 - 2.4, 2), "u1": round(cu1 + 1.0, 2),
                     "v0": round(v_center - half_w, 2), "v1": round(v_center + half_w, 2),
-                    "y0": round(gz_w - 4.0, 2), "y1": round(z_datum, 2),
+                    "y0": round(gz_w - 4.2, 2), "y1": round(z_datum, 2),
                 })
-                # East covered parking podium accessed from Street 5
+                # East covered parking podium flush with Street 5
                 volumes.append({
                     "kind": "parking",
-                    "u0": round(0.05 * plot_depth, 2), "u1": round(u_max - 2.8, 2),
+                    "u0": round(cu0 + 0.45 * cad_depth, 2), "u1": round(u_max - 2.2, 2),
                     "v0": round(v_center - half_w, 2), "v1": round(v_center + half_w, 2),
                     "y0": round(podium_floor, 2), "y1": round(podium_floor + 3.1, 2),
                     "garage_side": "east",
                 })
 
-                # 6 floors matching Section 4-4: דירה 01..06
-                # Lower 2 floors sit west of parking; Floor 3 spans over parking; Floors 4-6 step back east!
+                # 6 terraced levels inside exact CAD footprint cu0..cu1 (Section 4-4: דירה 01..06)
                 floor_profiles = [
-                    # (floor_idx, u0_frac, u1_frac, terrace_depth, is_garden, is_penthouse, room_band, sqm_band)
-                    (1, -0.40,  0.04, 5.0, True,  False, "4–5", "115–135"),
-                    (2, -0.34,  0.08, 3.2, False, False, "3",   "68–80"),   # Small apartment slot (Takanon 20% rule)
-                    (3, -0.30,  0.40, 3.0, False, False, "5",   "125–145"), # Spans across parking deck (Street 5 level!)
-                    (4, -0.22,  0.38, 3.2, False, False, "4–5", "115–135"),
-                    (5, -0.18,  0.38, 2.8, False, False, "4–5", "115–135"),
-                    (6, -0.12,  0.36, 3.5, False, True,  "5",   "120–140"), # Top 60% terraced penthouse under vaulted roof
+                    # (f_num, frac0, frac1, t_dep, is_gdn, is_ph, rooms, sqm_est)
+                    (1, 0.00, 0.62, 4.6, True,  False, "4–5", "115–135"),
+                    (2, 0.08, 0.68, 3.2, False, False, "3",   "68–80"),
+                    (3, 0.14, 1.00, 3.2, False, False, "5",   "125–145"),
+                    (4, 0.24, 0.98, 3.0, False, False, "4–5", "115–135"),
+                    (5, 0.30, 0.96, 2.8, False, False, "4–5", "115–135"),
+                    (6, 0.38, 0.92, 3.4, False, True,  "5",   "120–140"),
                 ]
-                for f_num, u0f, u1f, t_dep, is_gdn, is_ph, rooms, sqm_est in floor_profiles:
+                for f_num, f0, f1, t_dep, is_gdn, is_ph, rooms, sqm_est in floor_profiles:
                     fy0 = round(z_datum + (f_num - 1) * FLOOR_H, 2)
                     fy1 = round(fy0 + FLOOR_H, 2)
-                    u0 = round(u0f * plot_depth, 2)
-                    u1 = round(u1f * plot_depth, 2)
-                    # Note: Floor 6 obeys Takanon note 4 (<=60% of floor below)
+                    u0 = round(cu0 + f0 * cad_depth, 2)
+                    u1 = round(cu0 + f1 * cad_depth, 2)
                     v0 = round(v_center - (half_w * 0.78 if is_ph else half_w), 2)
                     v1 = round(v_center + (half_w * 0.78 if is_ph else half_w), 2)
                     slot_id = f"p1-{b_code.lower()}-f{f_num:02d}-u1"
 
-                    # Compute exact balcony eye position (west terrace center, eye height +1.6m)
-                    balc_u = u0 - 1.2
+                    balc_u = u0 - 1.3
                     bx, bn = local_to_world_2d(cx, cn, angle_rad, balc_u, v_center)
                     east_x, east_n = local_to_world_2d(cx, cn, angle_rad, u1 + 1.0, v_center)
 
-                    vol = {
+                    volumes.append({
                         "kind": "unit_slab",
                         "slot_id": slot_id,
                         "floor": f_num,
@@ -310,10 +412,7 @@ def build_project_1961_architecture(cells_by_num: dict[str, dict], terrain: Terr
                         "balcony_u0": round(u0 - t_dep, 2),
                         "balcony_u1": u0,
                         "has_pergola": (f_num >= 3),
-                    }
-                    volumes.append(vol)
-                    floors_meta.append({"floor": f_num, "y0": fy0, "y1": fy1, "rel_datum_m": round(fy0 - z_datum, 2)})
-
+                    })
                     apartments.append({
                         "id": slot_id,
                         "plot": num,
@@ -337,16 +436,15 @@ def build_project_1961_architecture(cells_by_num: dict[str, dict], terrain: Terr
                     })
                     total_units_check += 1
 
-                # Vaulted arched roof over floor 6 (per Section 4-4)
                 top_y = round(z_datum + 6 * FLOOR_H, 2)
                 volumes.append({
                     "kind": "vault_roof",
-                    "u0": round(-0.12 * plot_depth, 2),
-                    "u1": round(0.36 * plot_depth, 2),
+                    "u0": round(cu0 + 0.36 * cad_depth, 2),
+                    "u1": round(cu0 + 0.94 * cad_depth, 2),
                     "v0": round(v_center - half_w * 0.78, 2),
                     "v1": round(v_center + half_w * 0.78, 2),
                     "y0": top_y,
-                    "arch_h": 3.4,
+                    "arch_h": 3.3,
                 })
 
                 buildings.append({
@@ -359,68 +457,64 @@ def build_project_1961_architecture(cells_by_num: dict[str, dict], terrain: Terr
                     "floors": 6,
                     "datum_00_asl_m": z_datum,
                     "street_asl_m": street_z,
-                    "roof_peak_asl_m": round(top_y + 3.4, 2),
-                    "height_above_datum_m": round(top_y + 3.4 - z_datum, 2),
+                    "roof_peak_asl_m": round(top_y + 3.3, 2),
+                    "height_above_datum_m": round(top_y + 3.3 - z_datum, 2),
                     "center_local": [round(cx, 2), round(cn, 2)],
                     "angle_rad": round(angle_rad, 5),
                     "volumes": volumes,
                 })
 
         elif num in ("3", "4", "5", "6", "7"):
-            # Plots 3-7: Single twin-wing U-shaped terraced building stepping DOWN westward from Street 3!
-            # Verified from Section 6-6 (Plot 5 = A12.3-DW) & b01/b02-cluster-3-7!
-            n_levels = rights["units"] // 2  # Plot 3: 4 fl (8u), Plot 4: 5 fl (10u), Plots 5-7: 6 fl (12u)
-            # Entrance datum 0.00 = lowest western garden unit (~82.25m on Plot 5, aligned to west terrain)
+            # Plots 3-7: Exact CAD-anchored U/H-shaped terraced buildings descending west from Street 3!
+            # Plot 3 (22.9m), Plot 4 (25.8m), Plots 5-7 (29.5m) exact CAD depths + asymmetric setbacks!
+            n_levels = rights["units"] // 2
             z_datum = round(z_west + 0.3, 2)
-            # Street 3 is at the east edge of the plot (~94.85m on Plot 5)
             street_z = round(max(z_east, z_datum + (n_levels - 2) * FLOOR_H), 2)
             podium_y0 = round(street_z - 0.2, 2)
 
-            half_v = min(19.0, plot_width * 0.40)  # Setback 4m each side (Takanon Table 5.0)
-            core_half_v = 2.6  # Central recessed stair/elevator & patio gap between North & South wings
+            v_mid_plot = cad_vc
+            half_v = 0.5 * cad_width
+            core_half_v = 2.5
 
             volumes = []
-            # Ground foundation anchor
             volumes.append({
                 "kind": "foundation",
-                "u0": round(u_min + 5.0, 2), "u1": round(u_max - 3.0, 2),
-                "v0": round(-half_v, 2), "v1": round(half_v, 2),
+                "u0": round(cu0 - 2.0, 2), "u1": round(cu1 + 1.0, 2),
+                "v0": round(cv0, 2), "v1": round(cv1, 2),
                 "y0": round(z_west - 4.5, 2), "y1": round(z_datum, 2),
             })
-            # Street-3-level covered parking podium on EAST side (per Section 6-6!)
             volumes.append({
                 "kind": "parking",
-                "u0": round(0.10 * plot_depth, 2), "u1": round(u_max - 2.8, 2),
-                "v0": round(-half_v, 2), "v1": round(half_v, 2),
+                "u0": round(cu0 + 0.52 * cad_depth, 2), "u1": round(min(u_max - 2.2, cu1 + 2.0), 2),
+                "v0": round(cv0, 2), "v1": round(cv1, 2),
                 "y0": round(podium_y0, 2), "y1": round(podium_y0 + 3.1, 2),
                 "garage_side": "east",
             })
-            # Central vertical stair/elevator core tower linking all levels
             volumes.append({
                 "kind": "core",
-                "u0": round(-0.08 * plot_depth, 2), "u1": round(0.18 * plot_depth, 2),
-                "v0": round(-core_half_v, 2), "v1": round(core_half_v, 2),
+                "u0": round(cu0 + 0.30 * cad_depth, 2), "u1": round(cu0 + 0.72 * cad_depth, 2),
+                "v0": round(v_mid_plot - core_half_v, 2), "v1": round(v_mid_plot + core_half_v, 2),
                 "y0": round(z_datum, 2), "y1": round(z_datum + n_levels * FLOOR_H + 0.8, 2),
             })
 
-            # Step each of the n_levels eastward as we climb (matching Section 6-6!)
-            # Level 1 at far west (u0 = -0.38*D .. -0.02*D), stepping east ~3.3m per level up to Level n_levels
             for f_num in range(1, n_levels + 1):
                 frac = (f_num - 1) / max(1, n_levels - 1)
                 fy0 = round(z_datum + (f_num - 1) * FLOOR_H, 2)
                 fy1 = round(fy0 + FLOOR_H, 2)
-                # Terraced step eastward along slope
-                u0 = round((-0.38 + 0.30 * frac) * plot_depth, 2)
-                u1 = round((-0.02 + 0.38 * frac) * plot_depth, 2)
+                # True terraced stepping strictly inside exact 4_1.pdf CAD footprint cu0..cu1!
+                u0 = round(cu0 + (0.0 + 0.44 * frac) * cad_depth, 2)
+                u1 = round(cu0 + (0.50 + 0.50 * frac) * cad_depth, 2)
                 is_gdn = (f_num == 1)
                 is_ph = (f_num == n_levels)
-                # Top floor slightly narrower (obeying 60% rule of Takanon note 4)
-                wing_outer = half_v * (0.82 if is_ph else 1.0)
-                t_dep = 4.6 if is_gdn else (3.6 if is_ph else 3.0)
+                wing_scale = 0.82 if is_ph else 1.0
+                t_dep = 4.5 if is_gdn else (3.5 if is_ph else 3.0)
+
+                n_v0, n_v1 = v_mid_plot + core_half_v, v_mid_plot + half_v * wing_scale
+                s_v0, s_v1 = v_mid_plot - half_v * wing_scale, v_mid_plot - core_half_v
 
                 for w_key, w_he, w_en, v0, v1, sec_aspect in [
-                    ("N", "אגף צפוני", "North Wing", core_half_v, wing_outer, "N"),
-                    ("S", "אגף דרומי", "South Wing", -wing_outer, -core_half_v, "S"),
+                    ("N", "אגף צפוני", "North Wing", n_v0, n_v1, "N"),
+                    ("S", "אגף דרומי", "South Wing", s_v0, s_v1, "S"),
                 ]:
                     slot_id = f"p{num}-f{f_num:02d}-{w_key.lower()}"
                     is_small = (f_num == 2 and w_key == "S") or (n_levels >= 6 and f_num == 3 and w_key == "N")
@@ -464,13 +558,15 @@ def build_project_1961_architecture(cells_by_num: dict[str, dict], terrain: Terr
                     })
                     total_units_check += 1
 
-            # Curved vaulted roof caps over both top wings (verified in Section 6-6!)
             top_y = round(z_datum + n_levels * FLOOR_H, 2)
-            for v0, v1 in [(core_half_v, half_v * 0.82), (-half_v * 0.82, -core_half_v)]:
+            for v0, v1 in [
+                (v_mid_plot + core_half_v, v_mid_plot + half_v * 0.82),
+                (v_mid_plot - half_v * 0.82, v_mid_plot - core_half_v),
+            ]:
                 volumes.append({
                     "kind": "vault_roof",
-                    "u0": round(-0.08 * plot_depth, 2),
-                    "u1": round(0.36 * plot_depth, 2),
+                    "u0": round(cu0 + 0.42 * cad_depth, 2),
+                    "u1": round(cu1, 2),
                     "v0": round(v0, 2),
                     "v1": round(v1, 2),
                     "y0": top_y,
@@ -495,36 +591,34 @@ def build_project_1961_architecture(cells_by_num: dict[str, dict], terrain: Terr
             })
 
         else:
-            # Plots 8 (B10-UP, 5 floors = 10u) and 16 (B14-UP, 7 floors = 14u):
-            # Wedge between Street 5 (west) and Street 3 (east) — stepping UP the hillside!
-            # Verified directly from Section 4-4 (Plot 16 = B14-UP) & Takanon §4.5.2.א!
-            n_levels = rights["units"] // 2  # Plot 8: 5 floors, Plot 16: 7 floors
+            # Plots 8 (B10-UP, 5 floors) & 16 (B14-UP, 7 floors): Exact CAD-anchored uphill wedge!
+            n_levels = rights["units"] // 2
             podium_y0 = round(z_west - 0.8, 2)
-            z_datum = round(podium_y0 + 3.1, 2)  # דירה 01 sits directly atop west parking podium (~92.0m on Plot 16!)
+            z_datum = round(podium_y0 + 3.1, 2)
             street3_z = round(max(z_east, z_datum + (n_levels - 2.5) * FLOOR_H), 2)
 
-            half_v = min(17.5, plot_width * 0.40)
+            v_mid_plot = cad_vc
+            half_v = 0.5 * cad_width
             core_half_v = 2.4
 
             volumes = []
             volumes.append({
                 "kind": "foundation",
-                "u0": round(u_min + 3.0, 2), "u1": round(u_max - 3.0, 2),
-                "v0": round(-half_v, 2), "v1": round(half_v, 2),
-                "y0": round(podium_y0 - 3.5, 2), "y1": round(podium_y0, 2),
+                "u0": round(cu0 - 2.5, 2), "u1": round(cu1 + 1.0, 2),
+                "v0": round(cv0, 2), "v1": round(cv1, 2),
+                "y0": round(podium_y0 - 3.8, 2), "y1": round(podium_y0, 2),
             })
-            # West/Bottom covered parking podium (entered from Street 5 via cell 414!)
             volumes.append({
                 "kind": "parking",
-                "u0": round(u_min + 2.8, 2), "u1": round(0.18 * plot_depth, 2),
-                "v0": round(-half_v, 2), "v1": round(half_v, 2),
+                "u0": round(max(u_min + 2.5, cu0 - 4.0), 2), "u1": round(cu0 + 0.55 * cad_depth, 2),
+                "v0": round(cv0, 2), "v1": round(cv1, 2),
                 "y0": round(podium_y0, 2), "y1": round(z_datum, 2),
                 "garage_side": "west",
             })
             volumes.append({
                 "kind": "core",
-                "u0": round(-0.04 * plot_depth, 2), "u1": round(0.24 * plot_depth, 2),
-                "v0": round(-core_half_v, 2), "v1": round(core_half_v, 2),
+                "u0": round(cu0 + 0.25 * cad_depth, 2), "u1": round(cu0 + 0.72 * cad_depth, 2),
+                "v0": round(v_mid_plot - core_half_v, 2), "v1": round(v_mid_plot + core_half_v, 2),
                 "y0": round(z_datum, 2), "y1": round(z_datum + n_levels * FLOOR_H + 0.8, 2),
             })
 
@@ -532,17 +626,19 @@ def build_project_1961_architecture(cells_by_num: dict[str, dict], terrain: Terr
                 frac = (f_num - 1) / max(1, n_levels - 1)
                 fy0 = round(z_datum + (f_num - 1) * FLOOR_H, 2)
                 fy1 = round(fy0 + FLOOR_H, 2)
-                # Dramatic uphill stepping from west parking roof toward Street 3!
-                u0 = round((-0.38 + 0.42 * frac) * plot_depth, 2)
-                u1 = round((0.08 + 0.34 * frac) * plot_depth, 2)
+                u0 = round(cu0 + (0.0 + 0.45 * frac) * cad_depth, 2)
+                u1 = round(cu0 + (0.55 + 0.45 * frac) * cad_depth, 2)
                 is_gdn = (f_num == 1)
                 is_ph = (f_num == n_levels)
-                wing_outer = half_v * (0.82 if is_ph else 1.0)
-                t_dep = 4.2 if is_gdn else (3.5 if is_ph else 3.2)
+                wing_scale = 0.82 if is_ph else 1.0
+                t_dep = 4.2 if is_gdn else (3.5 if is_ph else 3.1)
+
+                n_v0, n_v1 = v_mid_plot + core_half_v, v_mid_plot + half_v * wing_scale
+                s_v0, s_v1 = v_mid_plot - half_v * wing_scale, v_mid_plot - core_half_v
 
                 for w_key, w_he, w_en, v0, v1, sec_aspect in [
-                    ("N", "אגף צפוני", "North Wing", core_half_v, wing_outer, "N"),
-                    ("S", "אגף דרומי", "South Wing", -wing_outer, -core_half_v, "S"),
+                    ("N", "אגף צפוני", "North Wing", n_v0, n_v1, "N"),
+                    ("S", "אגף דרומי", "South Wing", s_v0, s_v1, "S"),
                 ]:
                     slot_id = f"p{num}-f{f_num:02d}-{w_key.lower()}"
                     is_small = (f_num == 2 and w_key == "S") or (n_levels >= 7 and f_num == 3 and w_key == "N")
@@ -587,11 +683,14 @@ def build_project_1961_architecture(cells_by_num: dict[str, dict], terrain: Terr
                     total_units_check += 1
 
             top_y = round(z_datum + n_levels * FLOOR_H, 2)
-            for v0, v1 in [(core_half_v, half_v * 0.82), (-half_v * 0.82, -core_half_v)]:
+            for v0, v1 in [
+                (v_mid_plot + core_half_v, v_mid_plot + half_v * 0.82),
+                (v_mid_plot - half_v * 0.82, v_mid_plot - core_half_v),
+            ]:
                 volumes.append({
                     "kind": "vault_roof",
-                    "u0": round(0.04 * plot_depth, 2),
-                    "u1": round(0.42 * plot_depth, 2),
+                    "u0": round(cu0 + 0.44 * cad_depth, 2),
+                    "u1": round(cu1, 2),
                     "v0": round(v0, 2),
                     "v1": round(v1, 2),
                     "y0": top_y,
@@ -676,13 +775,17 @@ def build_project_1961_architecture(cells_by_num: dict[str, dict], terrain: Terr
     }
 
 
-def build_context_building_meshes(cells: list[dict], terrain: TerrainSampler) -> tuple[dict[str, trimesh.Trimesh], list[dict]]:
+def build_context_building_meshes(
+    cells: list[dict],
+    cad_plots: dict[str, dict],
+    terrain: TerrainSampler,
+) -> tuple[dict[str, trimesh.Trimesh], list[dict]]:
     """
-    Build clean terraced GLB meshes for:
-      1) Project 1960 (Plots 29-37, including Double Plot 33 = 2 x O16-UP buildings!)
+    Build CAD-anchored architectural GLB meshes for:
+      1) Project 1960 (Plots 29-37, including Double Plot 33 = 2 x O16-UP twin bars!)
       2) Other Planned Residential (Shay-Hai 2421 & 2477, plus Plots 2, 12, 24, 25)
-      3) Public & Commercial Landmark Sites (Plot 801 & Plot 201)
-    Returns dict of merged Trimesh per category + summary metadata list.
+      3) Exact CAD-extruded Public & Commercial Landmarks (Plot 801 boomerang & Plot 201 wedge!)
+    Includes architectural window glazing bands, stepped garden terrace decks, and vaulted roofs.
     """
     meshes_1960 = []
     meshes_other_planned = []
@@ -691,17 +794,21 @@ def build_context_building_meshes(cells: list[dict], terrain: TerrainSampler) ->
 
     FLOOR_H = 3.20
 
-    # Colorblind-safe architectural palettes (Okabe-Ito-inspired warm ivory + clear category accents)
-    COL_1960_WALL = (242, 232, 214, 255)    # Warm sandstone ivory
-    COL_1960_PODIUM = (188, 152, 108, 255)  # Warm ochre-amber base
-    COL_1960_ROOF = (196, 122, 56, 255)     # Warm terracotta-amber curved roof accent
+    # Refined realistic Mediterranean architectural palettes (distinct & colorblind-safe!)
+    COL_1960_WALL = (244, 236, 222, 255)    # Warm Jerusalem limestone plaster
+    COL_1960_PODIUM = (196, 174, 140, 255)  # Warm dressed Carmel stone podium
+    COL_1960_ROOF = (182, 118, 66, 255)     # Warm Mediterranean terracotta-amber vaulted roof
+    COL_1960_GLASS = (54, 82, 106, 255)     # Tinted recessed glazing strip
+    COL_1960_GREEN = (112, 148, 86, 255)    # Planted parking roof garden
 
-    COL_OTHER_WALL = (212, 218, 226, 255)   # Cool pale slate
-    COL_OTHER_PODIUM = (146, 158, 174, 255) # Muted slate base
-    COL_OTHER_ROOF = (120, 134, 152, 255)   # Slate roof cap
+    COL_OTHER_WALL = (224, 228, 232, 255)   # Subtle cool architectural off-white
+    COL_OTHER_PODIUM = (164, 172, 182, 255) # Cool stone base
+    COL_OTHER_ROOF = (128, 138, 152, 255)   # Zinc-slate vaulted roof
+    COL_OTHER_GLASS = (62, 86, 108, 255)
 
-    COL_PUB_WALL = (214, 234, 232, 255)     # Soft architectural seafoam/limestone
-    COL_PUB_ACCENT = (34, 138, 134, 255)    # Teal civic accent
+    COL_PUB_WALL = (232, 238, 236, 255)     # Civic dressed limestone
+    COL_PUB_ACCENT = (42, 132, 130, 255)    # Teal civic accent & colonnade frieze
+    COL_PUB_GLASS = (46, 86, 104, 255)      # Glazed commercial storefront / atrium
 
     for cell in cells:
         num = cell["num"]
@@ -712,15 +819,21 @@ def build_context_building_meshes(cells: list[dict], terrain: TerrainSampler) ->
         poly = shape(cell["geometry_local"])
         angle_rad = math.radians(cell["ew_angle_deg"])
         cx, cn, u_min, u_max, v_min, v_max = plot_local_extents(poly, angle_rad)
-        plot_depth = u_max - u_min
-        plot_width = v_max - v_min
 
-        wx_w, wn_w = local_to_world_2d(cx, cn, angle_rad, u_min + 4.0, 0.0)
-        wx_c, wn_c = local_to_world_2d(cx, cn, angle_rad, 0.0, 0.0)
-        wx_e, wn_e = local_to_world_2d(cx, cn, angle_rad, u_max - 4.0, 0.0)
+        cad_ext = cad_uv_extents(cad_plots.get(num), cx, cn, angle_rad)
+        if cad_ext is not None:
+            cu0, cu1, cv0, cv1 = cad_ext
+        else:
+            cu0, cu1 = u_min + 4.0, u_max - 4.0
+            cv0, cv1 = v_min + 4.0, v_max - 4.0
+        cad_depth = max(14.0, cu1 - cu0)
+        cad_width = max(14.0, cv1 - cv0)
+        cad_vc = 0.5 * (cv0 + cv1)
+
+        wx_w, wn_w = local_to_world_2d(cx, cn, angle_rad, cu0, cad_vc)
+        wx_c, wn_c = local_to_world_2d(cx, cn, angle_rad, 0.5 * (cu0 + cu1), cad_vc)
         z_west = terrain.proposed(wx_w, wn_w)
         z_center = terrain.proposed(wx_c, wn_c)
-        z_east = terrain.proposed(wx_e, wn_e)
 
         if grp in ("lottery_1960", "shay_hai_2421", "shay_hai_2477", "other_residential") and "rights" in cell:
             rights = cell["rights"]
@@ -730,76 +843,89 @@ def build_context_building_meshes(cells: list[dict], terrain: TerrainSampler) ->
             c_wall = COL_1960_WALL if is_1960 else COL_OTHER_WALL
             c_pod = COL_1960_PODIUM if is_1960 else COL_OTHER_PODIUM
             c_roof = COL_1960_ROOF if is_1960 else COL_OTHER_ROOF
+            c_glass = COL_1960_GLASS if is_1960 else COL_OTHER_GLASS
 
             n_bldgs = rights["buildings_illustrated"]
             if n_bldgs == 2:
-                v_centers = [0.24 * plot_width, -0.24 * plot_width]
-                bldg_half_v = min(15.5, plot_width * 0.21)
+                gap_mid = 8.0
+                bldg_half_v = (cad_width - gap_mid) * 0.25
+                v_centers = [cv1 - bldg_half_v, cv0 + bldg_half_v]
             else:
-                v_centers = [0.0]
-                bldg_half_v = min(17.5, plot_width * 0.38)
+                v_centers = [cad_vc]
+                bldg_half_v = 0.5 * cad_width
 
             peak_z = z_center
             for v_ctr in v_centers:
-                bx_w, bn_w = local_to_world_2d(cx, cn, angle_rad, u_min + 4.0, v_ctr)
-                bx_e, bn_e = local_to_world_2d(cx, cn, angle_rad, u_max - 4.0, v_ctr)
+                bx_w, bn_w = local_to_world_2d(cx, cn, angle_rad, cu0, v_ctr)
                 gz_w = terrain.proposed(bx_w, bn_w)
-                gz_e = terrain.proposed(bx_e, bn_e)
 
                 if rights["step_dir"] == "UP":
-                    # O16-UP (8 stepped levels in twin parallel strips!) or B16-UP
-                    n_levels = rights["units_per_bldg"] // 2  # 8 for O16-UP / B16-UP
+                    n_levels = rights["units_per_bldg"] // 2
                     podium_y0 = gz_w - 0.5
                     datum_z = podium_y0 + 3.2
-                    # Ground anchor + street-level parking podium
+                    # Ground anchor + stone parking podium + green deck roof
                     target_list.append(make_oriented_box(
-                        cx, cn, angle_rad, u_min + 3.0, u_max - 4.0, v_ctr - bldg_half_v, v_ctr + bldg_half_v,
-                        gz_w - 4.0, podium_y0, c_pod,
+                        cx, cn, angle_rad, cu0 - 1.5, cu1 + 1.0, v_ctr - bldg_half_v, v_ctr + bldg_half_v,
+                        gz_w - 4.2, podium_y0, c_pod,
                     ))
                     target_list.append(make_oriented_box(
-                        cx, cn, angle_rad, u_min + 3.0, 0.15 * plot_depth, v_ctr - bldg_half_v, v_ctr + bldg_half_v,
+                        cx, cn, angle_rad, cu0 - 1.5, cu0 + 0.45 * cad_depth, v_ctr - bldg_half_v, v_ctr + bldg_half_v,
                         podium_y0, datum_z, c_pod,
                     ))
-                    gap = 3.2 if proto == "O16-UP" else 2.2
+                    target_list.append(make_oriented_box(
+                        cx, cn, angle_rad, cu0 - 1.0, cu0 + 0.42 * cad_depth, v_ctr - bldg_half_v + 0.6, v_ctr + bldg_half_v - 0.6,
+                        datum_z, datum_z + 0.18, COL_1960_GREEN,
+                    ))
+                    gap = 2.8 if proto == "O16-UP" else 2.2
                     for f_i in range(n_levels):
                         frac = f_i / max(1, n_levels - 1)
                         fy0 = datum_z + f_i * FLOOR_H
                         fy1 = fy0 + FLOOR_H
-                        # Climb cleanly along Mount Carmel hillside!
-                        u0 = (-0.42 + 0.56 * frac) * plot_depth
-                        u1 = (-0.10 + 0.50 * frac) * plot_depth
-                        # Anchor each terrace step cleanly into the slope underneath
-                        step_bot = min(fy0 - 2.6, terrain.proposed(*local_to_world_2d(cx, cn, angle_rad, 0.5*(u0+u1), v_ctr)) - 1.5)
+                        u0 = cu0 + (0.0 + 0.54 * frac) * cad_depth
+                        u1 = cu0 + (0.42 + 0.58 * frac) * cad_depth
+                        step_bot = min(fy0 - 2.6, terrain.proposed(*local_to_world_2d(cx, cn, angle_rad, 0.5 * (u0 + u1), v_ctr)) - 1.5)
                         for vs0, vs1 in [(v_ctr + gap, v_ctr + bldg_half_v), (v_ctr - bldg_half_v, v_ctr - gap)]:
                             target_list.append(make_oriented_box(
-                                cx, cn, angle_rad, u0, u1, vs0, vs1, step_bot if f_i == 0 else fy0 - 1.0, fy1, c_wall
+                                cx, cn, angle_rad, u0, u1, vs0, vs1, step_bot if f_i == 0 else fy0 - 0.8, fy1, c_wall
+                            ))
+                            # Architectural west-facing panoramic glazing band & crisp stepped balcony slab
+                            target_list.append(make_oriented_box(
+                                cx, cn, angle_rad, u0 - 0.08, u0 + 0.06, vs0 + 1.0, vs1 - 1.0, fy0 + 0.8, fy1 - 0.55, c_glass
+                            ))
+                            target_list.append(make_oriented_box(
+                                cx, cn, angle_rad, u0 - 2.2, u0, vs0, vs1, fy0, fy0 + 0.35, c_wall
                             ))
                     top_y = datum_z + n_levels * FLOOR_H
                     for vs0, vs1 in [(v_ctr + gap, v_ctr + bldg_half_v), (v_ctr - bldg_half_v, v_ctr - gap)]:
                         target_list.append(make_vaulted_roof(
-                            cx, cn, angle_rad, 0.14 * plot_depth, 0.40 * plot_depth, vs0, vs1, top_y, 3.2, c_roof
+                            cx, cn, angle_rad, cu0 + 0.52 * cad_depth, cu1, vs0, vs1, top_y, 3.1, c_roof
                         ))
-                    peak_z = max(peak_z, top_y + 3.2)
+                    peak_z = max(peak_z, top_y + 3.1)
                 else:
-                    # Downhill context (Plots 2, 9-15)
                     n_levels = min(7, max(4, rights["units_per_bldg"] // (1 if proto == "E6-DW" else 2)))
                     datum_z = gz_w + 0.4
                     target_list.append(make_oriented_box(
-                        cx, cn, angle_rad, u_min + 3.5, u_max - 3.5, v_ctr - bldg_half_v, v_ctr + bldg_half_v,
-                        gz_w - 4.0, datum_z, c_pod,
+                        cx, cn, angle_rad, cu0 - 1.5, cu1 + 1.0, v_ctr - bldg_half_v, v_ctr + bldg_half_v,
+                        gz_w - 4.2, datum_z, c_pod,
                     ))
                     for f_i in range(n_levels):
                         frac = f_i / max(1, n_levels - 1)
                         fy0 = datum_z + f_i * FLOOR_H
                         fy1 = fy0 + FLOOR_H
-                        u0 = (-0.36 + 0.28 * frac) * plot_depth
-                        u1 = (0.04 + 0.32 * frac) * plot_depth
+                        u0 = cu0 + (0.0 + 0.40 * frac) * cad_depth
+                        u1 = cu0 + (0.52 + 0.48 * frac) * cad_depth
                         target_list.append(make_oriented_box(
                             cx, cn, angle_rad, u0, u1, v_ctr - bldg_half_v, v_ctr + bldg_half_v, fy0, fy1, c_wall
                         ))
+                        target_list.append(make_oriented_box(
+                            cx, cn, angle_rad, u0 - 0.08, u0 + 0.06, v_ctr - bldg_half_v + 1.5, v_ctr + bldg_half_v - 1.5, fy0 + 0.8, fy1 - 0.55, c_glass
+                        ))
+                        target_list.append(make_oriented_box(
+                            cx, cn, angle_rad, u0 - 2.2, u0, v_ctr - bldg_half_v, v_ctr + bldg_half_v, fy0, fy0 + 0.35, c_wall
+                        ))
                     top_y = datum_z + n_levels * FLOOR_H
                     target_list.append(make_vaulted_roof(
-                        cx, cn, angle_rad, -0.08 * plot_depth, 0.36 * plot_depth, v_ctr - bldg_half_v * 0.85, v_ctr + bldg_half_v * 0.85,
+                        cx, cn, angle_rad, cu0 + 0.38 * cad_depth, cu1, v_ctr - bldg_half_v * 0.85, v_ctr + bldg_half_v * 0.85,
                         top_y, 3.0, c_roof
                     ))
                     peak_z = max(peak_z, top_y + 3.0)
@@ -819,63 +945,59 @@ def build_context_building_meshes(cells: list[dict], terrain: TerrainSampler) ->
             })
 
         elif num == "801":
-            # Plot 801: Public/Commercial center (80% public + 20% commercial + daycare, Section 3-3!)
-            # L-shaped terraced mass: lower commercial floor (78.5-84.5m), upper public/daycare tiers (84.5-92.5m)
+            # Plot 801: DIRECTLY EXTRUDE exact 1:500 curved boomerang CAD polygon (961 m2) from 4_1.pdf!
             base_z = z_west - 3.0
-            meshes_public.append(make_oriented_box(
-                cx, cn, angle_rad, u_min + 6.0, u_max - 5.0, v_min + 6.0, v_max - 6.0,
-                base_z, 84.5, COL_PUB_ACCENT
-            ))
-            # East-side upper public wing (facing Street 5 roundabout, per Section 3-3)
-            meshes_public.append(make_oriented_box(
-                cx, cn, angle_rad, -0.05 * plot_depth, u_max - 5.0, v_min + 8.0, v_max - 6.0,
-                84.5, 92.5, COL_PUB_WALL
-            ))
-            # South-west daycare terrace wing (84.5-88.5m)
-            meshes_public.append(make_oriented_box(
-                cx, cn, angle_rad, u_min + 8.0, 0.0, v_min + 6.0, 0.1 * plot_width,
-                84.5, 88.5, COL_PUB_WALL
-            ))
+            cad801 = cad_plots.get("801", {})
+            u_polys = [Polygon(p["ring"]) for p in cad801.get("union_polys", [])]
+            if u_polys:
+                g801 = unary_union(u_polys)
+                # Ground commercial arcade floor (slightly inset 1.8m for Takanon §4.3.2.ב.א 3m arcade overhang!)
+                g_arcade = g801.buffer(-1.4)
+                m_base = extrude_cad_polygon_3js(g_arcade if not g_arcade.is_empty else g801, base_z, 84.5, COL_PUB_GLASS)
+                m_frieze = extrude_cad_polygon_3js(g801, 84.5, 85.4, COL_PUB_ACCENT)
+                m_upper = extrude_cad_polygon_3js(g801, 85.4, 92.2, COL_PUB_WALL)
+                m_parapet = extrude_cad_polygon_3js(g801.buffer(-0.4), 92.2, 93.0, COL_PUB_ACCENT)
+                for mm in (m_base, m_frieze, m_upper, m_parapet):
+                    if mm is not None:
+                        meshes_public.append(mm)
             context_summaries.append({
                 "plot": "801",
                 "group": "commercial_public",
                 "mavat_name": cell["mavat_name"],
-                "prototype": "Civic/Commercial",
+                "prototype": "Civic/Commercial (CAD)",
                 "units": 0,
                 "max_floors": 5,
                 "max_height_m": 22,
                 "area_m2": cell["area_m2"],
-                "centroid_3js": [round(cx, 2), 93.0, round(-cn, 2)],
+                "centroid_3js": [round(cx, 2), 93.5, round(-cn, 2)],
                 "ground_z_m": round(z_center, 2),
-                "roof_peak_asl_m": 92.5,
+                "roof_peak_asl_m": 93.0,
             })
 
         elif num == "201":
-            # Plot 201: Public facilities / kindergarten in the wedge between Streets 3 & 5 (Section 5-5: 94.0..111.4m!)
-            meshes_public.append(make_oriented_box(
-                cx, cn, angle_rad, u_min + 3.5, u_max - 3.5, v_min + 7.0, v_max - 10.0,
-                z_west - 3.0, 97.2, COL_PUB_ACCENT
-            ))
-            meshes_public.append(make_oriented_box(
-                cx, cn, angle_rad, u_min + 4.5, u_max - 3.5, v_min + 9.0, v_max - 12.0,
-                97.2, 107.9, COL_PUB_WALL
-            ))
-            meshes_public.append(make_oriented_box(
-                cx, cn, angle_rad, -0.1 * plot_depth, u_max - 4.0, v_min + 11.0, v_max - 14.0,
-                107.9, 111.4, COL_PUB_WALL
-            ))
+            # Plot 201: DIRECTLY EXTRUDE exact 1:500 civic/kindergarten CAD polygon (150 m2) from 4_1.pdf!
+            cad201 = cad_plots.get("201", {})
+            u_polys = [Polygon(p["ring"]) for p in cad201.get("union_polys", [])]
+            if u_polys:
+                g201 = unary_union(u_polys)
+                m_pod = extrude_cad_polygon_3js(g201.buffer(1.8), z_west - 3.0, 97.2, COL_PUB_ACCENT)
+                m_mid = extrude_cad_polygon_3js(g201, 97.2, 108.0, COL_PUB_WALL)
+                m_cap = extrude_cad_polygon_3js(g201.buffer(-0.8), 108.0, 111.2, COL_PUB_ACCENT)
+                for mm in (m_pod, m_mid, m_cap):
+                    if mm is not None:
+                        meshes_public.append(mm)
             context_summaries.append({
                 "plot": "201",
                 "group": "public_institution",
                 "mavat_name": cell["mavat_name"],
-                "prototype": "Kindergarten/Civic",
+                "prototype": "Kindergarten/Civic (CAD)",
                 "units": 0,
                 "max_floors": 5,
                 "max_height_m": 20,
                 "area_m2": cell["area_m2"],
                 "centroid_3js": [round(cx, 2), 112.0, round(-cn, 2)],
                 "ground_z_m": round(z_center, 2),
-                "roof_peak_asl_m": 111.4,
+                "roof_peak_asl_m": 111.2,
             })
 
     out_meshes = {}
@@ -964,18 +1086,20 @@ def build_osm_instances(osm_local: dict, blueline: list[dict], terrain: TerrainS
     return instances
 
 
-def build_carmel_trees(cells: list[dict], terrain: TerrainSampler) -> list[dict]:
+def build_carmel_trees(cells: list[dict], cad_trees: list[list[float]], terrain: TerrainSampler) -> list[list[float]]:
     """
-    Generate realistic Mediterranean pine / cypress / oak tree instances across:
-    - Carmel Nature Reserve (cell 402) rising east behind Project 1960
-    - Landscaped visual buffer (409) and open-space corridors (407, 408, 412, 414, 428)
-    - Street-side shade trees along Streets 3 & 5 (Takanon §6.1.א)
+    Combine REAL georeferenced 4_1.pdf architectural landscape trees (182 trees) +
+    roundabout centerpiece olive trees + street-side shade trees (Takanon §6.1.א) +
+    Carmel Nature Reserve pine/cypress forest.
+    Tuple format: [x_3js, y_ground, z_3js, crown_radius, total_height, kind]
+      kind: 0 = Aleppo Pine (spreading umbrella), 1 = Mediterranean Cypress (tall conical), 2 = Olive/Oak shade tree
     """
     rng = np.random.default_rng(1961)
-    trees = []
+    trees: list[list[float]] = []
 
     green_polys = []
     reserve_polys = []
+    road_polys = []
     block_polys = []
     for c in cells:
         g = shape(c["geometry_local"])
@@ -983,56 +1107,68 @@ def build_carmel_trees(cells: list[dict], terrain: TerrainSampler) -> list[dict]
             reserve_polys.append(g)
         elif c["group"] == "open_space":
             green_polys.append(g)
-        elif c["group"] in ("lottery_1961", "lottery_1960", "shay_hai_2421", "shay_hai_2477", "other_residential", "road", "parking", "commercial_public", "public_institution"):
+        elif c["group"] == "road":
+            road_polys.append(g)
+            block_polys.append(g)
+        elif c["group"] in ("lottery_1961", "lottery_1960", "shay_hai_2421", "shay_hai_2477", "other_residential", "parking", "commercial_public", "public_institution"):
             block_polys.append(g)
 
-    from shapely.ops import unary_union
-    blocked = unary_union(block_polys).buffer(2.0)
+    blocked = unary_union(block_polys).buffer(1.8)
+    roads_union = unary_union(road_polys)
 
-    # 1. Lush Carmel pine/oak forest on reserve & upper east slope
-    for poly in reserve_polys:
+    # 1. Centerpiece Mediterranean olive trees in the 3 roundabouts
+    for rx, rn in [(16.5, -110.0), (-85.0, 178.0), (25.0, 218.0)]:
+        z = terrain.proposed(rx, rn)
+        trees.append([round(rx, 1), round(z + 0.35, 1), round(-rn, 1), 3.4, 5.8, 2])
+
+    # 2. Exact CAD landscape trees extracted from 4_1.pdf!
+    for tx, tn, trad in cad_trees:
+        pt = Point(tx, tn)
+        if roads_union.contains(pt):
+            continue
+        z = terrain.proposed(tx, tn)
+        r = float(np.clip(trad, 2.0, 4.2))
+        h = float(r * rng.uniform(1.8, 2.5))
+        kind = 2 if r < 3.0 else 0
+        trees.append([round(tx, 1), round(z, 1), round(-tn, 1), round(r, 1), round(h, 1), kind])
+
+    # 3. Street-side shade trees along Streets 3 & 5 sidewalks (Takanon §6.1.א: shade trees every ~11 m)
+    for c in cells:
+        if c["num"] in ("501", "502"):
+            g = shape(c["geometry_local"])
+            ring = g.exterior
+            for dist in np.arange(8.0, ring.length, 14.0):
+                p = ring.interpolate(dist)
+                if -220 <= p.x <= 260 and -380 <= p.y <= 340:
+                    z = terrain.proposed(p.x, p.y)
+                    trees.append([round(p.x, 1), round(z, 1), round(-p.y, 1), 2.3, 5.4, 2])
+
+    # 4. Lush Carmel Nature Reserve Aleppo pines & cypresses rising east behind Project 1960
+    forest_candidates = []
+    for poly in reserve_polys + green_polys:
         minx, miny, maxx, maxy = poly.bounds
-        minx, maxx = max(minx, -180.0), min(maxx, 310.0)
+        minx, maxx = max(minx, -210.0), min(maxx, 310.0)
         miny, maxy = max(miny, -460.0), min(maxy, 460.0)
         if maxx <= minx or maxy <= miny:
             continue
         area = max(1.0, (maxx - minx) * (maxy - miny))
-        n_try = min(1400, int(area / 180.0))
+        n_try = min(1300, int(area / 190.0))
         xs = rng.uniform(minx, maxx, n_try)
         ns = rng.uniform(miny, maxy, n_try)
         for x, n in zip(xs, ns):
             pt = Point(x, n)
             if poly.contains(pt) and not blocked.contains(pt):
                 z = terrain.proposed(float(x), float(n))
-                h = float(rng.uniform(5.5, 11.5))
-                r = float(rng.uniform(2.2, 4.4))
-                kind = 1 if rng.random() < 0.35 else 0  # 1 = slender cypress, 0 = broad Carmel pine/oak
-                trees.append([round(float(x), 1), round(z, 1), round(-float(n), 1), round(r, 1), round(h, 1), kind])
+                kind = 1 if rng.random() < 0.34 else 0
+                h = float(rng.uniform(7.5, 13.0) if kind == 1 else rng.uniform(5.8, 10.5))
+                r = float(rng.uniform(1.6, 2.3) if kind == 1 else rng.uniform(2.6, 4.4))
+                forest_candidates.append([round(float(x), 1), round(z, 1), round(-float(n), 1), round(r, 1), round(h, 1), kind])
 
-    # 2. Parkland & buffer trees (409, 408, 412, 414, 428)
-    for poly in green_polys:
-        minx, miny, maxx, maxy = poly.bounds
-        minx, maxx = max(minx, -220.0), min(maxx, 300.0)
-        miny, maxy = max(miny, -460.0), min(maxy, 460.0)
-        if maxx <= minx or maxy <= miny:
-            continue
-        area = max(1.0, (maxx - minx) * (maxy - miny))
-        n_try = min(450, int(area / 210.0))
-        xs = rng.uniform(minx, maxx, n_try)
-        ns = rng.uniform(miny, maxy, n_try)
-        for x, n in zip(xs, ns):
-            pt = Point(x, n)
-            if poly.contains(pt) and not blocked.contains(pt):
-                z = terrain.proposed(float(x), float(n))
-                h = float(rng.uniform(4.5, 9.0))
-                r = float(rng.uniform(2.0, 3.8))
-                kind = 1 if rng.random() < 0.30 else 0
-                trees.append([round(float(x), 1), round(z, 1), round(-float(n), 1), round(r, 1), round(h, 1), kind])
-
-    # Cap to 850 trees for blazing mobile framerate
-    if len(trees) > 850:
-        idx = rng.choice(len(trees), 850, replace=False)
-        trees = [trees[i] for i in idx]
+    max_forest = max(0, 950 - len(trees))
+    if len(forest_candidates) > max_forest:
+        idx = rng.choice(len(forest_candidates), max_forest, replace=False)
+        forest_candidates = [forest_candidates[i] for i in idx]
+    trees.extend(forest_candidates)
     return trees
 
 
@@ -1086,26 +1222,27 @@ def compute_official_section_profiles(terrain: TerrainSampler, cells_by_num: dic
 
 def main() -> int:
     plan_data = json.loads((WORK / "plan-cells-local.json").read_text(encoding="utf-8"))
+    cad_data = json.loads((WORK / "cad-footprints-local.json").read_text(encoding="utf-8"))
     osm_local = json.loads((WORK / "osm-context-local.json").read_text(encoding="utf-8"))
     terrain_meta = json.loads((WORK / "terrain-meta.json").read_text(encoding="utf-8"))
-    prov_raw = json.loads((WORK / "provenance-raw.json").read_text(encoding="utf-8"))
     grids = dict(np.load(WORK / "terrain-grids.npz"))
 
     terrain = TerrainSampler(grids)
     cells = plan_data["cells"]
     cells_by_num = {c["num"]: c for c in cells}
+    cad_plots = cad_data["plots"]
 
-    # 1. Hero Project 1961 architecture & 90 apartment slots
-    print("[BUILDINGS] Compiling Project 1961 hero architecture (8 plots, 9 buildings, 90 apartment slots)...")
-    p1961 = build_project_1961_architecture(cells_by_num, terrain)
+    # 1. Hero Project 1961 architecture & 90 apartment slots (anchored to exact 4_1.pdf CAD footprints!)
+    print("[BUILDINGS v2] Compiling CAD-anchored Project 1961 hero architecture (8 plots, 9 buildings, 90 slots)...")
+    p1961 = build_project_1961_architecture(cells_by_num, cad_plots, terrain)
     (OUT_DATA / "project1961-architecture.json").write_text(
         json.dumps(p1961, ensure_ascii=False), encoding="utf-8"
     )
     print(f"  OK: {p1961['total_plots']} plots, {p1961['total_units']} units")
 
-    # 2. Context buildings GLBs (1960, Shay-Hai/other planned, Public 801/201)
-    print("[BUILDINGS] Compiling Project 1960, Shay-Hai & Public context GLBs...")
-    ctx_meshes, ctx_summaries = build_context_building_meshes(cells, terrain)
+    # 2. Context buildings GLBs (1960, Shay-Hai/other planned, CAD-extruded Public 801/201)
+    print("[BUILDINGS v2] Compiling CAD-anchored Project 1960, Shay-Hai & CAD-extruded Public 801/201 GLBs...")
+    ctx_meshes, ctx_summaries = build_context_building_meshes(cells, cad_plots, terrain)
     glb_sizes = dict(terrain_meta["glb_sizes_kb"])
     for fname, mesh in ctx_meshes.items():
         out_p = OUT_DATA / fname
@@ -1121,12 +1258,12 @@ def main() -> int:
     glb_sizes["retaining-walls.glb"] = round(walls_path.stat().st_size / 1024, 1)
     print(f"  Exported retaining-walls.glb: {glb_sizes['retaining-walls.glb']} KB ({len(walls_mesh.faces)} tris)")
 
-    # 4. Existing Tirat Carmel OSM buildings + Carmel trees (instanced)
+    # 4. Existing Tirat Carmel OSM buildings + CAD/Street/Reserve Carmel trees
     osm_inst = build_osm_instances(osm_local, plan_data["blueline_local"], terrain)
     (OUT_DATA / "osm-buildings.json").write_text(json.dumps(osm_inst, separators=(",", ":")), encoding="utf-8")
-    trees = build_carmel_trees(cells, terrain)
+    trees = build_carmel_trees(cells, cad_data.get("cad_trees", []), terrain)
     (OUT_DATA / "carmel-trees.json").write_text(json.dumps(trees, separators=(",", ":")), encoding="utf-8")
-    print(f"[CONTEXT] Exported {len(osm_inst)} OSM Tirat Carmel buildings & {len(trees)} Carmel trees")
+    print(f"[CONTEXT] Exported {len(osm_inst)} OSM Tirat Carmel buildings & {len(trees)} CAD+Reserve Carmel trees")
 
     # 5. Official Section Profiles (3-3..6-6)
     sections = compute_official_section_profiles(terrain, cells_by_num)

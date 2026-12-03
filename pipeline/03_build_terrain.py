@@ -14,7 +14,7 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw
 from pyproj import Transformer
-from scipy.interpolate import LinearNDInterpolator
+from scipy.interpolate import LinearNDInterpolator, RegularGridInterpolator
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 from scipy.spatial import cKDTree
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, shape
@@ -32,12 +32,19 @@ TF_2039_TO_4326 = Transformer.from_crs("EPSG:2039", "EPSG:4326", always_xy=True)
 # Site high-res patch bounds in local meters (E-E0, N-N0)
 SITE_X_MIN, SITE_X_MAX = -260.0, 320.0   # 580 m E-W
 SITE_N_MIN, SITE_N_MAX = -480.0, 480.0   # 960 m N-S
-SITE_STEP = 4.0  # 146 x 241 = 35,186 vertices (~69k tris) - crisp & mobile-fast
+SITE_STEP = 3.0  # 194 x 321 = 62,274 vertices (crisp embankments, roads, and pads!)
 
 # Regional Carmel-to-Mediterranean bounds in local meters
 REG_X_MIN, REG_X_MAX = -3500.0, 2000.0   # 5.5 km E-W (reaches sea at ~-2900m, ridge at +2000m)
 REG_N_MIN, REG_N_MAX = -2200.0, 2200.0   # 4.4 km N-S
-REG_STEP = 35.0  # ~158 x 126 = ~20k vertices (~39k tris)
+REG_STEP = 30.0  # ~184 x 147 = ~27k vertices
+
+# Landscaped roundabouts along Streets 3 & 5 (local_E, local_N, outer_r_m, island_r_m)
+ROUNDABOUTS_LOCAL = [
+    (16.5, -110.0, 13.5, 6.2),   # Main junction roundabout (Street 3 x Street 5 south)
+    (-85.0, 178.0, 13.0, 5.8),   # Western entry roundabout (Street 5 x HaBrosh / Plot 801)
+    (25.0,  218.0, 13.0, 5.8),   # Northern Street 3 roundabout
+]
 
 # Exact road crown elevation anchor points directly verified from Sections 3-3, 4-4, 5-5, 6-6 (4_3.pdf)
 # Format: (local_E, local_N, z_m, radius_influence_m, label)
@@ -233,10 +240,19 @@ def build_proposed_terrain_grid(
 
     # 3. Grade Plot 801 commercial terrace (~84.5m east plaza, ~78.5m west base) and 512 parking (~87.7m)
     if np.any(park_mask):
-        z_prop[park_mask] = 0.7 * 87.7 + 0.3 * z_prop[park_mask]
+        z_prop[park_mask] = 0.78 * 87.7 + 0.22 * z_prop[park_mask]
 
-    # Final subtle 0.6-sigma polish to eliminate single-cell stair artifacts while keeping crisp embankments
-    z_prop = gaussian_filter(z_prop, sigma=0.65)
+    # Flatten roundabout centers so circular stone-curbed islands sit cleanly level
+    for rx, rn, r_out, _ in ROUNDABOUTS_LOCAL:
+        d = np.hypot(XX - rx, NN - rn)
+        if np.any(d <= r_out * 0.6):
+            r_z = float(np.median(z_prop[d <= r_out * 0.6]))
+            w_r = np.clip(1.0 - (d - r_out * 0.5) / (r_out * 0.9), 0.0, 1.0)
+            w_r = 3 * w_r**2 - 2 * w_r**3
+            z_prop = (1.0 - w_r) * z_prop + w_r * r_z
+
+    # Final subtle 0.55-sigma polish to eliminate single-cell stair artifacts while keeping crisp embankments
+    z_prop = gaussian_filter(z_prop, sigma=0.55)
     cut_fill = z_prop - z_existing
 
     stats = {
@@ -264,40 +280,45 @@ def render_site_texture(
     - Official XPLAN land-use colors, roads with lane markings & roundabouts, sidewalks
     - Clean 5 m topographic contour lines (major every 25 m)
     """
-    W_TEX, H_TEX = 1536, 2048  # Matches ~580m x 960m aspect ratio (~0.4m/px!)
+    W_TEX, H_TEX = 1792, 2560  # ~0.35 m/px crisp architectural landscaping & road markings!
     x0, x1 = float(xs_1d[0]), float(xs_1d[-1])
     n0, n1 = float(ns_1d[0]), float(ns_1d[-1])
 
-    # 1. Compute base biome color + subtle hillshade from z_grid upsampled to texture resolution
     z_img = Image.fromarray(z_grid.astype(np.float32))
-    # Remember: grid row 0 is n0 (south), row -1 is n1 (north).
-    # In texture UV: v=0 is bottom (south, n0) -> image row H_TEX-1; v=1 is top (north, n1) -> image row 0.
     z_hi = np.array(z_img.resize((W_TEX, H_TEX), Image.Resampling.BILINEAR))[::-1, :]
 
-    # Hillshade (NW sun azimuth for crisp cartographic relief)
+    # Natural Mediterranean organic soil / grass / Carmel limestone scree grain
+    rng = np.random.default_rng(3550578)
+    mottle_lo = rng.normal(0.0, 9.0, (H_TEX // 16, W_TEX // 16))
+    mottle = (
+        np.array(
+            Image.fromarray(np.clip(mottle_lo * 5 + 128, 0, 255).astype(np.uint8)).resize((W_TEX, H_TEX), Image.Resampling.BILINEAR),
+            dtype=np.float32,
+        )
+        - 128.0
+    ) / 5.0
+    fine_grain = rng.normal(0.0, 2.8, (H_TEX, W_TEX))
+
     dy, dx = np.gradient(z_hi, (n1 - n0) / H_TEX, (x1 - x0) / W_TEX)
     slope = np.hypot(dx, dy)
-    aspect_dot = (-dx * 0.55 + dy * 0.45 + 1.0) / np.sqrt(dx * dx + dy * dy + 1.0)
-    shade = np.clip(0.84 + 0.22 * (aspect_dot - 0.72), 0.72, 1.12)
+    rock_t = np.clip((slope - 0.30) / 0.35, 0.0, 0.65)
 
-    # Elevation biome gradient: warm Mediterranean soil/grass lower -> deep Carmel pine green higher
     elev_t = np.clip((z_hi - 55.0) / 145.0, 0.0, 1.0)
-    # Soft natural sage-olive hillside (pleasant daylight contrast behind crisp white terraced buildings)
-    r = (166 * (1 - elev_t) + 92 * elev_t) * shade
-    g = (176 * (1 - elev_t) + 122 * elev_t) * shade
-    b = (138 * (1 - elev_t) + 84 * elev_t) * shade
+    r = (146 * (1 - elev_t) + 84 * elev_t) * (1 - rock_t) + 186 * rock_t + mottle + fine_grain
+    g = (158 * (1 - elev_t) + 114 * elev_t) * (1 - rock_t) + 178 * rock_t + mottle * 0.9 + fine_grain
+    b = (112 * (1 - elev_t) + 74 * elev_t) * (1 - rock_t) + 156 * rock_t + mottle * 0.7 + fine_grain
     rgb = np.stack([np.clip(r, 0, 255), np.clip(g, 0, 255), np.clip(b, 0, 255)], axis=-1).astype(np.uint8)
     img = Image.fromarray(rgb, mode="RGB")
     draw = ImageDraw.Draw(img, "RGBA")
 
+    def to_px_pt(x: float, n: float) -> tuple[float, float]:
+        return (
+            (x - x0) / (x1 - x0) * (W_TEX - 1),
+            (1.0 - (n - n0) / (n1 - n0)) * (H_TEX - 1),
+        )
+
     def to_px(coords):
-        return [
-            (
-                (x - x0) / (x1 - x0) * (W_TEX - 1),
-                (1.0 - (n - n0) / (n1 - n0)) * (H_TEX - 1),
-            )
-            for x, n in coords
-        ]
+        return [to_px_pt(x, n) for x, n in coords]
 
     def draw_poly(poly, fill, outline=None, width=1):
         geoms = [poly] if isinstance(poly, Polygon) else list(poly.geoms)
@@ -327,18 +348,18 @@ def render_site_texture(
             "road",
         ]
         style_map = {
-            "nature_reserve":    ((78, 114, 72, 130), (62, 95, 58, 170), 2),
-            "open_space":        ((118, 152, 96, 155), (86, 122, 72, 150), 2),
-            "engineering":       ((148, 155, 162, 170), (100, 108, 116, 200), 2),
-            "other_residential": ((196, 192, 180, 175), (125, 125, 130, 190), 2),
-            "shay_hai_2421":     ((190, 194, 198, 180), (110, 124, 142, 200), 2),
-            "shay_hai_2477":     ((190, 194, 198, 180), (110, 124, 142, 200), 2),
-            "lottery_1960":      ((224, 194, 154, 195), (194, 108, 28, 240), 3),   # Warm amber border
-            "lottery_1961":      ((164, 198, 232, 210), (22, 92, 198, 255), 4),    # Hero Royal Cobalt border
-            "public_institution":((160, 206, 202, 200), (20, 128, 124, 230), 3),   # Teal
-            "commercial_public": ((166, 204, 206, 205), (20, 128, 124, 235), 3),   # Teal
-            "parking":           ((130, 136, 145, 225), (90, 96, 104, 220), 2),
-            "road":              ((72, 78, 88, 245), (218, 222, 226, 235), 3),     # Crisp asphalt + sidewalk curb
+            "nature_reserve":    ((74, 108, 66, 95),   (64, 96, 56, 120), 2),
+            "open_space":        ((112, 146, 86, 165), (86, 118, 68, 130), 2),
+            "engineering":       ((156, 158, 154, 185),(110, 114, 118, 180), 2),
+            "other_residential": ((176, 186, 152, 185),(136, 142, 134, 180), 2),
+            "shay_hai_2421":     ((174, 184, 154, 185),(118, 130, 142, 190), 2),
+            "shay_hai_2477":     ((174, 184, 154, 185),(118, 130, 142, 190), 2),
+            "lottery_1960":      ((188, 186, 150, 195),(196, 116, 36, 235), 4),
+            "lottery_1961":      ((158, 188, 146, 215),(30, 104, 214, 255), 5),
+            "public_institution":((188, 196, 184, 210),(24, 136, 132, 230), 3),
+            "commercial_public": ((196, 194, 184, 225),(24, 136, 132, 235), 3),
+            "parking":           ((94, 100, 108, 240), (195, 198, 200, 220), 2),
+            "road":              ((198, 196, 188, 255),(158, 154, 146, 245), 3),
         }
         by_group = {}
         for c in cells:
@@ -349,11 +370,27 @@ def render_site_texture(
             for c in by_group.get(grp, []):
                 poly = shape(c["geometry_local"])
                 draw_poly(poly, fill, outline, w_line)
-                # For roads, draw subtle inner asphalt surface to create sidewalk curb band
                 if grp == "road":
-                    inner = poly.buffer(-2.2)
+                    inner = poly.buffer(-2.4)
                     if not inner.is_empty:
-                        draw_poly(inner, (58, 64, 74, 255), (175, 180, 188, 130), 1)
+                        draw_poly(inner, (58, 62, 70, 255), (222, 224, 226, 200), 2)
+                        center = poly.buffer(-5.8)
+                        if not center.is_empty:
+                            draw_poly(center, None, (232, 232, 224, 95), 1)
+                elif grp == "lottery_1961":
+                    inner_pad = poly.buffer(-3.5)
+                    if not inner_pad.is_empty:
+                        draw_poly(inner_pad, (198, 194, 178, 120), None, 0)
+
+        # Draw landscaped roundabouts on Street 3 & Street 5
+        px_per_m_x = (W_TEX - 1) / (x1 - x0)
+        px_per_m_n = (H_TEX - 1) / (n1 - n0)
+        for rx, rn, r_out, r_isl in ROUNDABOUTS_LOCAL:
+            cx, cy = to_px_pt(rx, rn)
+            rx_o, ry_o = r_out * px_per_m_x, r_out * px_per_m_n
+            rx_i, ry_i = r_isl * px_per_m_x, r_isl * px_per_m_n
+            draw.ellipse([cx - rx_o, cy - ry_o, cx + rx_o, cy + ry_o], fill=(56, 60, 68, 255), outline=(218, 220, 222, 235), width=3)
+            draw.ellipse([cx - rx_i, cy - ry_i, cx + rx_i, cy + ry_i], fill=(96, 138, 76, 255), outline=(212, 206, 190, 255), width=4)
     else:
         # Existing natural mode: keep bare Carmel hillside + subtle dashed plan & 1961 outlines
         for c in cells:
@@ -453,78 +490,132 @@ def grid_to_trimesh(
     return mesh
 
 
-def compute_regional_vertex_colors(xs_1d: np.ndarray, ns_1d: np.ndarray, z_grid: np.ndarray) -> np.ndarray:
-    """Compute realistic Mediterranean coast -> Tirat Carmel -> Mount Carmel pine forest vertex colors."""
-    H, W = z_grid.shape
-    z = z_grid.astype(np.float32)
-    XX, _ = np.meshgrid(xs_1d, ns_1d)
-    colors = np.zeros((H, W, 4), dtype=np.uint8)
-    colors[..., 3] = 255
+def render_regional_texture(
+    z_reg: np.ndarray,
+    xs_reg: np.ndarray,
+    ns_reg: np.ndarray,
+    osm_local: dict,
+    out_path: pathlib.Path,
+) -> None:
+    """Render realistic 1536x1280 Mediterranean coast + Tirat Carmel OSM road grid + Mount Carmel forest texture."""
+    W_TEX, H_TEX = 1536, 1280
+    x0, x1 = float(xs_reg[0]), float(xs_reg[-1])
+    n0, n1 = float(ns_reg[0]), float(ns_reg[-1])
 
-    # Sea floor / sandy beach (z <= 2m)
-    beach = z <= 2.5
-    # Urban Tirat Carmel plain (west of site, 2.5m < z <= 68m)
-    urban = (z > 2.5) & (z <= 70.0) & (XX < -150.0)
-    # Carmel hillside & forest
-    t = np.clip((z - 40.0) / 260.0, 0.0, 1.0)
-    r = 152 * (1 - t) + 74 * t
-    g = 162 * (1 - t) + 106 * t
-    b = 122 * (1 - t) + 68 * t
+    z_hi = np.array(Image.fromarray(z_reg.astype(np.float32)).resize((W_TEX, H_TEX), Image.Resampling.BILINEAR))[::-1, :]
+    xx_hi = np.linspace(x0, x1, W_TEX, dtype=np.float32)[None, :]
 
-    # Blend urban concrete/warm beige tint on coastal plain
-    r = np.where(urban, 184.0 - 0.15 * z, r)
-    g = np.where(urban, 180.0 - 0.12 * z, g)
-    b = np.where(urban, 168.0 - 0.15 * z, b)
+    rng = np.random.default_rng(1960)
+    mottle_lo = rng.normal(0.0, 10.0, (H_TEX // 12, W_TEX // 12))
+    mottle = (
+        np.array(
+            Image.fromarray(np.clip(mottle_lo * 4 + 128, 0, 255).astype(np.uint8)).resize((W_TEX, H_TEX), Image.Resampling.BILINEAR),
+            dtype=np.float32,
+        )
+        - 128.0
+    ) / 4.0
 
-    # Sandy coast / shallow turquoise transition
-    r = np.where(beach, np.where(z <= 0.3, 42.0, 210.0), r)
-    g = np.where(beach, np.where(z <= 0.3, 98.0, 198.0), g)
-    b = np.where(beach, np.where(z <= 0.3, 138.0, 164.0), b)
+    dy, dx = np.gradient(z_hi, (n1 - n0) / H_TEX, (x1 - x0) / W_TEX)
+    slope = np.hypot(dx, dy)
+    rock = np.clip((slope - 0.25) / 0.35, 0.0, 0.55)
 
-    colors[..., 0] = np.clip(r, 0, 255).astype(np.uint8)
-    colors[..., 1] = np.clip(g, 0, 255).astype(np.uint8)
-    colors[..., 2] = np.clip(b, 0, 255).astype(np.uint8)
-    return colors.reshape(-1, 4)
+    t = np.clip((z_hi - 30.0) / 260.0, 0.0, 1.0)
+    r = (148 * (1 - t) + 74 * t) * (1 - rock) + 180 * rock + mottle
+    g = (158 * (1 - t) + 106 * t) * (1 - rock) + 172 * rock + mottle * 0.9
+    b = (114 * (1 - t) + 68 * t) * (1 - rock) + 152 * rock + mottle * 0.7
+
+    urban_w = np.clip((75.0 - z_hi) / 25.0, 0.0, 1.0) * np.clip((-180.0 - xx_hi) / 140.0, 0.0, 1.0) * (z_hi > 3.0)
+    r = r * (1 - urban_w * 0.75) + (182 + mottle * 0.6) * (urban_w * 0.75)
+    g = g * (1 - urban_w * 0.75) + (176 + mottle * 0.6) * (urban_w * 0.75)
+    b = b * (1 - urban_w * 0.75) + (162 + mottle * 0.5) * (urban_w * 0.75)
+
+    sand = (z_hi > 0.2) & (z_hi <= 4.0) & (xx_hi < -2200.0)
+    water = z_hi <= 0.2
+    r = np.where(sand, 214 + mottle * 0.4, r)
+    g = np.where(sand, 198 + mottle * 0.4, g)
+    b = np.where(sand, 160 + mottle * 0.3, b)
+    r = np.where(water, 32, r)
+    g = np.where(water, 108, g)
+    b = np.where(water, 146, b)
+
+    img = Image.fromarray(np.stack([np.clip(r, 0, 255), np.clip(g, 0, 255), np.clip(b, 0, 255)], axis=-1).astype(np.uint8))
+    draw = ImageDraw.Draw(img, "RGBA")
+
+    def to_px(coords):
+        return [
+            (
+                (x - x0) / (x1 - x0) * (W_TEX - 1),
+                (1.0 - (n - n0) / (n1 - n0)) * (H_TEX - 1),
+            )
+            for x, n in coords
+        ]
+
+    width_by_hw = {"primary": 5, "secondary": 4, "tertiary": 3, "residential": 2, "unclassified": 2, "service": 1}
+    for rd in osm_local.get("roads", []):
+        pts = to_px(rd["coords"])
+        if len(pts) < 2:
+            continue
+        hw = rd.get("highway", "residential")
+        w_px = width_by_hw.get(hw, 2)
+        col = (64, 68, 76, 215) if hw in ("primary", "secondary", "tertiary") else (92, 96, 104, 175)
+        draw.line(pts, fill=col, width=w_px, joint="curve")
+
+    img.save(out_path, format="WEBP", quality=84, method=4)
+
+
+def build_roundabout_islands_mesh(z_prop: np.ndarray, xs_1d: np.ndarray, ns_1d: np.ndarray) -> trimesh.Trimesh:
+    """Build 3D stone-curbed landscaped roundabout islands along Streets 3 & 5."""
+    itp = RegularGridInterpolator((ns_1d, xs_1d), z_prop, bounds_error=False, fill_value=None)
+    parts = []
+    for rx, rn, _, r_isl in ROUNDABOUTS_LOCAL:
+        z0 = float(itp([[rn, rx]])[0])
+        curb = trimesh.creation.cylinder(radius=r_isl + 0.35, height=1.2, sections=24)
+        curb.apply_translation([rx, z0 - 0.35, -rn])
+        curb.visual.vertex_colors = np.tile(np.array([214, 206, 190, 255], dtype=np.uint8), (len(curb.vertices), 1))
+        parts.append(curb)
+        turf = trimesh.creation.cylinder(radius=r_isl - 0.1, height=0.55, sections=24)
+        turf.apply_translation([rx, z0 + 0.15, -rn])
+        turf.visual.vertex_colors = np.tile(np.array([96, 140, 74, 255], dtype=np.uint8), (len(turf.vertices), 1))
+        parts.append(turf)
+    return trimesh.util.concatenate(parts)
 
 
 def main() -> int:
     survey_pts = np.load(WORK / "survey-spots-local.npz")["pts"]
     dem_npz = dict(np.load(WORK / "copernicus-glo30-clip.npz"))
     plan_data = json.loads((WORK / "plan-cells-local.json").read_text(encoding="utf-8"))
+    osm_local = json.loads((WORK / "osm-context-local.json").read_text(encoding="utf-8"))
     cells = plan_data["cells"]
     blueline = plan_data["blueline_local"]
 
     model = HybridElevationModel(survey_pts, dem_npz)
 
-    # 1. Build site high-res grids (Proposed + Existing)
+    # 1. Build site high-res 3.0m grids (Proposed + Existing)
     xs_site = np.arange(SITE_X_MIN, SITE_X_MAX + 0.1, SITE_STEP, dtype=np.float32)
     ns_site = np.arange(SITE_N_MIN, SITE_N_MAX + 0.1, SITE_STEP, dtype=np.float32)
     XX_s, NN_s = np.meshgrid(xs_site, ns_site)
 
-    print(f"[TERRAIN] Sampling existing survey-fused site grid ({len(ns_site)}x{len(xs_site)})...")
+    print(f"[TERRAIN v2] Sampling 3.0m existing survey-fused site grid ({len(ns_site)}x{len(xs_site)})...")
     z_site_existing = model.sample_existing_grid(XX_s, NN_s)
     print(f"  Existing site Z: {z_site_existing.min():.2f}m .. {z_site_existing.max():.2f}m")
 
-    print("[TERRAIN] Computing engineered proposed graded terrain (Streets 3 & 5 + Section anchors)...")
+    print("[TERRAIN v2] Computing engineered proposed graded terrain + leveled roundabouts...")
     z_site_proposed, prop_stats = build_proposed_terrain_grid(z_site_existing, xs_site, ns_site, cells)
     print(f"  Proposed stats: {prop_stats}")
 
-    # 2. Build regional Carmel-to-Mediterranean grid
+    # 2. Build regional Carmel-to-Mediterranean grid (30m step)
     xs_reg = np.arange(REG_X_MIN, REG_X_MAX + 0.1, REG_STEP, dtype=np.float32)
     ns_reg = np.arange(REG_N_MIN, REG_N_MAX + 0.1, REG_STEP, dtype=np.float32)
     XX_r, NN_r = np.meshgrid(xs_reg, ns_reg)
 
-    print(f"[TERRAIN] Sampling regional Mount Carmel -> Mediterranean grid ({len(ns_reg)}x{len(xs_reg)})...")
+    print(f"[TERRAIN v2] Sampling regional Mount Carmel -> Mediterranean grid ({len(ns_reg)}x{len(xs_reg)})...")
     z_reg = model.sample_existing_grid(XX_r, NN_r)
-    # Drop regional mesh by 0.65m inside site overlap skirt so high-res site mesh always sits cleanly on top
     in_overlap = (
-        (XX_r >= SITE_X_MIN - 20.0) & (XX_r <= SITE_X_MAX + 20.0)
-        & (NN_r >= SITE_N_MIN - 20.0) & (NN_r <= SITE_N_MAX + 20.0)
+        (XX_r >= SITE_X_MIN - 24.0) & (XX_r <= SITE_X_MAX + 24.0)
+        & (NN_r >= SITE_N_MIN - 24.0) & (NN_r <= SITE_N_MAX + 24.0)
     )
-    z_reg_mesh = np.where(in_overlap, z_reg - 0.85, z_reg)
-    print(f"  Regional Z: {z_reg.min():.2f}m .. {z_reg.max():.2f}m (coastline check: min west X={REG_X_MIN} -> Z={z_reg[:,0].mean():.2f}m)")
+    z_reg_mesh = np.where(in_overlap, z_reg - 0.75, z_reg)
 
-    # Save exact grids for Stage 4 buildings & Stage 5 validation
     np.savez_compressed(
         WORK / "terrain-grids.npz",
         xs_site=xs_site,
@@ -536,35 +627,38 @@ def main() -> int:
         z_reg=z_reg,
     )
 
-    # 3. Render site cartographic + contour textures directly to public/data/ as compact WebP
+    # 3. Render site + regional OSM Tirat Carmel textures
     tex_prop = OUT_DATA / "terrain-site-proposed.webp"
     tex_exist = OUT_DATA / "terrain-site-existing.webp"
-    print("[TERRAIN] Rendering cartographic + 5m contour textures...")
+    tex_reg = OUT_DATA / "terrain-regional.webp"
+    print("[TERRAIN v2] Rendering high-res site + regional Tirat Carmel OSM textures...")
     render_site_texture(z_site_proposed, xs_site, ns_site, cells, blueline, "proposed", tex_prop)
     render_site_texture(z_site_existing, xs_site, ns_site, cells, blueline, "existing", tex_exist)
+    render_regional_texture(z_reg, xs_reg, ns_reg, osm_local, tex_reg)
 
-    # 4. Export GLBs into public/data/
-    print("[TERRAIN] Exporting GLB meshes...")
+    # 4. Export GLBs + 3D Roundabout Islands
+    print("[TERRAIN v2] Exporting GLB meshes...")
     mesh_prop = grid_to_trimesh(xs_site, ns_site, z_site_proposed, texture_path=tex_prop)
     mesh_exist = grid_to_trimesh(xs_site, ns_site, z_site_existing, texture_path=tex_exist)
-    reg_vcolors = compute_regional_vertex_colors(xs_reg, ns_reg, z_reg)
     mesh_reg = grid_to_trimesh(
         xs_reg,
         ns_reg,
         z_reg_mesh,
-        vertex_colors=reg_vcolors,
+        texture_path=tex_reg,
         cutout_box=(SITE_X_MIN, SITE_X_MAX, SITE_N_MIN, SITE_N_MAX),
     )
+    mesh_rb = build_roundabout_islands_mesh(z_site_proposed, xs_site, ns_site)
 
     out_prop = OUT_DATA / "terrain-site-proposed.glb"
     out_exist = OUT_DATA / "terrain-site-existing.glb"
     out_reg = OUT_DATA / "terrain-regional.glb"
+    out_rb = OUT_DATA / "roundabouts.glb"
 
     mesh_prop.export(out_prop)
     mesh_exist.export(out_exist)
     mesh_reg.export(out_reg)
+    mesh_rb.export(out_rb)
 
-    # Save terrain summary
     terrain_meta = {
         "site_bounds_local": [SITE_X_MIN, SITE_N_MIN, SITE_X_MAX, SITE_N_MAX],
         "site_grid_step_m": SITE_STEP,
@@ -577,6 +671,8 @@ def main() -> int:
             "terrain-site-proposed.glb": round(out_prop.stat().st_size / 1024, 1),
             "terrain-site-existing.glb": round(out_exist.stat().st_size / 1024, 1),
             "terrain-regional.glb": round(out_reg.stat().st_size / 1024, 1),
+            "roundabouts.glb": round(out_rb.stat().st_size / 1024, 1),
+            "terrain-regional.webp": round(tex_reg.stat().st_size / 1024, 1),
         },
         "triangles": {
             "site_proposed": int(len(mesh_prop.faces)),
@@ -585,7 +681,7 @@ def main() -> int:
         },
     }
     (WORK / "terrain-meta.json").write_text(json.dumps(terrain_meta, indent=2), encoding="utf-8")
-    print("[TERRAIN] Done!", json.dumps(terrain_meta["glb_sizes_kb"]), "tris:", terrain_meta["triangles"])
+    print("[TERRAIN v2] Done!", json.dumps(terrain_meta["glb_sizes_kb"]), "tris:", terrain_meta["triangles"])
     return 0
 
 
