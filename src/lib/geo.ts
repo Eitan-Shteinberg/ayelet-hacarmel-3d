@@ -1,0 +1,78 @@
+import type { CameraPresetId, Language, SeasonId, TerrainMode, VisualStyle } from '../types';
+
+export const ITM_ORIGIN = { E0: 198193.0, N0: 739794.0, Z0: 0.0 } as const;
+
+export function threeToItm(x: number, y: number, z: number): { E: number; N: number; Z: number } {
+  return {
+    E: Math.round((ITM_ORIGIN.E0 + x) * 100) / 100,
+    N: Math.round((ITM_ORIGIN.N0 - z) * 100) / 100,
+    Z: Math.round((ITM_ORIGIN.Z0 + y) * 100) / 100,
+  };
+}
+
+export function itmToThree(E: number, N: number, Z: number): [number, number, number] {
+  return [E - ITM_ORIGIN.E0, Z - ITM_ORIGIN.Z0, -(N - ITM_ORIGIN.N0)];
+}
+
+export interface ShareableUrlState {
+  lang?: Language;
+  plot?: string | null;
+  apt?: string | null;
+  view?: CameraPresetId;
+  terrain?: TerrainMode;
+  style?: VisualStyle;
+  season?: SeasonId;
+  hour?: number;
+}
+
+const VALID_VIEWS = new Set<CameraPresetId>([
+  'overview',
+  'west_uphill',
+  'east_to_sea',
+  'street3_eye',
+  'street5_eye',
+  'balcony_west',
+  'balcony_east',
+  'section',
+]);
+
+export function decodeUrlState(search: string): ShareableUrlState {
+  const params = new URLSearchParams(search);
+  const out: ShareableUrlState = {};
+  const lang = params.get('lang');
+  if (lang === 'he' || lang === 'en') out.lang = lang;
+  const plot = params.get('plot');
+  if (plot && ['1', '3', '4', '5', '6', '7', '8', '16'].includes(plot)) out.plot = plot;
+  const apt = params.get('apt');
+  if (apt) out.apt = apt;
+  const view = params.get('view') as CameraPresetId | null;
+  if (view && VALID_VIEWS.has(view)) out.view = view;
+  const terrain = params.get('terrain');
+  if (terrain === 'proposed' || terrain === 'existing') out.terrain = terrain;
+  const style = params.get('style');
+  if (style === 'concept' || style === 'zoning') out.style = style;
+  const season = params.get('season');
+  if (season === 'summer' || season === 'equinox' || season === 'winter') out.season = season;
+  const hourStr = params.get('hour');
+  if (hourStr !== null) {
+    const h = Number(hourStr);
+    if (!Number.isNaN(h) && h >= 5 && h <= 20) out.hour = h;
+  }
+  return out;
+}
+
+export function encodeUrlState(state: ShareableUrlState): string {
+  const params = new URLSearchParams();
+  if (state.lang) params.set('lang', state.lang);
+  if (state.plot) params.set('plot', state.plot);
+  if (state.apt) params.set('apt', state.apt);
+  if (state.view && state.view !== 'overview') params.set('view', state.view);
+  if (state.terrain && state.terrain !== 'proposed') params.set('terrain', state.terrain);
+  if (state.style && state.style !== 'concept') params.set('style', state.style);
+  if (state.season && state.season !== 'equinox') params.set('season', state.season);
+  if (state.hour !== undefined && Math.abs(state.hour - 15.5) > 0.05) {
+    params.set('hour', state.hour.toFixed(1));
+  }
+  const q = params.toString();
+  return q ? `?${q}` : '';
+}

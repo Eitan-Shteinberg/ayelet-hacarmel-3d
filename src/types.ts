@@ -1,0 +1,223 @@
+export type Language = 'he' | 'en';
+export type TerrainMode = 'proposed' | 'existing';
+export type VisualStyle = 'concept' | 'zoning';
+export type SeasonId = 'summer' | 'equinox' | 'winter';
+export type SidebarTab = 'explore' | 'layers' | 'analysis';
+export type SheetSnap = 'peek' | 'half' | 'full';
+export type CameraPresetId =
+  | 'overview'
+  | 'west_uphill'
+  | 'east_to_sea'
+  | 'street3_eye'
+  | 'street5_eye'
+  | 'balcony_west'
+  | 'balcony_east'
+  | 'section';
+
+export type ConfidenceTier =
+  | 'statutory_verified'
+  | 'planning_appendix_2019'
+  | 'scenario_estimate'
+  | 'context_dem';
+
+export interface BuildingVolume {
+  kind: 'foundation' | 'parking' | 'core' | 'unit_slab' | 'vault_roof';
+  u0: number;
+  u1: number;
+  v0: number;
+  v1: number;
+  y0: number;
+  y1?: number;
+  arch_h?: number;
+  slot_id?: string;
+  floor?: number;
+  balcony_u0?: number;
+  balcony_u1?: number;
+  has_pergola?: boolean;
+  garage_side?: 'east' | 'west';
+}
+
+export interface Building1961 {
+  id: string;
+  code: string;
+  name_he: string;
+  name_en: string;
+  prototype: string;
+  units: number;
+  floors: number;
+  datum_00_asl_m: number;
+  street_asl_m: number;
+  roof_peak_asl_m: number;
+  height_above_datum_m: number;
+  center_local: [number, number];
+  angle_rad: number;
+  volumes: BuildingVolume[];
+}
+
+export interface ApartmentSlot {
+  id: string;
+  plot: string;
+  building: string;
+  floor: number;
+  rel_street_floors: number;
+  elevation_asl_m: number;
+  eye_height_asl_m: number;
+  wing: 'N' | 'S' | 'full';
+  label_he: string;
+  label_en: string;
+  slot_type: 'garden' | 'terraced' | 'small_20pct' | 'penthouse';
+  primary_aspect: string;
+  secondary_aspects: string[];
+  est_rooms: string;
+  est_net_sqm_band: string;
+  terrace_depth_m: number;
+  balcony_world_3js: [number, number, number];
+  east_world_3js: [number, number, number];
+  confidence: ConfidenceTier;
+}
+
+export interface Plot1961 {
+  plot: string;
+  mavat_name: string;
+  dira_objectid: number | null;
+  area_m2: number;
+  centroid_3js: [number, number, number];
+  ew_angle_deg: number;
+  ground_z_west_m: number;
+  ground_z_center_m: number;
+  ground_z_east_m: number;
+  statutory: {
+    zone: string;
+    units: number;
+    primary_sqm: number;
+    service_above_sqm: number;
+    service_below_sqm: number;
+    total_sqm: number;
+    avg_primary_sqm_per_unit: number;
+    max_height_m: number;
+    max_floors: number;
+    max_buildings: number;
+    setbacks_m: number[];
+    small_units_min_20pct: number;
+    terraced_units_min_60pct: number;
+    confidence: ConfidenceTier;
+  };
+  appendix_2019: {
+    prototype: string;
+    step_direction: 'DW' | 'UP';
+    buildings_illustrated: number;
+    parking_access_he: string;
+    parking_access_en: string;
+    confidence: ConfidenceTier;
+  };
+  buildings: Building1961[];
+  apartments: ApartmentSlot[];
+}
+
+export interface Project1961Data {
+  lottery_id: string;
+  complex_id: string;
+  developer: string;
+  developer_en: string;
+  permit_status_he: string;
+  permit_status_en: string;
+  total_plots: number;
+  total_units: number;
+  lottery_units: number;
+  market_units: number;
+  price_per_sqm_nis: number;
+  plots: Plot1961[];
+}
+
+export interface PlotBadge {
+  plot: string;
+  group: string;
+  units: number;
+  prototype: string;
+  pos_3js: [number, number, number];
+}
+
+export interface SectionProfile {
+  id: string;
+  label_he: string;
+  label_en: string;
+  n_local_m: number;
+  z_3js: number;
+  samples: [number, number, number][]; // [x, z_proposed, z_existing]
+  markers: { plot: string; x: number; z: number; group: string }[];
+}
+
+export interface ProvenanceEntry {
+  layer_he: string;
+  layer_en: string;
+  confidence: ConfidenceTier;
+  source: string;
+  url: string;
+  notes_he: string;
+  notes_en: string;
+}
+
+export interface SceneMetadata {
+  generated_utc: string;
+  site: {
+    name_he: string;
+    name_en: string;
+    plan_number: string;
+    plan_version: number;
+    lat: number;
+    lon: number;
+    crs: {
+      source_gis: string;
+      projected: string;
+      origin_itm: { E0: number; N0: number; Z0: number };
+      threejs_axis_mapping: string;
+    };
+  };
+  terrain: {
+    site_bounds_local: [number, number, number, number];
+    site_grid_step_m: number;
+    regional_bounds_local: [number, number, number, number];
+    coastline_west_x_m: number;
+    carmel_peak_m: number;
+  };
+  georeferencing: {
+    sheet_1: { rms_e_m: number; rms_n_m: number; raw_spot_count: number };
+    sheet_2: { rms_e_m: number; rms_n_m: number; raw_spot_count: number };
+    clean_survey_spot_count: number;
+    survey_vs_copernicus_median_offset_m: number;
+  };
+  plot_badges: PlotBadge[];
+  sections: SectionProfile[];
+  camera_presets: Record<string, { pos: [number, number, number]; target: [number, number, number] }>;
+  provenance: ProvenanceEntry[];
+}
+
+export interface OsmBuildingInstance {
+  pos: [number, number, number];
+  size: [number, number, number];
+  rotY: number;
+  h: number;
+}
+
+export type TreeTuple = [number, number, number, number, number, number]; // [x, y, z, radius, height, kind]
+
+export interface SightlineResult {
+  aptId: string;
+  verdict: 'clear' | 'partial' | 'blocked';
+  clearRays: number;
+  totalRays: number;
+  nearestBlockerDistM: number | null;
+  blockerSummary: string | null;
+  seaHorizonDistanceKm: number;
+}
+
+export interface LayerVisibility {
+  p1961: boolean;
+  p1960: boolean;
+  otherPlanned: boolean;
+  publicSites: boolean;
+  retainingWalls: boolean;
+  osmExisting: boolean;
+  trees: boolean;
+  plotBadges: boolean;
+}
