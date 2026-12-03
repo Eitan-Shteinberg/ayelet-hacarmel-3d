@@ -8,10 +8,16 @@ import gzip
 import json
 import math
 import pathlib
+import struct
 import sys
+from collections import Counter
 
 import numpy as np
 import trimesh
+from PIL import Image
+from scipy.ndimage import map_coordinates
+from roads import ROUNDABOUTS_LOCAL, CURB
+from vegetation import validate_vegetation
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT_DATA = ROOT / "public" / "data"
@@ -25,7 +31,21 @@ def main() -> int:
     p1961 = json.loads((OUT_DATA / "project1961-architecture.json").read_text(encoding="utf-8"))
     p1960 = json.loads((OUT_DATA / "project1960-architecture.json").read_text(encoding="utf-8"))
     osm = json.loads((OUT_DATA / "osm-buildings.json").read_text(encoding="utf-8"))
+    city = meta["osm_city"]
+    binary = (OUT_DATA / "osm-complex.glb").read_bytes()
+    gltf = json.loads(binary[20:20+struct.unpack_from("<I", binary, 12)[0]])
+    polygons = gltf["scenes"][gltf["scene"]]["extras"]["complex_buildings"]
+    buildings = [*osm, *polygons]
+    if (len(osm) != city["box_instances"] or len(polygons) != city["exact_footprints"]
+            or len({str(b["osm_id"]) for b in buildings}) != len(buildings)
+            or Counter(b["height_source"] for b in buildings) != city["rendered_height_sources"]):
+        errors.append("Delivered OSM footprints and height evidence disagree with city metadata")
+    if (city["bbox_swne"] != [32.735, 34.946, 32.770, 34.988] or not city["route_4_segments"]
+            or not city["green_areas"].get("park") or not city["green_areas"].get("pitch")):
+        errors.append("Incomplete city coverage: expanded bbox, Route 4, parks or pitches missing")
     trees = json.loads((OUT_DATA / "carmel-trees.json").read_text(encoding="utf-8"))
+    plants = validate_vegetation(trees, OUT_DATA, ROOT / "pipeline" / "work")
+    errors.extend(plants["errors"])
     surface = trimesh.load(OUT_DATA / "terrain-site-proposed.glb", force="mesh", process=False).vertices
     xs, ns = np.unique(surface[:, 0]), np.unique(-surface[:, 2])
     heights = np.full((len(ns), len(xs)), np.nan)
@@ -159,7 +179,7 @@ def main() -> int:
         errors.append("Incomplete site elevation grid or section road controls")
     for c in crowns:
         residual = ground(c["x"], c["n"]) - c["elevation_m"]
-        if abs(residual) > 0.1:
+        if abs(residual) > 0.06:
             errors.append(f"Road {c['cell']} section {c['section']}: crown residual {residual:.2f} m")
     islands = trimesh.load(OUT_DATA / "roundabouts.glb", force="mesh", process=False).split(only_watertight=False)
     if len(islands) != 8:
@@ -171,11 +191,48 @@ def main() -> int:
         if not (dy < 0.3 and abs(dx-dz) < 0.05 and dx > 8 and 0.12 < clearance < 0.28):
             errors.append(f"Island ({x:.1f}, {-z:.1f}): wrong orientation or road clearance")
 
-    # 5. Audit public/data/ payload sizes (raw & gzipped for GitHub Pages)
+    # Inspect the exported texture as well as the GLB: a connected GIS polygon
+    # alone cannot catch a stripe painted across a junction at a parcel seam.
+    x0, n0, x1, n1 = meta["terrain"]["site_bounds_local"]
+    # Compare independently decoded WebPs at the physical mesh boundary.
+    # Permit loss from WebP compression and bilinear resampling, not a palette step.
+    base = np.asarray(Image.open(OUT_DATA / "ground-existing.webp").convert("RGB"), dtype=np.int16)
+    regional_rgb = Image.open(OUT_DATA / "terrain-regional.webp").convert("RGB")
+    rx0, rn0, rx1, rn1 = meta["terrain"]["regional_bounds_local"]
+    w, h = base.shape[1], base.shape[0]
+    px = np.concatenate([np.arange(w), np.arange(w), np.zeros(h), np.full(h, w-1)]).astype(int)
+    py = np.concatenate([np.zeros(w), np.full(w, h-1), np.arange(h), np.arange(h)]).astype(int)
+    sx = (x0 + px*(x1-x0)/(w-1) - rx0)/(rx1-rx0)*(regional_rgb.width-1)
+    sy = (rn1 - n1 + py*(n1-n0)/(h-1))/(rn1-rn0)*(regional_rgb.height-1)
+    rgb = np.asarray(regional_rgb, dtype=np.float32)
+    compare = np.stack([map_coordinates(rgb[:, :, ch], [sy, sx], order=1) for ch in range(3)], axis=-1)
+    seam_error = float(np.mean(np.abs(base[py, px] - compare)))
+    if seam_error > 4:
+        errors.append(f"Site/regional ground boundary mean channel error {seam_error:.2f} > 4/255")
+    bearings = [(87, 154, 264), (0, 90, 177), (103, 275), (85, 173, 260)]
+    for filename in ("ground-proposed.webp", "terrain-site-proposed.webp"):
+        pixels = np.asarray(Image.open(OUT_DATA / filename).convert("RGB"), dtype=float)
+        def paved(x, n):
+            rgb = pixels[np.rint((n1-n)/(n1-n0)*(pixels.shape[0]-1)).astype(int),
+                         np.rint((x-x0)/(x1-x0)*(pixels.shape[1]-1)).astype(int)]
+            return (rgb.max(axis=-1) < 112) & (np.ptp(rgb, axis=-1) < 20)
+        for (x, n, outer, island), approaches in zip(ROUNDABOUTS_LOCAL, bearings):
+            middle = (island + CURB + outer)/2
+            a = np.radians(np.arange(360))
+            if not paved(x+middle*np.cos(a), n+middle*np.sin(a)).all():
+                errors.append(f"{filename}: asphalt broken around island {x, n}")
+            for a in np.radians(approaches):
+                radius = np.linspace(middle, outer+4, 25)
+                if not paved(x+radius*np.cos(a), n+radius*np.sin(a)).all():
+                    errors.append(f"{filename}: disconnected approach at {x, n}")
+        if paved(-4.6 + 20, -417.6):
+            errors.append(f"{filename}: south roundabout has an unmapped east asphalt spur")
+
+    # 5. Audit the entire data tree, including all tile textures.
     total_raw_kb = 0.0
     total_gz_kb = 0.0
     print("=== PUBLIC/DATA ASSET BUDGET AUDIT ===")
-    for p in sorted(OUT_DATA.iterdir()):
+    for p in sorted(OUT_DATA.rglob("*")):
         if not p.is_file():
             continue
         raw_bytes = p.read_bytes()
@@ -187,16 +244,18 @@ def main() -> int:
         print(f"  {p.name:<34} raw={rkb:7.1f} KB   gzip={gkb:7.1f} KB")
     print(f"  {'TOTAL':<34} raw={total_raw_kb:7.1f} KB   gzip={total_gz_kb:7.1f} KB")
 
-    if total_gz_kb > 4500:
-        warnings.append(f"Gzipped asset payload ({total_gz_kb:.0f} KB) exceeds 4.5 MB mobile target")
+    if total_gz_kb * 1024 > 5_000_000:
+        errors.append(f"Gzipped asset payload ({total_gz_kb:.0f} KiB) exceeds 5 MB mobile target")
 
     print("\n=== VALIDATION SUMMARY ===")
     print(f"  Project 1961: {len(found_1961)} plots, Base={total_apts}u / Sheves+19%={sheves_apts}u, {total_1961_sqm:,} m2 statutory rights")
     print(f"  Project 1960: {len(found_1960)} plots, Base={base_1960_apts}u (8fl) / SI 5281={si_1960_apts}u (9fl), {total_1960_sqm:,} m2 statutory rights")
-    print(f"  Context: {len(osm)} existing Tirat Carmel OSM buildings, {len(trees)} Carmel trees")
+    print(f"  Context: {len(buildings)} mapped buildings ({len(polygons)} polygon footprints); vegetation {plants['by_species']}")
+    print(f"  Crown-clearance violations: {plants['violations']} (full source masks: {plants['full_source_masks']})")
     print(f"  Georef RMS: sheet1=({meta['georeferencing']['sheet_1']['rms_e_m']}m, {meta['georeferencing']['sheet_1']['rms_n_m']}m), "
           f"sheet2=({meta['georeferencing']['sheet_2']['rms_e_m']}m, {meta['georeferencing']['sheet_2']['rms_n_m']}m)")
     print(f"  West horizon elevation: {west_sea_z:.2f} m (Mediterranean Sea)")
+    print(f"  Roads: {len(crowns)} section controls, {len(islands)//2} rings, {sum(map(len, bearings))} approaches; ground seam MAE {seam_error:.2f}/255")
 
     for w in warnings:
         print(f"  WARN: {w}")

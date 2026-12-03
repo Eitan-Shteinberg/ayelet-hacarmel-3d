@@ -22,6 +22,8 @@ from shapely.ops import unary_union
 import trimesh
 import tifffile
 from section_controls import road_controls
+from city_context import lower_city_roof_cells
+from roads import ROUNDABOUTS_LOCAL, CURB, road_surfaces, paint_roads
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORK = ROOT / "pipeline" / "work"
@@ -40,14 +42,6 @@ SITE_STEP = 3.0  # 194 x 321 = 62,274 vertices (crisp embankments, roads, and pa
 REG_X_MIN, REG_X_MAX = -3500.0, 2000.0   # 5.5 km E-W (reaches sea at ~-2900m, ridge at +2000m)
 REG_N_MIN, REG_N_MAX = -2200.0, 2200.0   # 4.4 km N-S
 REG_STEP = 30.0  # ~184 x 147 = ~27k vertices
-
-# Landscaped roundabouts along Streets 3 & 5 (local_E, local_N, outer_r_m, island_r_m)
-ROUNDABOUTS_LOCAL = [
-    (18.1, -117.6, 13.5, 7.5),  # Centers and approximate island radii from the 4_3 key plan
-    (-125.5, 176.9, 13.0, 7.5),
-    (30.8, 218.4, 13.0, 7.5),
-    (-4.6, -417.6, 17.0, 9.5),
-]
 
 # Secondary, approximate grading controls (not surveyed stations).
 # Format: (local_E, local_N, z_m, radius_influence_m, label)
@@ -281,12 +275,12 @@ def render_site_texture(
     mode: str,  # "proposed" or "existing"
     out_path: pathlib.Path,
     cartographic: bool = True,
+    natural: Image.Image | None = None,
+    surfaces=None,
 ) -> None:
     """
-    Render a crisp 2048x2048 cartographic + topographic ground texture for the site mesh:
-    - Natural hillside biome tint + gentle hillshade relief
-    - Official XPLAN land-use colors, roads with lane markings & roundabouts, sidewalks
-    - Clean 5 m topographic contour lines (major every 25 m)
+    Bake the site texture on the sampled terrain grid. Planning mode includes
+    parcel colors and contours; concept mode shares the regional satellite albedo.
     """
     W_TEX, H_TEX = 1792, 2560  # ~0.35 m/px crisp architectural landscaping & road markings!
     x0, x1 = float(xs_1d[0]), float(xs_1d[-1])
@@ -305,18 +299,28 @@ def render_site_texture(
         )
         - 128.0
     ) / 5.0
-    fine_grain = rng.normal(0.0, 2.8, (H_TEX, W_TEX))
+    fine_grain = rng.standard_normal((H_TEX, W_TEX), dtype=np.float32) * 2.4
 
     dy, dx = np.gradient(z_hi, (n1 - n0) / H_TEX, (x1 - x0) / W_TEX)
     slope = np.hypot(dx, dy)
     rock_t = np.clip((slope - 0.30) / 0.35, 0.0, 0.65)
 
-    elev_t = np.clip((z_hi - 55.0) / 145.0, 0.0, 1.0)
-    r = (146 * (1 - elev_t) + 84 * elev_t) * (1 - rock_t) + 186 * rock_t + mottle + fine_grain
-    g = (158 * (1 - elev_t) + 114 * elev_t) * (1 - rock_t) + 178 * rock_t + mottle * 0.9 + fine_grain
-    b = (112 * (1 - elev_t) + 74 * elev_t) * (1 - rock_t) + 156 * rock_t + mottle * 0.7 + fine_grain
-    rgb = np.stack([np.clip(r, 0, 255), np.clip(g, 0, 255), np.clip(b, 0, 255)], axis=-1).astype(np.uint8)
-    img = Image.fromarray(rgb, mode="RGB")
+    if cartographic:
+        elev_t = np.clip((z_hi - 55.0) / 145.0, 0.0, 1.0)
+        r = (146 * (1 - elev_t) + 84 * elev_t) * (1 - rock_t) + 186 * rock_t + mottle
+        g = (158 * (1 - elev_t) + 114 * elev_t) * (1 - rock_t) + 178 * rock_t + mottle * 0.9
+        b = (112 * (1 - elev_t) + 74 * elev_t) * (1 - rock_t) + 156 * rock_t + mottle * 0.7
+        img = Image.fromarray(np.stack([r, g, b], axis=-1).clip(0, 255).astype(np.uint8))
+    else:
+        if natural is None or natural.size != (W_TEX, H_TEX):
+            raise ValueError("Site ground must use the matching regional imagery window")
+        # Preserve the measured albedo. Fade illustrative soil/scree variation
+        # out at the patch boundary so the low-resolution mesh matches it.
+        edge_x = np.minimum(np.arange(W_TEX), np.arange(W_TEX)[::-1]) * (x1-x0)/(W_TEX-1)
+        edge_n = np.minimum(np.arange(H_TEX), np.arange(H_TEX)[::-1]) * (n1-n0)/(H_TEX-1)
+        blend = np.minimum(edge_x[None, :], edge_n[:, None]).clip(0, 20).astype(np.float32)/20
+        grain = blend * ((0.35 + rock_t)*mottle + (0.25 + rock_t)*fine_grain)
+        img = Image.fromarray((np.asarray(natural) + grain[:, :, None]).clip(0, 255).astype(np.uint8))
     draw = ImageDraw.Draw(img, "RGBA")
 
     def to_px_pt(x: float, n: float) -> tuple[float, float]:
@@ -353,7 +357,6 @@ def render_site_texture(
             "public_institution",
             "commercial_public",
             "parking",
-            "road",
         ]
         style_map = {
             "nature_reserve":    ((74, 108, 66, 95),   (64, 96, 56, 120), 2),
@@ -367,40 +370,24 @@ def render_site_texture(
             "public_institution":((188, 196, 184, 210),(24, 136, 132, 230), 3),
             "commercial_public": ((196, 194, 184, 225),(24, 136, 132, 235), 3),
             "parking":           ((94, 100, 108, 240), (195, 198, 200, 220), 2),
-            "road":              ((198, 196, 188, 255),(158, 154, 146, 245), 3),
         }
         by_group = {}
         for c in cells:
             by_group.setdefault(c["group"], []).append(c)
 
         for grp in order:
-            if not cartographic and grp not in ("parking", "road"):
+            if not cartographic and grp != "parking":
                 continue
             fill, outline, w_line = style_map[grp]
             for c in by_group.get(grp, []):
                 poly = shape(c["geometry_local"])
                 draw_poly(poly, fill, outline, w_line)
-                if grp == "road":
-                    inner = poly.buffer(-2.4)
-                    if not inner.is_empty:
-                        draw_poly(inner, (58, 62, 70, 255), (222, 224, 226, 200), 2)
-                        center = poly.buffer(-5.8)
-                        if not center.is_empty:
-                            draw_poly(center, None, (232, 232, 224, 95), 1)
-                elif grp == "lottery_1961":
+                if grp == "lottery_1961":
                     inner_pad = poly.buffer(-3.5)
                     if not inner_pad.is_empty:
                         draw_poly(inner_pad, (198, 194, 178, 120), None, 0)
 
-        # Draw landscaped roundabouts on Street 3 & Street 5
-        px_per_m_x = (W_TEX - 1) / (x1 - x0)
-        px_per_m_n = (H_TEX - 1) / (n1 - n0)
-        for rx, rn, r_out, r_isl in ROUNDABOUTS_LOCAL:
-            cx, cy = to_px_pt(rx, rn)
-            rx_o, ry_o = r_out * px_per_m_x, r_out * px_per_m_n
-            rx_i, ry_i = r_isl * px_per_m_x, r_isl * px_per_m_n
-            draw.ellipse([cx - rx_o, cy - ry_o, cx + rx_o, cy + ry_o], fill=(56, 60, 68, 255), outline=(218, 220, 222, 235), width=3)
-            draw.ellipse([cx - rx_i, cy - ry_i, cx + rx_i, cy + ry_i], fill=(96, 138, 76, 255), outline=(212, 206, 190, 255), width=4)
+        paint_roads(img, surfaces, to_px, (fine_grain + 0.3*mottle).astype(np.int16))
     elif cartographic:
         # Existing natural mode: keep bare Carmel hillside + subtle dashed plan & 1961 outlines
         for c in cells:
@@ -523,56 +510,34 @@ def mapped_coast(xs, ns):
     return (xs[land - 1] + xs[land]) * 0.5
 
 
-def render_regional_texture(
+def regional_ground(
     z_reg: np.ndarray,
     xs_reg: np.ndarray,
     ns_reg: np.ndarray,
     osm_local: dict,
     coast_x: np.ndarray,
-    out_path: pathlib.Path,
-) -> None:
-    """Render realistic 1536x1280 Mediterranean coast + Tirat Carmel OSM road grid + Mount Carmel forest texture."""
+    cover: dict,
+) -> Image.Image:
     W_TEX, H_TEX = 1536, 1280
     x0, x1 = float(xs_reg[0]), float(xs_reg[-1])
     n0, n1 = float(ns_reg[0]), float(ns_reg[-1])
 
-    z_hi = np.array(Image.fromarray(z_reg.astype(np.float32)).resize((W_TEX, H_TEX), Image.Resampling.BILINEAR))[::-1, :]
-    xx_hi = np.linspace(x0, x1, W_TEX, dtype=np.float32)[None, :]
-
-    rng = np.random.default_rng(1960)
-    mottle_lo = rng.normal(0.0, 10.0, (H_TEX // 12, W_TEX // 12))
-    mottle = (
-        np.array(
-            Image.fromarray(np.clip(mottle_lo * 4 + 128, 0, 255).astype(np.uint8)).resize((W_TEX, H_TEX), Image.Resampling.BILINEAR),
-            dtype=np.float32,
-        )
-        - 128.0
-    ) / 4.0
-
-    dy, dx = np.gradient(z_hi, (n1 - n0) / H_TEX, (x1 - x0) / W_TEX)
-    slope = np.hypot(dx, dy)
-    rock = np.clip((slope - 0.25) / 0.35, 0.0, 0.55)
-
-    t = np.clip((z_hi - 30.0) / 260.0, 0.0, 1.0)
-    r = (148 * (1 - t) + 74 * t) * (1 - rock) + 180 * rock + mottle
-    g = (158 * (1 - t) + 106 * t) * (1 - rock) + 172 * rock + mottle * 0.9
-    b = (114 * (1 - t) + 68 * t) * (1 - rock) + 152 * rock + mottle * 0.7
-
-    urban_w = np.clip((75.0 - z_hi) / 25.0, 0.0, 1.0) * np.clip((-180.0 - xx_hi) / 140.0, 0.0, 1.0) * (z_hi > 3.0)
-    r = r * (1 - urban_w * 0.75) + (182 + mottle * 0.6) * (urban_w * 0.75)
-    g = g * (1 - urban_w * 0.75) + (176 + mottle * 0.6) * (urban_w * 0.75)
-    b = b * (1 - urban_w * 0.75) + (162 + mottle * 0.5) * (urban_w * 0.75)
-
-    sand = (z_hi > 0.2) & (z_hi <= 4.0) & (xx_hi < -2200.0)
-    water = xx_hi <= np.interp(np.linspace(n1, n0, H_TEX), ns_reg, coast_x)[:, None]
-    r = np.where(sand, 214 + mottle * 0.4, r)
-    g = np.where(sand, 198 + mottle * 0.4, g)
-    b = np.where(sand, 160 + mottle * 0.3, b)
-    r = np.where(water, 32, r)
-    g = np.where(water, 108, g)
-    b = np.where(water, 146, b)
-
-    img = Image.fromarray(np.stack([np.clip(r, 0, 255), np.clip(g, 0, 255), np.clip(b, 0, 255)], axis=-1).astype(np.uint8))
+    xs, ns = cover["xs"], cover["ns"]
+    rgb = cover["rgb"].astype(np.float32)
+    classes = cover["classes"]
+    nn, xx = np.meshgrid(ns, xs, indexing="ij")
+    z = RegularGridInterpolator((ns_reg, xs_reg), z_reg, bounds_error=False, fill_value=None)((nn, xx))
+    slope = np.hypot(*np.gradient(z, 10, 10))
+    inland = xx - np.interp(ns, ns_reg, coast_x)[:, None]
+    rock = np.clip((slope-0.18)/0.6, 0, 1) * np.isin(classes, [20, 30, 60])
+    rgb += rock[:, :, None]*np.array([17, 15, 13])
+    beach = ((inland >= 0) & (inland <= 90) & (z < 8) & np.isin(classes, [60, 80, 30]))
+    rgb[beach] = 0.55*rgb[beach] + 0.45*np.array([215, 192, 148])
+    rgb[inland < 0] = 0.45*rgb[inland < 0] + np.array([14, 53, 65])
+    rgb[classes == 10] *= [0.96, 1.02, 0.95]
+    ground = Image.fromarray(rgb.clip(0, 255).astype(np.uint8)[::-1])
+    img = ground_window(ground, (xs[0], ns[0], xs[-1], ns[-1]),
+                        (x0, n0, x1, n1), (W_TEX, H_TEX))
     draw = ImageDraw.Draw(img, "RGBA")
 
     def to_px(coords):
@@ -584,17 +549,37 @@ def render_regional_texture(
             for x, n in coords
         ]
 
-    width_by_hw = {"primary": 5, "secondary": 4, "tertiary": 3, "residential": 2, "unclassified": 2, "service": 1}
+    for green in osm_local["green_areas"]:
+        if green["kind"] not in ("park", "pitch"):
+            continue
+        geom = shape(green["geometry_local"])
+        for poly in getattr(geom, "geoms", [geom]):
+            draw.polygon(to_px(poly.exterior.coords), fill=(92, 130, 77, 45))
+    width_by_hw = {"motorway": 3, "trunk": 3, "primary": 3, "secondary": 2, "tertiary": 2,
+                   "residential": 1, "unclassified": 1, "service": 1}
     for rd in osm_local.get("roads", []):
         pts = to_px(rd["coords"])
         if len(pts) < 2:
             continue
-        hw = rd.get("highway", "residential")
-        w_px = width_by_hw.get(hw, 2)
-        col = (64, 68, 76, 215) if hw in ("primary", "secondary", "tertiary") else (92, 96, 104, 175)
+        hw = rd["highway"].removesuffix("_link")
+        if hw not in width_by_hw:
+            continue
+        w_px = width_by_hw[hw]
+        col = (86, 86, 83, 155) if hw in ("trunk", "primary", "secondary") else (111, 109, 101, 105)
         draw.line(pts, fill=col, width=w_px, joint="curve")
 
-    img.save(out_path, format="WEBP", quality=84, method=4)
+    return img
+
+
+def ground_window(image, bounds, window, size):
+    """Sample pixel centers at the mesh endpoints (south at the image bottom)."""
+    x0, n0, x1, n1 = map(float, bounds)
+    left, bottom, right, top = window
+    sx, sy = (image.width-1)/(x1-x0), (image.height-1)/(n1-n0)
+    dx, dy = (right-left)*sx/(size[0]-1), (top-bottom)*sy/(size[1]-1)
+    return image.transform(size, Image.Transform.AFFINE,
+                           (dx, 0, (left-x0)*sx+(1-dx)/2, 0, dy, (n1-top)*sy+(1-dy)/2),
+                           Image.Resampling.BILINEAR)
 
 
 def build_roundabout_islands_mesh(z_prop: np.ndarray, xs_1d: np.ndarray, ns_1d: np.ndarray) -> trimesh.Trimesh:
@@ -603,7 +588,7 @@ def build_roundabout_islands_mesh(z_prop: np.ndarray, xs_1d: np.ndarray, ns_1d: 
     parts = []
     for rx, rn, _, r_isl in ROUNDABOUTS_LOCAL:
         z0 = float(itp([[rn, rx]])[0])
-        curb = trimesh.creation.cylinder(radius=r_isl + 0.35, height=0.24, sections=48)
+        curb = trimesh.creation.cylinder(radius=r_isl + CURB, height=0.24, sections=48)
         curb.apply_transform(trimesh.transformations.rotation_matrix(-math.pi / 2, [1, 0, 0]))
         curb.apply_translation([rx, z0 + 0.06, -rn])
         curb.visual.vertex_colors = np.tile(np.array([214, 206, 190, 255], dtype=np.uint8), (len(curb.vertices), 1))
@@ -646,6 +631,8 @@ def main() -> int:
 
     print(f"[TERRAIN v2] Sampling regional Mount Carmel -> Mediterranean grid ({len(ns_reg)}x{len(xs_reg)})...")
     z_reg = model.sample_existing_grid(XX_r, NN_r)
+    z_reg = lower_city_roof_cells(z_reg, xs_reg, ns_reg, osm_local,
+                                  (SITE_X_MIN-30, SITE_N_MIN-30, SITE_X_MAX+30, SITE_N_MAX+30))
     coast_x = mapped_coast(xs_reg, ns_reg)
     z_reg[XX_r < coast_x[:, None]] = 0
     in_overlap = (
@@ -669,13 +656,25 @@ def main() -> int:
     tex_prop = OUT_DATA / "terrain-site-proposed.webp"
     tex_exist = OUT_DATA / "terrain-site-existing.webp"
     tex_reg = OUT_DATA / "terrain-regional.webp"
-    print("[TERRAIN v2] Rendering high-res site + regional Tirat Carmel OSM textures...")
-    render_site_texture(z_site_proposed, xs_site, ns_site, cells, blueline, "proposed", tex_prop)
+    print("[TERRAIN] Baking registered ESA albedo, OSM context and proposed road surfaces...")
+    surfaces = road_surfaces([shape(c["geometry_local"]) for c in cells if c["group"] == "road"])
+    render_site_texture(z_site_proposed, xs_site, ns_site, cells, blueline, "proposed", tex_prop, surfaces=surfaces)
     render_site_texture(z_site_existing, xs_site, ns_site, cells, blueline, "existing", tex_exist)
+    regional = regional_ground(z_reg, xs_reg, ns_reg, osm_local, coast_x,
+                               dict(np.load(WORK / "worldcover-local.npz")))
+    regional.save(tex_reg, format="WEBP", quality=84, method=4)
+    site_ground = ground_window(regional, (xs_reg[0], ns_reg[0], xs_reg[-1], ns_reg[-1]),
+                                (xs_site[0], ns_site[0], xs_site[-1], ns_site[-1]), (1792, 2560))
     for mode, grid in (("existing", z_site_existing), ("proposed", z_site_proposed)):
         render_site_texture(grid, xs_site, ns_site, cells, blueline, mode,
-                            OUT_DATA / f"ground-{mode}.webp", cartographic=False)
-    render_regional_texture(z_reg, xs_reg, ns_reg, osm_local, coast_x, tex_reg)
+                            OUT_DATA / f"ground-{mode}.webp", cartographic=False, natural=site_ground.copy(), surfaces=surfaces)
+    # Continue proposed roads across both edges of the high-resolution patch;
+    # the existing regional surface must not inherit the future pavement.
+    def regional_px(coords):
+        return [((x-xs_reg[0])/(xs_reg[-1]-xs_reg[0])*(regional.width-1),
+                 (ns_reg[-1]-n)/(ns_reg[-1]-ns_reg[0])*(regional.height-1)) for x, n in coords]
+    paint_roads(regional, surfaces, regional_px)
+    regional.save(OUT_DATA / "terrain-regional-proposed.webp", format="WEBP", quality=84, method=4)
 
     # 4. Export GLBs + 3D Roundabout Islands
     print("[TERRAIN v2] Exporting GLB meshes...")
@@ -714,6 +713,7 @@ def main() -> int:
             "terrain-regional.glb": round(out_reg.stat().st_size / 1024, 1),
             "roundabouts.glb": round(out_rb.stat().st_size / 1024, 1),
             "terrain-regional.webp": round(tex_reg.stat().st_size / 1024, 1),
+            "terrain-regional-proposed.webp": round((OUT_DATA / "terrain-regional-proposed.webp").stat().st_size / 1024, 1),
         },
         "triangles": {
             "site_proposed": int(len(mesh_prop.faces)),

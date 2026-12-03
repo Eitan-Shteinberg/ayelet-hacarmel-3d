@@ -195,6 +195,7 @@ export interface ProvenanceEntry {
   confidence: ConfidenceTier;
   source: string;
   url: string;
+  license_url?: string;
   notes_he: string;
   notes_en: string;
 }
@@ -240,9 +241,12 @@ export interface OsmBuildingInstance {
   size: [number, number, number];
   rotY: number;
   h: number;
+  roof_style?: 'flat' | 'solar' | 'terracotta';
+  roof_rise?: number;
 }
 
-export type TreeTuple = [number, number, number, number, number, number]; // [x, y, z, radius, height, kind]
+export type TreeTuple = [x: number, proposedY: number, z: number, crownRadius: number,
+  height: number, species: number, source?: number, existingY?: number];
 
 export interface SightlineResult {
   aptId: string;

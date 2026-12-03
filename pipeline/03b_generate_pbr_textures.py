@@ -12,6 +12,7 @@ import pathlib
 import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+from scipy.ndimage import gaussian_filter
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TEX_DIR = ROOT / "public" / "data" / "textures"
@@ -127,11 +128,49 @@ def make_balcony_deck() -> None:
     )
 
 
+def make_city_facade() -> None:
+    """Illustrative 12.8 × 6.2 m repeat: four 3.2 m bays, two 3.1 m storeys."""
+    w, h = 384, 186
+    rng = np.random.default_rng(34968)
+    plaster = np.array([233, 227, 213]) + rng.normal(0, 2.4, (h, w, 1))
+    img = Image.fromarray(np.uint8(np.clip(plaster, 0, 255)))
+    draw = ImageDraw.Draw(img)
+    for row in range(2):
+        y = row * 93
+        draw.rectangle((0, y + 85, w, y + 88), fill="#c6bdab")
+        for bay in range(4):
+            x = bay * 96 + 22
+            draw.rectangle((x, y + 19, x + 49, y + 65), fill="#bcb6a6")
+            draw.rectangle((x + 3, y + 22, x + 46, y + 61), fill="#616e6f")
+            draw.rectangle((x + 5, y + 24, x + 23, y + 59), fill="#8d9d9c")
+            draw.rectangle((x + 26, y + 24, x + 44, y + 59), fill="#798989")
+            shutter = (5, 18, 8, 3, 26, 4, 10, 15)[bay + row * 4]
+            draw.rectangle((x + 3, y + 22, x + 46, y + 22 + shutter), fill="#d2cbb8")
+            for slat in range(3, shutter, 4):
+                draw.line((x + 3, y + 22 + slat, x + 46, y + 22 + slat), fill="#b9b29f")
+            draw.rectangle((x - 3, y + 63, x + 51, y + 65), fill="#f3eddd")
+            draw.line((x - 2, y + 66, x + 51, y + 66), fill="#a69e8c")
+    img.save(TEX_DIR / "city-facade.webp", format="WEBP", quality=84, method=6)
+
+
+def make_terrain_detail() -> None:
+    """Periodic grit and shallow limestone relief; one tile represents 4 x 4 metres."""
+    rng = np.random.default_rng(355)
+    field = rng.standard_normal((256, 256)).astype(np.float32)
+    broad = gaussian_filter(field, sigma=(4, 9), mode="wrap")
+    grit = gaussian_filter(field, sigma=0.7, mode="wrap")
+    height = 128 + 19*broad/broad.std() + 16*grit/grit.std() + field*5
+    Image.fromarray(height.clip(0, 255).astype(np.uint8)).save(
+        TEX_DIR / "terrain-detail-bump.webp", format="WEBP", quality=78)
+
+
 def main() -> int:
+    make_terrain_detail()
     make_carmel_stone()
     make_stucco_plaster()
     make_vault_roof_tiles()
     make_balcony_deck()
+    make_city_facade()
     for p in sorted(TEX_DIR.glob("*.webp")):
         print(f"  Generated {p.name}: {p.stat().st_size / 1024:.1f} KB")
     return 0

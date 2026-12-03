@@ -171,72 +171,17 @@ def reproject_geom_to_local(geom_4326):
 
 
 def parse_osm_context() -> dict:
-    """Convert Overpass JSON into local-meter existing buildings and roads in Tirat Carmel."""
+    """Convert the bounded OSM extract and GLO-30 clip to local-meter city context."""
+    from city_context import local_context
+
     osm_path = RAW / "osm-tirat-carmel.json"
     if not osm_path.exists():
         raise FileNotFoundError(f"Missing OSM context: {osm_path}. Run stage 01 before regenerating.")
     raw = json.loads(osm_path.read_text(encoding="utf-8"))
-    nodes = {}
-    ways = []
-    for el in raw.get("elements", []):
-        if el["type"] == "node":
-            nodes[el["id"]] = (el["lon"], el["lat"])
-        elif el["type"] == "way":
-            ways.append(el)
-
-    buildings = []
-    roads = []
-    for w in ways:
-        tags = w.get("tags", {})
-        pts = [nodes[nid] for nid in w.get("nodes", []) if nid in nodes]
-        if len(pts) < 2:
-            continue
-        if "building" in tags and len(pts) >= 4:
-            local_pts = to_local_coords(pts)
-            poly = Polygon(local_pts)
-            if not poly.is_valid:
-                poly = poly.buffer(0)
-            if poly.is_empty or poly.area < 15.0:
-                continue
-            # Estimate height from OSM tags
-            h = None
-            if "height" in tags:
-                m = re.search(r"(\d+(?:\.\d+)?)", str(tags["height"]))
-                if m:
-                    h = float(m.group(1))
-            if h is None and "building:levels" in tags:
-                m = re.search(r"(\d+(?:\.\d+)?)", str(tags["building:levels"]))
-                if m:
-                    h = float(m.group(1)) * 3.1 + 1.0
-            if h is None:
-                btype = tags.get("building", "yes")
-                if btype in ("house", "detached", "semidetached_house"):
-                    h = 6.5
-                elif btype in ("apartments", "residential"):
-                    h = 12.0
-                elif btype in ("hospital", "school", "public", "commercial"):
-                    h = 10.5
-                else:
-                    h = 9.0 if poly.area > 220 else 6.8
-            c = poly.centroid
-            buildings.append({
-                "id": w["id"],
-                "name": tags.get("name:he") or tags.get("name") or "",
-                "btype": tags.get("building", "yes"),
-                "height_m": round(h, 2),
-                "area_m2": round(poly.area, 1),
-                "centroid": [round(c.x, 2), round(c.y, 2)],
-                "ring": [[round(x, 2), round(y, 2)] for x, y in list(poly.exterior.coords)],
-            })
-        elif "highway" in tags:
-            local_pts = to_local_coords(pts)
-            roads.append({
-                "id": w["id"],
-                "highway": tags["highway"],
-                "name": tags.get("name:he") or tags.get("name") or "",
-                "coords": [[round(x, 2), round(y, 2)] for x, y in local_pts],
-            })
-    return {"buildings": buildings, "roads": roads}
+    if "city_source" not in raw:
+        raise ValueError("The OSM cache predates the expanded area. Run stage 01 to refresh it.")
+    with np.load(WORK / "copernicus-glo30-clip.npz") as dem:
+        return local_context(raw, TF_4326_TO_2039, (E0, N0), dem)
 
 
 def main() -> int:
@@ -391,7 +336,8 @@ def main() -> int:
 
     # Parse OSM Tirat Carmel context
     osm_local = parse_osm_context()
-    print(f"\n[OSM] Reprojected {len(osm_local['buildings'])} existing buildings, {len(osm_local['roads'])} roads")
+    print(f"\n[OSM] Reprojected {len(osm_local['buildings'])} building footprints, "
+          f"{len(osm_local['roads'])} road segments and {len(osm_local['green_areas'])} green areas")
 
     out = {
         "generated_utc": datetime.now(timezone.utc).isoformat(),

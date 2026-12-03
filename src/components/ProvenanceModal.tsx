@@ -181,6 +181,11 @@ export function ProvenanceModal({ meta }: ProvenanceModalProps) {
                   <span>{row.source}</span>
                   <ExternalLink className="w-3 h-3" />
                 </a>
+                {row.license_url && (
+                  <a href={row.license_url} target="_blank" rel="noreferrer" className="block text-[11px] text-sky-400 hover:underline">
+                    CC BY 4.0
+                  </a>
+                )}
               </div>
             ))}
           </div>

@@ -18,7 +18,7 @@ interface TerrainLayerProps {
   skyHorizonColor: string;
 }
 
-function useExternalTexture(url: string | null) {
+function useExternalTexture(url: string | null, relief = false) {
   const [tex, setTex] = useState<THREE.Texture | null>(null);
   useEffect(() => {
     if (!url) {
@@ -37,7 +37,12 @@ function useExternalTexture(url: string | null) {
         }
         // glTF 2.0 UVs exported by trimesh have v=0 at top (North) -> flipY must be false
         loaded.flipY = false;
-        loaded.colorSpace = THREE.SRGBColorSpace;
+        if (relief) {
+          loaded.wrapS = loaded.wrapT = THREE.RepeatWrapping;
+          loaded.colorSpace = THREE.NoColorSpace;
+        } else {
+          loaded.colorSpace = THREE.SRGBColorSpace;
+        }
         loaded.anisotropy = 8;
         loaded.needsUpdate = true;
         setTex(loaded);
@@ -51,7 +56,7 @@ function useExternalTexture(url: string | null) {
     return () => {
       alive = false;
     };
-  }, [url]);
+  }, [url, relief]);
 
   useEffect(() => {
     return () => {
@@ -66,12 +71,14 @@ function TexturedTerrainMesh({
   glbUrl,
   texUrl,
   satelliteTex,
+  bumpTex,
   name,
   clippingPlanes,
 }: {
   glbUrl: string;
   texUrl: string;
   satelliteTex: THREE.Texture | null;
+  bumpTex: THREE.Texture | null;
   name: string;
   clippingPlanes: THREE.Plane[];
 }) {
@@ -89,12 +96,21 @@ function TexturedTerrainMesh({
         mesh.geometry.computeVertexNormals();
         mesh.receiveShadow = true;
         mesh.castShadow = false;
-        mesh.material = new THREE.MeshStandardMaterial({
+        const material = new THREE.MeshStandardMaterial({
           color: '#ffffff',
           roughness: 0.92,
           metalness: 0.0,
           side: THREE.DoubleSide,
+          bumpScale: 0.035,
         });
+        material.onBeforeCompile = shader => {
+          shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `
+            #include <uv_vertex>
+            #ifdef USE_BUMPMAP
+              vBumpMapUv = (modelMatrix * vec4(position, 1.0)).xz / 4.0;
+            #endif`);
+        };
+        mesh.material = material;
       }
     });
     return clone;
@@ -105,11 +121,16 @@ function TexturedTerrainMesh({
       if ((obj as THREE.Mesh).isMesh) {
         const mat = (obj as THREE.Mesh).material as THREE.MeshStandardMaterial;
         mat.map = activeTex;
+        mat.bumpMap = bumpTex;
         mat.clippingPlanes = clippingPlanes;
         mat.needsUpdate = true;
       }
     });
-  }, [clonedScene, activeTex, clippingPlanes]);
+  }, [clonedScene, activeTex, bumpTex, clippingPlanes]);
+
+  useEffect(() => () => clonedScene.traverse(obj => {
+    if (obj instanceof THREE.Mesh) obj.material.dispose();
+  }), [clonedScene]);
 
   const flyToPoint = useAppStore((s) => s.flyToPoint);
 
@@ -170,6 +191,7 @@ export function TerrainLayer({
   const terrainMode = useAppStore((s) => s.terrainMode);
   const satelliteOverlay = useAppStore((s) => s.satelliteOverlay);
   const zoning = useAppStore(s => s.visualStyle === 'zoning');
+  const relief = useExternalTexture(zoning ? null : `${BASE}data/textures/terrain-detail-bump.webp`, true);
   const siteSatTex = useExternalTexture(satelliteOverlay ? imageryExport(terrain.site_bounds_local, 2) : null);
   const regSatTex = useExternalTexture(satelliteOverlay ? imageryExport(terrain.regional_bounds_local, 8 / 30) : null);
 
@@ -183,6 +205,7 @@ export function TerrainLayer({
             glbUrl={`${BASE}data/terrain-site-${terrainMode}.glb`}
             texUrl={`${BASE}data/${zoning ? 'terrain-site' : 'ground'}-${terrainMode}.webp`}
             satelliteTex={siteSatTex}
+            bumpTex={relief}
             clippingPlanes={clippingPlanes}
           />
         </Suspense>
@@ -201,8 +224,9 @@ export function TerrainLayer({
           <TexturedTerrainMesh
             name="terrain-regional"
             glbUrl={`${BASE}data/terrain-regional.glb`}
-            texUrl={`${BASE}data/terrain-regional.webp`}
+            texUrl={`${BASE}data/terrain-regional${terrainMode === 'proposed' ? '-proposed' : ''}.webp`}
             satelliteTex={regSatTex}
+            bumpTex={relief}
             clippingPlanes={clippingPlanes}
           />
         </Suspense>

@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-03T21:42:43.810609+00:00",
+  "generated_utc": "2026-12-03T23:15:30.022703+00:00",
   "site": {
     "name_he": "איילת הכרמל, טירת כרמל",
     "name_en": "Ayelet HaCarmel, Tirat Carmel",
@@ -693,7 +693,8 @@
       "terrain-site-existing.glb": 2664.8,
       "terrain-regional.glb": 1141.7,
       "roundabouts.glb": 31.2,
-      "terrain-regional.webp": 97.0
+      "terrain-regional.webp": 129.4,
+      "terrain-regional-proposed.webp": 131.1
     },
     "triangles": {
       "site_proposed": 123520,
@@ -733,11 +734,12 @@
     "terrain-site-existing.glb": 2664.8,
     "terrain-regional.glb": 1141.7,
     "roundabouts.glb": 31.2,
-    "terrain-regional.webp": 97.0,
+    "terrain-regional.webp": 129.4,
+    "terrain-regional-proposed.webp": 131.1,
     "buildings-planned-other.glb": 297.6,
     "buildings-public.glb": 65.3,
     "retaining-walls.glb": 10.3,
-    "osm-complex.glb": 556.7
+    "osm-complex.glb": 769.1
   },
   "permit_registry": [
     {
@@ -1769,6 +1771,53 @@
       "roof_peak_asl_m": 128.5
     }
   ],
+  "osm_city": {
+    "schema": 3,
+    "url": "https://api.openstreetmap.org/api/0.6/map.json?bbox=34.946,32.735,34.988,32.77",
+    "bbox_swne": [
+      32.735,
+      34.946,
+      32.77,
+      34.988
+    ],
+    "completed_relations": [
+      "https://api.openstreetmap.org/api/0.6/relation/5011462/full.json",
+      "https://api.openstreetmap.org/api/0.6/relation/17961621/full.json"
+    ],
+    "acquired_utc": "2026-12-03T22:34:29.970778+00:00",
+    "input_footprints": 1882,
+    "box_instances": 1572,
+    "exact_footprints": 310,
+    "rendered_height_sources": {
+      "class_prior": 1830,
+      "glo30_residual": 20,
+      "osm_levels": 29,
+      "osm_height": 3
+    },
+    "illustrative_roof_styles": {
+      "flat": 1271,
+      "solar": 447,
+      "terracotta": 164
+    },
+    "road_segments": 963,
+    "route_4_segments": 22,
+    "green_areas": {
+      "wood": 4,
+      "pitch": 22,
+      "park": 51,
+      "meadow": 29,
+      "scrub": 2,
+      "forest": 17
+    },
+    "dsm_rejections_before_scene_filter": {
+      "unresolved_relief": 178,
+      "no_roof_pixel": 731,
+      "no_ground": 46,
+      "small_footprint": 804,
+      "one_sided_ground": 33,
+      "slope_or_rough_ground": 38
+    }
+  },
   "sections": [
     {
       "id": "sec-4-4",
@@ -3826,6 +3875,20 @@
       "notes_he": "הקרקע הקיימת מחושבת בין נקודות המדידה. הקרקע המוצעת מחושבת לפי שבעה מפלסי רחוב מסומנים. שגיאת התאמת הגיליון היא אופקית ואינה דיוק הגובה."
     },
     {
+      "layer_he": "צבע קרקע וסיווג כיסוי הקרקע (2021)",
+      "layer_en": "Ground color and land cover (2021)",
+      "confidence": "context_dem",
+      "source": "ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. CC BY 4.0.",
+      "url": "https://esa-worldcover.org/en/data-access",
+      "source_urls": [
+        "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N30E033_Map.tif",
+        "https://esa-worldcover-s2.s3.eu-central-1.amazonaws.com/rgbnir/2021/N32/ESA_WorldCover_10m_2021_v200_N32E034_S2RGBNIR.tif"
+      ],
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "notes_en": "10 m WorldCover v200 and Sentinel-2 median RGBNIR composite; cropped, reprojected and tone-balanced. Roads, planting and surface grain are illustrative, not features resolved at sub-metre scale.",
+      "notes_he": "סיווג WorldCover v200 ותצלום חציוני של Sentinel-2 ברזולוציה של 10 מ׳, לאחר חיתוך, המרת קואורדינטות והתאמת צבע. הסלילה, הנטיעות ומרקם הקרקע להמחשה."
+    },
+    {
       "layer_he": "טופוגרפיה אזורית — הר הכרמל עד חוף הים התיכון",
       "layer_en": "Regional Terrain — Mount Carmel to Mediterranean Coastline",
       "confidence": "context_dem",
@@ -3853,13 +3916,13 @@
       "notes_he": "טרם פורסמו גרמושקה וחוברת בחירת דירות של ספייס/לאטי; חלוקת הקומות והחדרים היא הערכה שקופה המוכנה לעדכון עם פרסום ההיתר."
     },
     {
-      "layer_he": "מבנים קיימים בטירת כרמל (הקשר מערבי)",
-      "layer_en": "Existing Tirat Carmel Buildings (Western Context)",
-      "confidence": "context_dem",
-      "source": "OpenStreetMap contributors (ODbL 1.0)",
+      "layer_he": "טירת כרמל — תכסיות ממופות וגבהים משוערים",
+      "layer_en": "Tirat Carmel — Mapped Footprints and Estimated Heights",
+      "confidence": "scenario_estimate",
+      "source": "© OpenStreetMap contributors (ODbL 1.0); Copernicus DEM GLO-30",
       "url": "https://www.openstreetmap.org/copyright",
-      "notes_en": "784 western neighborhood buildings used as visual context and sea-view occluder checks.",
-      "notes_he": "784 מבנים קיימים במערב טירת כרמל להקשר חזותי ובדיקת חסימת קו ראייה לים."
+      "notes_en": "1572 rectangular + 310 exact footprints. Heights: 3 OSM height tags; 29 mapped floor counts × 3.1 m; 20 low-slope GLO-30 roof-to-nearby-ground estimates (not surveyed ground); 1830 type/area defaults. Façades, clay roofs, parapets and solar collectors are illustrative; all stay within the modeled roof height.",
+      "notes_he": "1572 מעטפות מלבניות ועוד 310 תכסיות בצורתן הממופה. גבהים: 3 לפי תג גובה ב־OSM; 29 לפי מספר קומות כפול 3.1 מ׳; 20 לפי הפרש גובה ב־GLO-30 ביחס לקרקע סמוכה בשיפוע נמוך (לא מדידה); 1830 לפי סוג וגודל המבנה בלבד. החזיתות, גגות הרעפים, המעקות וקולטי השמש להמחשה ואינם חורגים מגובה הגג במודל."
     }
   ]
 }

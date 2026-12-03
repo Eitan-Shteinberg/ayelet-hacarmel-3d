@@ -7,6 +7,8 @@ Interactive, georeferenced 3D terrain, building, and apartment explorer for **Ay
 ## Highlights
 
 - **Hillside terrain**: The 3 m site mesh interpolates 1,736 elevation spots and blends into the ~30 m Copernicus regional surface. The centimetre-scale sheet-fit residual is **horizontal registration**, not vertical terrain accuracy. Proposed grades interpolate seven road levels from [sheet 4_3](https://apps.land.gov.il/IturTabotData/nispachim/haifa/3050783/4_3.pdf). Its approximately registered key-plan traces cross XPLAN cells 501 (Street 5) and 502 (Street 3); for example, section 5–5 marks 93.60 m and 100.80 m respectively. Grading between controls, curb heights and landscaping are illustrative.
+- **Ground imagery and roads**: Concept mode uses a single georeferenced 2021 Sentinel-2 median RGB composite for the site and regional terrain. ESA WorldCover, slope, and the mapped shoreline refine rock and sand; close-up grain is procedural, not measured sub-metre imagery. Proposed paving is drawn across parcel boundaries as one road network, with continuous roundabout approaches. Switch to planning mode for parcel colors and contours.
+- **City and vegetation**: The expanded OSM window includes Route 4, Tirat Carmel neighborhoods and mapped parks. Building height uses explicit OSM height or floor counts first. Only resolved roofs with sufficient nearby low-slope ground get a 30 m DSM estimate; other buildings use type/area estimates. WorldCover tree and shrub classes, planning-appendix tree symbols and OSM green spaces guide placement. Individual crowns, species, façades and roof treatments are illustrative.
 - **Terraced buildings**: CAD-derived envelopes and guiding 2019 prototypes inform the massing. Stair cores, podiums, apartments, balconies, windows and finishes are modeled, not measured construction or permit drawings. Concept mode shows ground cover and proposed paving; planning mode adds zoning colors, parcel lines and contours. Optional Esri imagery uses the terrain mesh’s actual ITM extent and aspect ratio.
 - **Honest, provenance-tagged Project 1961 apartment explorer**: Interactive floor-stack picker for all 90 apartment slots with explicit badges distinguishing **Verified Statutory Rights** (`355-0578310`), **2019 Guiding Appendix**, and **Scenario Estimates** (while permit status remains `הוגשה בקשה`).
 - **Buyer analysis tools**:
@@ -38,10 +40,13 @@ pipeline/.venv/Scripts/python pipeline/01_fetch_sources.py
 pipeline/.venv/Scripts/python pipeline/02_extract_and_georef.py
 pipeline/.venv/Scripts/python pipeline/02b_extract_cad_from_pdfs.py
 pipeline/.venv/Scripts/python pipeline/03_build_terrain.py
+pipeline/.venv/Scripts/python pipeline/03b_generate_pbr_textures.py
 pipeline/.venv/Scripts/python pipeline/04_build_buildings_and_apartments.py
 pipeline/.venv/Scripts/python pipeline/05_validate_scene.py
 ```
 
 ## Disclaimer
 
-This model is compiled solely from public official sources (Statutory Plan `355-0578310`, XPLAN/MOCH GIS, Copernicus DEM, and OpenStreetMap). The 2019 building layouts and sections are guiding planning documents (`מנחה`) and do not replace final approved permits (`גרמושקה`) or developer contract drawings.
+ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. The [land-cover map and Sentinel-2 composite](https://esa-worldcover.org/en/data-access) are used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); this project crops, reprojects, tone-balances and annotates them. [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) supply the mapped streets, buildings and green spaces.
+
+The 2019 building layouts and sections are guiding planning documents (`מנחה`) and do not replace final approved permits (`גרמושקה`) or developer contract drawings. Regional imagery, modeled buildings and proposed construction represent different dates, not a simultaneous survey.

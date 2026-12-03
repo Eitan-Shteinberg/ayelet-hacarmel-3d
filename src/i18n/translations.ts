@@ -106,7 +106,7 @@ export const TRANSLATIONS = {
     plan1960FilingNote:
       'ברישום מקדמי לתקן 5281 (5745): 190 יח״ד, 9 קומות ו־42,434 מ״ר לכל הפרויקט. לא היתר בנייה. החלוקה למגרשים, לבניינים ולדירות להמחשה.',
     satelliteToggle: 'הלבשת תצלום אוויר (Esri)',
-    satelliteNote: 'דורש חיבור אינטרנט; © Esri World Imagery.',
+    satelliteNote: 'תצוגת הקרקע המקומית מבוססת על Sentinel-2 משנת 2021. תצלום Esri דורש חיבור לאינטרנט; © Esri World Imagery.',
     visibilityHeading: 'שכבות תלת־ממדיות',
     layer1961: 'פרויקט 1961 (מתחם 71087 • 90 / ~107 יח״ד)',
     layer1960: 'פרויקט 1960 (מתחם 71088 • 160 תב״ע / 190 תקן 5281)',
@@ -114,7 +114,7 @@ export const TRANSLATIONS = {
     layerPublic: 'מבני ציבור ומסחר (מגרשים 801 ו־201)',
     layerWalls: 'קירות תומכים ופיתוח',
     layerOsm: 'מבנים קיימים לפי OSM (חלק מהגבהים משוערים)',
-    layerTrees: 'חורש הכרמל וצמחייה',
+    layerTrees: 'עצים וחורש ים־תיכוני (מיקומים להמחשה)',
     layerBadges: 'תוויות מגרשי 1961',
     layerContextBadges: 'תוויות מגרשי 1960 וציבור',
     // Analysis tab
@@ -132,7 +132,7 @@ export const TRANSLATIONS = {
     // Provenance modal
     provTitle: 'מקורות מידע, דיוק הנדסי ואמינות נתונים',
     provDisclaimer:
-      'מודל זה נבנה ממסמכי התב״ע הפתוחים (355-0578310), שכבות GIS ממשלתיות (XPLAN ומשרד הבינוי והשיכון), 1,736 נקודות מדידה מתשריטי התב״ע ו־Copernicus DEM. נספחי הבינוי מ־2019 הם מסמכים מנחים ואינם מחליפים היתר בנייה סופי או חוזה מכר.',
+      'הגבולות והזכויות מבוססים על תכנית 355-0578310. הקרקע משלבת 1,736 נקודות מדידה עם Copernicus DEM. צבעי הקרקע מבוססים על תצלומי Sentinel-2 משנת 2021, והעיר והצמחייה מבוססות גם על OSM ו־WorldCover. מקורות אלה אינם מתעדים את אותו מועד. נספחי הבינוי מ־2019 אינם היתר בנייה או חוזה מכר.',
     provMetricsHeading: 'מדדי דיוק גאודטי',
     provPermitsHeading: 'מצב היתרים ותקן 5281 עדכני (12/2026)',
     provTemplateHeading: 'נוסח פנייה לקבלת גרמושקה והיתרים (ועדת מורדות הכרמל / לאטי)',
@@ -252,7 +252,7 @@ export const TRANSLATIONS = {
     plan1960FilingNote:
       'Preliminary SI 5281 record 5745 reports 190 units, 9 floors and 42,434 m² for the project. Not a building permit. Allocations to plots, buildings and floors are illustrative.',
     satelliteToggle: 'Satellite Imagery Overlay (Esri)',
-    satelliteNote: 'Requires internet; © Esri World Imagery.',
+    satelliteNote: 'Offline ground uses 2021 Sentinel-2 imagery. The Esri overlay requires internet; © Esri World Imagery.',
     visibilityHeading: '3D Scene Layers',
     layer1961: 'Project 1961 (Complex 71087 • 90 / ~107 units)',
     layer1960: 'Project 1960 (Complex 71088 • 160 base / 190 SI 5281)',
@@ -260,7 +260,7 @@ export const TRANSLATIONS = {
     layerPublic: 'Public & Commercial Sites (Plots 801 & 201)',
     layerWalls: 'Limestone Retaining Walls',
     layerOsm: 'Existing OSM buildings (heights partly estimated)',
-    layerTrees: 'Mount Carmel Forest & Trees',
+    layerTrees: 'Trees and Mediterranean scrub (modeled positions)',
     layerBadges: 'Project 1961 Plot Labels',
     layerContextBadges: 'Project 1960 & Civic Labels',
     // Analysis tab
@@ -278,7 +278,7 @@ export const TRANSLATIONS = {
     // Provenance modal
     provTitle: 'Data Sources, Accuracy & Provenance',
     provDisclaimer:
-      'Built strictly from public statutory sources: Plan 355-0578310, XPLAN & Ministry GIS, 1,736 licensed-surveyor spot elevations georeferenced from official 1:1250 zoning sheets, and Copernicus DEM. The 2019 Knafo Klimor appendices are guiding documents and do not replace final building permits.',
+      'Boundaries and rights come from Plan 355-0578310. Terrain combines 1,736 survey spots with Copernicus DEM. Ground color uses 2021 Sentinel-2 imagery; OSM and WorldCover inform the city and vegetation. These sources represent different dates. The 2019 building appendices are guidance, not final permits or sale drawings.',
     provMetricsHeading: 'Geodetic & Model Verification',
     provPermitsHeading: 'Permit and SI 5281 registry snapshot (Dec 2026)',
     provTemplateHeading: 'Hebrew Permit Inquiry Template (Moradot HaCarmel / Lati)',

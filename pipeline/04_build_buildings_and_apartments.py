@@ -18,6 +18,7 @@ from shapely.geometry import LineString, Point, Polygon, shape
 from shapely.ops import triangulate as shp_triangulate, unary_union
 import trimesh
 from section_controls import TRACES, section_line
+from worldcover import CREDIT, MAP_URL, S2_URL
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORK = ROOT / "pipeline" / "work"
@@ -1528,152 +1529,15 @@ def build_retaining_walls(cells: list[dict], terrain: TerrainSampler) -> trimesh
 
 def build_osm_instances(
     osm_local: dict, blueline: list[dict], terrain: TerrainSampler
-) -> tuple[list[dict], trimesh.Trimesh | None]:
-    """
-    Pack existing Tirat Carmel OSM buildings (outside the planned Ayelet HaCarmel site):
-      - Rectangular buildings -> lightweight oriented-box instances for InstancedMesh rendering.
-      - Complex courtyard / L-shaped / campus footprints (MRR inflation > 1.32x or > 2,500 m2,
-        such as the 49-vertex 8,741 m2 school/campus directly west of Ayelet HaCarmel) ->
-        exact Shapely-extruded 3D polygons in osm-complex.glb so no oversized fake gray slabs appear!
-    """
-    bl_union = shape(blueline[0]).buffer(10.0) if blueline else None
-    instances = []
-    complex_meshes = []
-    COL_OSM_WALL = (224, 217, 203, 255)
-    COL_OSM_ROOF = (182, 178, 170, 255)
+) -> tuple[list[dict], trimesh.Scene | None, dict]:
+    from city_mesh import build_city
 
-    for b in osm_local.get("buildings", []):
-        cx, cn = b["centroid"]
-        # Keep buildings within sightline box (especially west Tirat Carmel toward sea!)
-        if not (-2200.0 <= cx <= 350.0 and -1200.0 <= cn <= 1200.0):
-            continue
-        poly = Polygon(b["ring"])
-        if not poly.is_valid:
-            poly = poly.buffer(0)
-        if poly.is_empty or poly.area < 8.0:
-            continue
-        if bl_union is not None and bl_union.contains(Point(cx, cn)):
-            continue
-        mrr = poly.minimum_rotated_rectangle
-        mc = list(mrr.exterior.coords)
-        if len(mc) < 4:
-            continue
-        e1 = (mc[1][0] - mc[0][0], mc[1][1] - mc[0][1])
-        e2 = (mc[2][0] - mc[1][0], mc[2][1] - mc[1][1])
-        len1 = math.hypot(*e1)
-        len2 = math.hypot(*e2)
-        if len1 < 2.5 or len2 < 2.5:
-            continue
-
-        gz = terrain.existing(cx, cn)
-        h = float(b["height_m"])
-        inflation = mrr.area / max(1.0, poly.area)
-
-        if inflation > 1.32 or mrr.area > 2500.0:
-            # Exact polygon extrusion (anchored -3.5m below terrain so sloped campus foundations never float)
-            z_samples = [terrain.existing(float(x), float(n)) for x, n in list(poly.exterior.coords)[::max(1, len(poly.exterior.coords) // 8)]]
-            z_lo = min(z_samples) - 3.5
-            z_top = gz + h
-            simp = poly.simplify(0.4, preserve_topology=True)
-            m_wall = extrude_cad_polygon_3js(simp, z_lo, z_top, COL_OSM_WALL)
-            m_roof = extrude_cad_polygon_3js(simp.buffer(-0.25) if simp.area > 40 else simp, z_top, z_top + 0.35, COL_OSM_ROOF)
-            if m_wall is not None:
-                complex_meshes.append(m_wall)
-            if m_roof is not None:
-                complex_meshes.append(m_roof)
-            continue
-
-        ang = math.atan2(e1[1], e1[0])
-        instances.append({
-            "pos": [round(cx, 1), round(gz + h * 0.5 - 1.0, 1), round(-cn, 1)],
-            "size": [round(len1, 1), round(h + 2.0, 1), round(len2, 1)],
-            "rotY": round(ang, 3),
-            "h": round(h, 1),
-        })
-
-    complex_glb = trimesh.util.concatenate(complex_meshes) if complex_meshes else None
-    return instances, complex_glb
+    return build_city(osm_local, blueline, terrain)
 
 
-def build_carmel_trees(cells: list[dict], cad_trees: list[list[float]], terrain: TerrainSampler) -> list[list[float]]:
-    """
-    Combine REAL georeferenced 4_1.pdf architectural landscape trees (182 trees) +
-    street-side shade trees (Takanon §6.1.א) +
-    Carmel Nature Reserve pine/cypress forest.
-    Tuple format: [x_3js, y_ground, z_3js, crown_radius, total_height, kind]
-      kind: 0 = Aleppo Pine (spreading umbrella), 1 = Mediterranean Cypress (tall conical), 2 = Olive/Oak shade tree
-    """
-    rng = np.random.default_rng(1961)
-    trees: list[list[float]] = []
-
-    green_polys = []
-    reserve_polys = []
-    road_polys = []
-    block_polys = []
-    for c in cells:
-        g = shape(c["geometry_local"])
-        if c["group"] == "nature_reserve":
-            reserve_polys.append(g)
-        elif c["group"] == "open_space":
-            green_polys.append(g)
-        elif c["group"] == "road":
-            road_polys.append(g)
-            block_polys.append(g)
-        elif c["group"] in ("lottery_1961", "lottery_1960", "shay_hai_2421", "shay_hai_2477", "other_residential", "parking", "commercial_public", "public_institution"):
-            block_polys.append(g)
-
-    blocked = unary_union(block_polys).buffer(1.8)
-    roads_union = unary_union(road_polys)
-
-    # 2. Exact CAD landscape trees extracted from 4_1.pdf!
-    for tx, tn, trad in cad_trees:
-        pt = Point(tx, tn)
-        if roads_union.contains(pt):
-            continue
-        z = terrain.proposed(tx, tn)
-        r = float(np.clip(trad, 2.0, 4.2))
-        h = float(r * rng.uniform(1.8, 2.5))
-        kind = 2 if r < 3.0 else 0
-        trees.append([round(tx, 1), round(z, 1), round(-tn, 1), round(r, 1), round(h, 1), kind])
-
-    # 3. Street-side shade trees along Streets 3 & 5 sidewalks (Takanon §6.1.א: shade trees every ~11 m)
-    for c in cells:
-        if c["num"] in ("501", "502"):
-            g = shape(c["geometry_local"])
-            ring = g.exterior
-            for dist in np.arange(8.0, ring.length, 14.0):
-                p = ring.interpolate(dist)
-                if -220 <= p.x <= 260 and -380 <= p.y <= 340:
-                    z = terrain.proposed(p.x, p.y)
-                    trees.append([round(p.x, 1), round(z, 1), round(-p.y, 1), 2.3, 5.4, 2])
-
-    # 4. Lush Carmel Nature Reserve Aleppo pines & cypresses rising east behind Project 1960
-    forest_candidates = []
-    for poly in reserve_polys + green_polys:
-        minx, miny, maxx, maxy = poly.bounds
-        minx, maxx = max(minx, -210.0), min(maxx, 310.0)
-        miny, maxy = max(miny, -460.0), min(maxy, 460.0)
-        if maxx <= minx or maxy <= miny:
-            continue
-        area = max(1.0, (maxx - minx) * (maxy - miny))
-        n_try = min(1300, int(area / 190.0))
-        xs = rng.uniform(minx, maxx, n_try)
-        ns = rng.uniform(miny, maxy, n_try)
-        for x, n in zip(xs, ns):
-            pt = Point(x, n)
-            if poly.contains(pt) and not blocked.contains(pt):
-                z = terrain.proposed(float(x), float(n))
-                kind = 1 if rng.random() < 0.34 else 0
-                h = float(rng.uniform(7.5, 13.0) if kind == 1 else rng.uniform(5.8, 10.5))
-                r = float(rng.uniform(1.6, 2.3) if kind == 1 else rng.uniform(2.6, 4.4))
-                forest_candidates.append([round(float(x), 1), round(z, 1), round(-float(n), 1), round(r, 1), round(h, 1), kind])
-
-    max_forest = max(0, 950 - len(trees))
-    if len(forest_candidates) > max_forest:
-        idx = rng.choice(len(forest_candidates), max_forest, replace=False)
-        forest_candidates = [forest_candidates[i] for i in idx]
-    trees.extend(forest_candidates)
-    return trees
+def build_carmel_trees(cells, cad_trees, terrain: TerrainSampler, osm_local, coastline, osm_instances):
+    from vegetation import place_vegetation
+    return place_vegetation(cells, cad_trees, terrain, osm_local, coastline, osm_instances, OUT_DATA, WORK)
 
 
 def compute_official_section_profiles(terrain: TerrainSampler, cells_by_num: dict[str, dict]) -> list[dict]:
@@ -1818,14 +1682,14 @@ def main() -> int:
     print(f"  Exported retaining-walls.glb: {glb_sizes['retaining-walls.glb']} KB ({len(walls_mesh.faces)} tris)")
 
     # 4. Existing Tirat Carmel OSM buildings (instanced boxes + exact-polygon complex campuses) + Carmel trees
-    osm_inst, osm_complex = build_osm_instances(osm_local, plan_data["blueline_local"], terrain)
+    osm_inst, osm_complex, city_stats = build_osm_instances(osm_local, plan_data["blueline_local"], terrain)
     (OUT_DATA / "osm-buildings.json").write_text(json.dumps(osm_inst, separators=(",", ":")), encoding="utf-8")
     if osm_complex is not None:
         osm_complex_path = OUT_DATA / "osm-complex.glb"
         osm_complex.export(osm_complex_path)
         glb_sizes["osm-complex.glb"] = round(osm_complex_path.stat().st_size / 1024, 1)
-        print(f"  Exported osm-complex.glb: {glb_sizes['osm-complex.glb']} KB ({len(osm_complex.faces)} tris)")
-    trees = build_carmel_trees(cells, cad_data.get("cad_trees", []), terrain)
+        print(f"  Exported osm-complex.glb: {glb_sizes['osm-complex.glb']} KB ({city_stats['exact_footprints']} exact footprints)")
+    trees = build_carmel_trees(cells, cad_data["cad_trees"], terrain, osm_local, terrain_meta["coastline_local_en"], osm_inst)
     (OUT_DATA / "carmel-trees.json").write_text(json.dumps(trees, separators=(",", ":")), encoding="utf-8")
     print(f"[CONTEXT] Exported {len(osm_inst)} instanced OSM buildings + exact complex campuses & {len(trees)} Carmel trees")
 
@@ -1945,6 +1809,7 @@ def main() -> int:
         ],
         "plot_badges": plot_badges,
         "context_buildings": ctx_summaries,
+        "osm_city": city_stats,
         "sections": sections,
         "camera_presets": {
             "overview": {
@@ -2003,6 +1868,17 @@ def main() -> int:
                 "notes_he": "הקרקע הקיימת מחושבת בין נקודות המדידה. הקרקע המוצעת מחושבת לפי שבעה מפלסי רחוב מסומנים. שגיאת התאמת הגיליון היא אופקית ואינה דיוק הגובה.",
             },
             {
+                "layer_he": "צבע קרקע וסיווג כיסוי הקרקע (2021)",
+                "layer_en": "Ground color and land cover (2021)",
+                "confidence": "context_dem",
+                "source": CREDIT,
+                "url": "https://esa-worldcover.org/en/data-access",
+                "source_urls": [MAP_URL, S2_URL],
+                "license_url": "https://creativecommons.org/licenses/by/4.0/",
+                "notes_en": "10 m WorldCover v200 and Sentinel-2 median RGBNIR composite; cropped, reprojected and tone-balanced. Roads, planting and surface grain are illustrative, not features resolved at sub-metre scale.",
+                "notes_he": "סיווג WorldCover v200 ותצלום חציוני של Sentinel-2 ברזולוציה של 10 מ׳, לאחר חיתוך, המרת קואורדינטות והתאמת צבע. הסלילה, הנטיעות ומרקם הקרקע להמחשה.",
+            },
+            {
                 "layer_he": "טופוגרפיה אזורית — הר הכרמל עד חוף הים התיכון",
                 "layer_en": "Regional Terrain — Mount Carmel to Mediterranean Coastline",
                 "confidence": "context_dem",
@@ -2030,13 +1906,25 @@ def main() -> int:
                 "notes_he": "טרם פורסמו גרמושקה וחוברת בחירת דירות של ספייס/לאטי; חלוקת הקומות והחדרים היא הערכה שקופה המוכנה לעדכון עם פרסום ההיתר.",
             },
             {
-                "layer_he": "מבנים קיימים בטירת כרמל (הקשר מערבי)",
-                "layer_en": "Existing Tirat Carmel Buildings (Western Context)",
-                "confidence": "context_dem",
-                "source": "OpenStreetMap contributors (ODbL 1.0)",
+                "layer_he": "טירת כרמל — תכסיות ממופות וגבהים משוערים",
+                "layer_en": "Tirat Carmel — Mapped Footprints and Estimated Heights",
+                "confidence": "scenario_estimate",
+                "source": "© OpenStreetMap contributors (ODbL 1.0); Copernicus DEM GLO-30",
                 "url": "https://www.openstreetmap.org/copyright",
-                "notes_en": f"{len(osm_inst)} western neighborhood buildings used as visual context and sea-view occluder checks.",
-                "notes_he": f"{len(osm_inst)} מבנים קיימים במערב טירת כרמל להקשר חזותי ובדיקת חסימת קו ראייה לים.",
+                "notes_en": (
+                    f"{len(osm_inst)} rectangular + {city_stats['exact_footprints']} exact footprints. "
+                    f"Heights: {city_stats['rendered_height_sources'].get('osm_height', 0)} OSM height tags; "
+                    f"{city_stats['rendered_height_sources'].get('osm_levels', 0)} mapped floor counts × 3.1 m; "
+                    f"{city_stats['rendered_height_sources'].get('glo30_residual', 0)} low-slope GLO-30 roof-to-nearby-ground estimates (not surveyed ground); "
+                    f"{city_stats['rendered_height_sources'].get('class_prior', 0)} type/area defaults. Façades, clay roofs, parapets and solar collectors are illustrative; all stay within the modeled roof height."
+                ),
+                "notes_he": (
+                    f"{len(osm_inst)} מעטפות מלבניות ועוד {city_stats['exact_footprints']} תכסיות בצורתן הממופה. "
+                    f"גבהים: {city_stats['rendered_height_sources'].get('osm_height', 0)} לפי תג גובה ב־OSM; "
+                    f"{city_stats['rendered_height_sources'].get('osm_levels', 0)} לפי מספר קומות כפול 3.1 מ׳; "
+                    f"{city_stats['rendered_height_sources'].get('glo30_residual', 0)} לפי הפרש גובה ב־GLO-30 ביחס לקרקע סמוכה בשיפוע נמוך (לא מדידה); "
+                    f"{city_stats['rendered_height_sources'].get('class_prior', 0)} לפי סוג וגודל המבנה בלבד. החזיתות, גגות הרעפים, המעקות וקולטי השמש להמחשה ואינם חורגים מגובה הגג במודל."
+                ),
             },
         ],
     }

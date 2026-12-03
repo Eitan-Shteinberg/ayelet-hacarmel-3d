@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 import numpy as np
 import requests
 import tifffile
+from worldcover import fetch_worldcover
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RAW_DIR = ROOT / "pipeline" / "raw"
@@ -335,61 +336,84 @@ def fetch_copernicus_dem(provenance: dict) -> None:
     }
 
 
+OSM_BBOX = [32.735, 34.946, 32.770, 34.988]  # south, west, north, east
+
+
 def fetch_osm_context(provenance: dict) -> None:
-    out_path = RAW_DIR / "osm-tirat-carmel.json"
-    if out_path.exists() and out_path.stat().st_size > 5000:
-        print(f"[OSM] Cached {out_path.name} ({out_path.stat().st_size:,} bytes)")
-        return
-    print("[OSM] Querying Overpass API for existing Tirat Carmel buildings & roads...")
-    # Focus box covering western existing neighborhood, Ma'ale HaCarmel, and approach roads
-    bbox = "32.742,34.956,32.764,34.985"
-    query = f"""
-    [out:json][timeout:60];
-    (
-      way["building"]({bbox});
-      way["highway"~"residential|secondary|tertiary|primary|unclassified|service|footway|path"]({bbox});
-      way["natural"="coastline"](32.728,34.935,32.775,34.970);
-    );
-    out body;
-    >;
-    out skel qt;
-    """
+    out = RAW_DIR / "osm-tirat-carmel.json"
+    south, west, north, east = OSM_BBOX
+    bounds = {"minlat": south, "minlon": west, "maxlat": north, "maxlon": east}
+
+    def record(data):
+        provenance["sources"][out.name] = {
+            **data["city_source"], "element_count": len(data["elements"]),
+            "license": "ODbL 1.0 (OpenStreetMap contributors)",
+            "sha256": sha256_file(out), "bytes": out.stat().st_size, "status": "ok",
+        }
+
+    if out.exists():
+        cached = json.loads(out.read_text(encoding="utf-8"))
+        if (cached.get("bounds") == bounds and cached.get("city_source", {}).get("schema") == 3
+                and cached["city_source"].get("bbox_swne") == OSM_BBOX):
+            record(cached)
+            print(f"[OSM] Cached expanded extract: {len(cached['elements']):,} elements")
+            return
+
+    # Map API returns all feature classes (including Route 4, parks, pitches and woods).
+    # Overpass fallback requests the same thematic classes, with relation members and nodes.
+    bbox = ",".join(map(str, OSM_BBOX))
+    query = f"""[out:json][timeout:60];(
+      nwr[building]({bbox});way[highway]({bbox});nwr[leisure]({bbox});nwr[landuse]({bbox});
+      nwr[natural]({bbox});nwr[amenity=parking]({bbox});
+    );(._;>>;);out body qt;"""
     endpoints = [
+        f"https://api.openstreetmap.org/api/0.6/map.json?bbox={west},{south},{east},{north}",
         "https://overpass-api.de/api/interpreter",
         "https://overpass.kumi.systems/api/interpreter",
-        "https://api.openstreetmap.org/api/0.6/map.json?bbox=34.956,32.742,34.985,32.764",
     ]
-    last_err = None
-    osm_headers = {
-        "User-Agent": "AyeletHaCarmel3D/1.0 (+https://github.com/Eitan-Shteinberg/ayelet-hacarmel-3d)",
-        "Accept": "application/json, */*",
-    }
+    headers = {"User-Agent": "AyeletHaCarmel3D/1.0 (+https://github.com/Eitan-Shteinberg/ayelet-hacarmel-3d)"}
     for ep in endpoints:
         try:
-            r = (requests.get(ep, headers=osm_headers, timeout=75) if "map.json?" in ep
-                 else requests.post(ep, data={"data": query}, headers=osm_headers, timeout=75))
+            r = (requests.get(ep, headers=headers, timeout=(10, 70)) if "map.json?" in ep
+                 else requests.post(ep, data={"data": query}, headers=headers, timeout=(10, 70)))
             r.raise_for_status()
             data = r.json()
-            elems = data.get("elements", [])
-            if not any(el.get("tags", {}).get("building") for el in elems):
-                raise ValueError("OSM response contains no buildings")
-            out_path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-            print(f"  OK from {ep}: {len(elems)} OSM elements")
-            provenance["sources"]["osm-tirat-carmel.json"] = {
-                "url": ep,
-                "acquired_utc": datetime.now(timezone.utc).isoformat(),
-                "element_count": len(elems),
-                "license": "ODbL 1.0 (OpenStreetMap contributors)",
-                "bytes": out_path.stat().st_size,
-                "sha256": sha256_file(out_path),
-                "status": "ok",
-            }
+            tags = [el.get("tags", {}) for el in data.get("elements", [])]
+            if (data.get("remark") or not any(t.get("building") for t in tags)
+                    or not any(t.get("highway") and t.get("ref") == "4" for t in tags)):
+                raise ValueError("Incomplete OSM response: expected buildings and mapped Route 4")
+            # /map includes intersecting ways in full, but only references to other
+            # members of multipolygons. Complete thematic rings, never entire route
+            # networks / administrative boundaries; stage 02 clips the resulting areas.
+            indexed = {(el["type"], el["id"]): el for el in data["elements"]}
+            relation_urls = []
+            for el in data["elements"]:
+                tags = el.get("tags", {})
+                if (tags.get("type") != "multipolygon" or not
+                        ({"building", "leisure", "landuse", "natural"} & tags.keys() or tags.get("amenity") == "parking")):
+                    continue
+                if all(("way", m["ref"]) in indexed for m in el["members"] if m["type"] == "way"):
+                    continue
+                url = f"https://api.openstreetmap.org/api/0.6/relation/{el['id']}/full.json"
+                full = requests.get(url, headers=headers, timeout=(10, 45))
+                full.raise_for_status()
+                for member in full.json()["elements"]:
+                    indexed[member["type"], member["id"]] = member
+                relation_urls.append(url)
+            data["elements"] = list(indexed.values())
+            data["bounds"] = bounds
+            data["city_source"] = {"schema": 3, "url": ep, "bbox_swne": OSM_BBOX,
+                                   "completed_relations": relation_urls,
+                                   "acquired_utc": datetime.now(timezone.utc).isoformat()}
+            pending = out.with_suffix(".pending")
+            pending.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+            pending.replace(out)
+            record(data)
+            print(f"[OSM] {len(data['elements']):,} elements from {ep}")
             return
         except (requests.RequestException, ValueError) as exc:
-            last_err = exc
             print(f"  WARN: {ep} failed: {exc}")
-            time.sleep(2)
-    raise RuntimeError("Unable to acquire required OSM context") from last_err
+    raise RuntimeError("Unable to acquire expanded OSM context; the previous cache was not replaced")
 
 
 def main() -> int:
@@ -403,6 +427,7 @@ def main() -> int:
     fetch_vectors(provenance)
     fetch_files(provenance)
     fetch_copernicus_dem(provenance)
+    fetch_worldcover(WORK_DIR, provenance)
     fetch_osm_context(provenance)
 
     prov_path = WORK_DIR / "provenance-raw.json"

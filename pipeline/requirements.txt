@@ -1,5 +1,5 @@
 pyproj>=3.7
-shapely>=2.0
+shapely>=2.1
 tifffile>=2024.12
 pymupdf>=1.25
 pdfplumber>=0.11
