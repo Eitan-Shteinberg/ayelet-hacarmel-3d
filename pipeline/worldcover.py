@@ -70,7 +70,7 @@ def sample_cog(session, url, lon, lat, bands):
 
 def fetch_worldcover(work, provenance):
     xs = np.arange(-3500, 2001, 10, dtype=np.int16)
-    ns = np.arange(-2200, 2201, 10, dtype=np.int16)
+    ns = np.arange(-2200, 2241, 10, dtype=np.int16)
     xx, nn = np.meshgrid(xs.astype(float), ns.astype(float))
     lon, lat = Transformer.from_crs(2039, 4326, always_xy=True).transform(xx+198193, nn+739794)
     with requests.Session() as session:

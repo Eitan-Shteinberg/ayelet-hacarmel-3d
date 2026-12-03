@@ -1,4 +1,4 @@
-"""Bounded OSM city features and conservative building-height attribution."""
+"""Bounded OSM/Overture city features and conservative building-height attribution."""
 from __future__ import annotations
 
 from collections import Counter
@@ -6,7 +6,7 @@ import re
 
 import numpy as np
 from scipy.spatial import cKDTree
-from shapely import STRtree, get_parts, make_valid, points, set_precision
+from shapely import STRtree, from_wkb, get_parts, make_valid, points, set_precision, transform
 from shapely.geometry import LineString, MultiPolygon, Polygon, box, mapping
 from shapely.ops import linemerge, polygonize, unary_union
 
@@ -43,6 +43,8 @@ def area_rel(rel, way_lines):
 def valid_polygons(geom):
     if not geom.is_valid:
         geom = make_valid(geom)
+    if geom.geom_type == "GeometryCollection":
+        return [p for g in geom.geoms for p in valid_polygons(g)]
     return [p for p in get_parts(geom) if p.geom_type == "Polygon" and not p.is_empty]
 
 
@@ -66,9 +68,141 @@ def class_height(btype, area):
         return 3.5
     if btype in ("apartments", "residential"):
         return 12.0
-    if btype in ("hospital", "school", "public", "commercial", "office"):
+    if btype in ("hospital", "school", "public", "commercial", "office", "library", "post_office"):
         return 10.5
     return 6.8 if area < 220 else 9.0
+
+
+def overture_height(record):
+    for key, scale, label in (("height", 1, "overture_height"), ("num_floors", 3.1, "overture_floors")):
+        value = record.get(key)
+        if value is not None and np.isfinite(value) and value > 0:
+            return round(value * scale, 2), label
+    return None, None
+
+
+def footprint(oid, poly, btype, name, source, h, h_source):
+    b = {"id": oid, "name": name or "", "btype": btype, "footprint_source": source,
+         "height_m": h, "height_source": h_source, "area_m2": round(poly.area, 1),
+         "centroid": np.round(poly.centroid.coords[0], 2).tolist(), "ring": list(poly.exterior.coords)}
+    if poly.interiors:
+        b["holes"] = [list(r.coords) for r in poly.interiors]
+    return b
+
+
+def osm_ref(oid):
+    return f"r{oid.split('/')[1]}" if str(oid).startswith("relation/") else f"w{oid}"
+
+
+def apply_overture_attributes(b, rec, counts, *, matched):
+    cls = rec.get("class")
+    if cls:
+        if not matched or b.get("btype") in (None, "yes", "building"):
+            b.update(btype=cls, class_source="overture")
+            counts["matched_class_refined" if matched else "added_with_class"] += 1
+        elif b["btype"] == cls:
+            counts["matched_class_agrees_with_osm"] += 1
+        else:
+            counts["osm_class_retained_on_conflict"] += 1
+    shape = rec.get("roof_shape")
+    if shape:
+        if b.get("roof_shape") and b["roof_shape"] != shape:
+            counts["osm_roof_shape_retained_on_conflict"] += 1
+            return
+        if not b.get("roof_shape"):
+            b.update(roof_shape=shape, roof_shape_source="overture")
+            counts["roof_shape_from_overture"] += 1
+        for field in ("roof_height", "roof_orientation", "roof_direction"):
+            if rec.get(field) is not None:
+                b[field] = rec[field]
+
+
+def fuse_overture(buildings, footprints, candidates):
+    """Keep mapped OSM identities. Transfer attributes only on reciprocal, strong 1:1 overlap.
+
+    A shared edge/sliver is not a match. Substantial partial overlaps, conflicting
+    upstream IDs or splits/merges are withheld, not copied onto the nearest shape.
+    """
+    osm_tree = STRtree(footprints)
+    ovs = [p for _, _, p in candidates]
+    ov_tree = STRtree(ovs)
+    known_refs = {b["osm_ref"] for b in buildings}
+    pairs, inverse, distinct, decisions = [], Counter(), Counter(), Counter()
+    osm_count = len(buildings)
+
+    def overlaps(poly, tree, polys):
+        hits = []
+        for i in tree.query(poly, predicate="intersects"):
+            q = polys[i]
+            shared = poly.intersection(q).area
+            if shared > max(2, .10 * min(poly.area, q.area)):
+                hits.append((i, shared / (poly.area + q.area - shared)))
+        return hits
+
+    for _, _, poly in candidates:
+        hits = overlaps(poly, osm_tree, footprints)
+        inverse.update(i for i, _ in hits)
+        pairs.append(hits)
+    available = Counter()
+    for j, ((rec, oid, poly), hits) in enumerate(zip(candidates, pairs)):
+        sources = rec["sources"]
+        refs = {s["record_id"].split("@")[0] for s in sources
+                if s.get("dataset") == "OpenStreetMap" and s.get("record_id") and not s.get("property")}
+        h, source = overture_height(rec)
+        if hits:
+            if len(hits) != 1 or inverse[hits[0][0]] != 1 or hits[0][1] < .65:
+                decisions["ambiguous_or_partial_overlap_withheld"] += 1
+                continue
+            b = buildings[hits[0][0]]
+            if refs and refs != {b["osm_ref"]}:
+                decisions["upstream_identity_conflict_withheld"] += 1
+                continue
+            b["overture_id"] = rec["id"]
+            apply_overture_attributes(b, rec, available, matched=True)
+            if source:
+                available["one_to_one_with_height_or_floors"] += 1
+            if b["height_source"] is None and source:
+                b.update(height_m=h, height_source=source)
+                available["height_or_floors_transferred_to_osm"] += 1
+            if b["height_m"] is not None and b["height_m"] >= 35:
+                b["overture_evidence"] = {"id": rec["id"], "height": rec.get("height"),
+                                          "num_floors": rec.get("num_floors"), "sources": sources}
+            decisions["one_to_one_matches"] += 1
+            continue
+        if known_refs.intersection(refs):
+            decisions["upstream_identity_conflict_withheld"] += 1
+            continue
+        # A mutually overlapping pair of additions is not evidence for two
+        # separate masses. Withhold both rather than inventing a winner by order.
+        if any(i != j for i, _ in overlaps(poly, ov_tree, ovs)):
+            decisions["overlapping_overture_additions_withheld"] += 1
+            continue
+        b = footprint(oid, poly, rec.get("class") or rec.get("subtype") or "yes", rec.get("name"),
+                      "overture", h, source)
+        apply_overture_attributes(b, rec, available, matched=False)
+        b["overture_id"] = rec["id"]
+        if h is not None and h >= 35:
+            b["overture_evidence"] = {"id": rec["id"], "height": rec.get("height"),
+                                      "num_floors": rec.get("num_floors"), "sources": sources}
+        datasets = sorted({s["dataset"] for s in sources})
+        distinct.update(datasets)
+        if source:
+            available["distinct_additions_with_height_or_floors"] += 1
+        b["upstream"] = datasets
+        if refs:
+            b["upstream_osm_refs"] = sorted(refs)
+        buildings.append(b)
+        footprints.append(poly)
+        decisions["distinct_added"] += 1
+    return {"osm_footprints": osm_count, "eligible_overture_components": len(candidates),
+            "decisions": dict(decisions), "added_by_upstream_dataset": dict(distinct),
+            "overture_attribute_use": {k: available[k] for k in ("one_to_one_with_height_or_floors",
+                                      "height_or_floors_transferred_to_osm", "distinct_additions_with_height_or_floors",
+                                      "matched_class_refined", "added_with_class", "matched_class_agrees_with_osm",
+                                      "osm_class_retained_on_conflict", "roof_shape_from_overture",
+                                      "osm_roof_shape_retained_on_conflict")},
+            "match_policy": "1:1 IoU >= 0.65; overlaps > max(2 m², 10% of smaller area) participate. "
+                            "No transfer across ambiguous overlaps or conflicting OSM identities."}
 
 
 class RoofRelief:
@@ -129,7 +263,7 @@ class RoofRelief:
         return (h, coef), None
 
 
-def local_context(raw, project, origin, dem):
+def local_context(raw, project, origin, dem, overture):
     info = raw["city_source"]
     s, w, n, e = info["bbox_swne"]
     ids, ll = zip(*[(el["id"], (el["lon"], el["lat"])) for el in raw["elements"] if el["type"] == "node"])
@@ -151,15 +285,18 @@ def local_context(raw, project, origin, dem):
         polys = valid_polygons(geom)
         name = tags.get("name:he") or tags.get("name", "")
         if tags.get("building") not in (None, "no"):
-            for poly in polys:
+            for idx, poly in enumerate(polys):
                 if poly.area < 15 or not poly.intersects(clip):
                     continue
                 h, source = tagged_height(tags)
-                b = {"id": oid, "name": name, "btype": tags["building"], "height_m": h, "height_source": source,
-                     "area_m2": round(poly.area, 1), "centroid": np.round(poly.centroid.coords[0], 2).tolist(),
-                     "ring": list(poly.exterior.coords)}
-                if poly.interiors:
-                    b["holes"] = [list(r.coords) for r in poly.interiors]
+                b = footprint(oid if idx == 0 else f"{oid}/part/{idx+1}", poly, tags["building"], name, "osm", h, source)
+                b["osm_ref"] = osm_ref(oid)
+                if tags["building"] not in ("yes", "building"):
+                    b["class_source"] = "osm"
+                if tags.get("roof:shape"):
+                    b.update(roof_shape=tags["roof:shape"], roof_shape_source="osm")
+                if h is not None and h >= 35:
+                    b["osm_evidence"] = {k: tags[k] for k in ("height", "building:levels") if k in tags}
                 buildings.append(b)
                 footprints.append(poly)
         kind = area_kind(tags)
@@ -191,7 +328,33 @@ def local_context(raw, project, origin, dem):
                                   "name": tags.get("name:he") or tags.get("name", ""),
                                   "coords": np.round(part.coords, 2).tolist()})
 
-    relief = RoofRelief(dem, project, origin, footprints, clip.bounds)
+    ov_clip = box(*overture["source"]["bbox_wsen"])
+    ov_local = Polygon(project_local(ov_clip.exterior.coords))
+    candidates, skipped = [], Counter()
+    for rec in overture["records"]:
+        geom = from_wkb(rec["wkb"])
+        if rec.get("is_underground"):
+            skipped["underground_rows"] += 1
+            continue
+        parts = valid_polygons(geom)
+        if not parts:
+            raise ValueError(f"No polygon in Overture building {rec['id']}")
+        for idx, part in enumerate(parts):
+            if not part.intersects(ov_clip):
+                skipped["outside_exact_roi_components"] += 1
+                continue
+            projected_parts = valid_polygons(transform(part, project_local))
+            if not projected_parts:
+                skipped["collapsed_on_cm_grid_components"] += 1
+            for sub, poly in enumerate(projected_parts):
+                if poly.area < 15:
+                    skipped["under_15m2_components"] += 1
+                    continue
+                oid = "overture/" + rec["id"] + (f"/part/{idx+1}" if idx else "") + (f"/piece/{sub+1}" if sub else "")
+                candidates.append((rec, oid, poly))
+    fusion = fuse_overture(buildings, footprints, candidates)
+    fusion["component_exclusions"] = dict(skipped)
+    relief = RoofRelief(dem, project, origin, footprints, clip.union(ov_local).bounds)
     rejected = Counter()
     for b, poly in zip(buildings, footprints):
         if b["height_source"]:
@@ -204,7 +367,8 @@ def local_context(raw, project, origin, dem):
         else:
             b.update(height_m=class_height(b["btype"], poly.area), height_source="class_prior")
             rejected[reason] += 1
-    return {"source": info, "buildings": buildings, "roads": roads, "green_areas": green, "exclusion_areas": excluded,
+    return {"source": {**info, "overture": overture["source"], "fusion": fusion},
+            "buildings": buildings, "roads": roads, "green_areas": green, "exclusion_areas": excluded,
             "dsm_rejections": dict(rejected)}
 
 

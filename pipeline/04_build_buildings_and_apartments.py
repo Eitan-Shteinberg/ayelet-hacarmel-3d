@@ -15,10 +15,11 @@ from datetime import datetime, timezone
 import numpy as np
 from scipy.interpolate import RegularGridInterpolator
 from shapely.geometry import LineString, Point, Polygon, shape
-from shapely.ops import triangulate as shp_triangulate, unary_union
 import trimesh
+from context_meshes import REGISTRY_8391
 from section_controls import TRACES, section_line
 from worldcover import CREDIT, MAP_URL, S2_URL
+from infrastructure import export_infrastructure, PROVENANCE as INFRA_PROVENANCE
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORK = ROOT / "pipeline" / "work"
@@ -135,125 +136,6 @@ def fit_substructure(volumes):
     return [v for v in keep if v["kind"] != "foundation"] + foundations
 
 
-def make_oriented_box(
-    cx: float,
-    cn: float,
-    angle_rad: float,
-    u_min: float,
-    u_max: float,
-    v_min: float,
-    v_max: float,
-    z_bot: float,
-    z_top: float,
-    rgba: tuple[int, int, int, int],
-) -> trimesh.Trimesh:
-    """Create an oriented 3D box in Three.js coordinates (X=E-E0, Y=Z, Z=-(N-N0))."""
-    du = u_max - u_min
-    dv = v_max - v_min
-    dz = z_top - z_bot
-    uc = 0.5 * (u_min + u_max)
-    vc = 0.5 * (v_min + v_max)
-    zc = 0.5 * (z_bot + z_top)
-
-    # Box in local (u, y, -v)
-    mesh = trimesh.creation.box(extents=[du, dz, dv])
-    # Transform local (u, y, w=-v) to world (X=E, Y=Z, Z=-N)
-    # In world 2D: X = cx + u*cos(a) - v*sin(a), N = cn + u*sin(a) + v*cos(a)
-    # So Z_3js = -N = -cn - u*sin(a) - v*cos(a) = -cn - u*sin(a) + w*cos(a)
-    # With w = -v: X = cx + u*cos(a) + w*sin(a), Z_3js = -cn - u*sin(a) + w*cos(a)
-    # That's a standard Y-axis rotation by +angle_rad!
-    ca, sa = math.cos(angle_rad), math.sin(angle_rad)
-    wx, wn = local_to_world_2d(cx, cn, angle_rad, uc, vc)
-
-    T = np.eye(4, dtype=np.float64)
-    T[0, 0] = ca
-    T[0, 2] = sa
-    T[2, 0] = -sa
-    T[2, 2] = ca
-    T[0, 3] = wx
-    T[1, 3] = zc
-    T[2, 3] = -wn
-    mesh.apply_transform(T)
-    mesh.visual.vertex_colors = np.tile(np.array(rgba, dtype=np.uint8), (len(mesh.vertices), 1))
-    return mesh
-
-
-def make_vaulted_roof(
-    cx: float,
-    cn: float,
-    angle_rad: float,
-    u_min: float,
-    u_max: float,
-    v_min: float,
-    v_max: float,
-    z_base: float,
-    arch_height: float,
-    rgba: tuple[int, int, int, int],
-    segments: int = 8,
-) -> trimesh.Trimesh:
-    """Create the curved barrel-vaulted roof cap seen in Sections 3-3..6-6 (4_3.pdf) & Knafo Klimor render."""
-    du = u_max - u_min
-    dv = v_max - v_min
-    uc = 0.5 * (u_min + u_max)
-    vc = 0.5 * (v_min + v_max)
-
-    # Profile along u (from -du/2 to +du/2): asymmetric gentle Carmel arch peaking slightly toward east/back
-    ts = np.linspace(0.0, 1.0, segments + 1)
-    us = -0.5 * du + ts * du
-    ys = arch_height * np.sin(np.pi * ts) ** 0.85 * (0.75 + 0.35 * ts)
-    # Extrude along w = -v from -dv/2 to +dv/2
-    verts = []
-    # Bottom + top profile at front (w=-dv/2) and back (w=+dv/2)
-    n_prof = len(us)
-    for w in (-0.5 * dv, 0.5 * dv):
-        for u_val, y_val in zip(us, ys):
-            verts.append([u_val, y_val, w])
-        # Base closing vertices
-        verts.append([us[-1], 0.0, w])
-        verts.append([us[0], 0.0, w])
-
-    verts_arr = np.array(verts, dtype=np.float64)
-    stride = n_prof + 2
-    faces = []
-    # Top arched shell
-    for i in range(n_prof - 1):
-        a, b = i, i + 1
-        c, d = stride + i, stride + i + 1
-        faces.append([a, d, b])
-        faces.append([a, c, d])
-    # End gable caps (fan from base center)
-    for side in (0, 1):
-        off = side * stride
-        b_right = off + n_prof
-        b_left = off + n_prof + 1
-        for i in range(n_prof - 1):
-            if side == 0:
-                faces.append([b_left, off + i, off + i + 1])
-            else:
-                faces.append([b_left, off + i + 1, off + i])
-        if side == 0:
-            faces.append([b_left, off + n_prof - 1, b_right])
-        else:
-            faces.append([b_left, b_right, off + n_prof - 1])
-
-    mesh = trimesh.Trimesh(vertices=verts_arr, faces=np.array(faces, dtype=np.int32), process=True)
-    trimesh.repair.fix_normals(mesh)
-
-    ca, sa = math.cos(angle_rad), math.sin(angle_rad)
-    wx, wn = local_to_world_2d(cx, cn, angle_rad, uc, vc)
-    T = np.eye(4, dtype=np.float64)
-    T[0, 0] = ca
-    T[0, 2] = sa
-    T[2, 0] = -sa
-    T[2, 2] = ca
-    T[0, 3] = wx
-    T[1, 3] = z_base
-    T[2, 3] = -wn
-    mesh.apply_transform(T)
-    mesh.visual.vertex_colors = np.tile(np.array(rgba, dtype=np.uint8), (len(mesh.vertices), 1))
-    return mesh
-
-
 def plot_local_extents(poly: Polygon, angle_rad: float) -> tuple[float, float, float, float, float, float]:
     """Return (cx, cn, u_min, u_max, v_min, v_max) of a plot polygon in its principal (East-ish u, North-ish v) frame."""
     c = poly.centroid
@@ -281,85 +163,6 @@ def cad_uv_extents(cad_plot: dict | None, cx: float, cn: float, angle_rad: float
     if not us:
         return None
     return min(us), max(us), min(vs), max(vs)
-
-
-def extrude_cad_polygon_3js(poly_itm: Polygon, z_bot: float, z_top: float, rgba: tuple[int, int, int, int]) -> trimesh.Trimesh | None:
-    """
-    Pure-Shapely + NumPy exact 3D extrusion of any concave Shapely polygon in local ITM (E-E0, N-N0)
-    directly into right-handed Y-up Three.js coordinates (X=E, Y=Z, Z=-N) without mapbox-earcut.
-    """
-    if poly_itm.is_empty or poly_itm.area < 4.0:
-        return None
-    p = poly_itm.simplify(0.3, preserve_topology=True)
-    if not p.is_valid:
-        p = p.buffer(0)
-    geoms = [p] if isinstance(p, Polygon) else list(p.geoms)
-    parts = []
-
-    for g in geoms:
-        if not isinstance(g, Polygon) or g.area < 4.0:
-            continue
-        # Ensure CCW exterior ring in (x, n)
-        ext = list(g.exterior.coords)[:-1]
-        if len(ext) < 3:
-            continue
-        # Signed area in 2D
-        area2 = sum(ext[i][0] * ext[(i + 1) % len(ext)][1] - ext[(i + 1) % len(ext)][0] * ext[i][1] for i in range(len(ext)))
-        if area2 < 0:
-            ext = ext[::-1]
-
-        verts = []
-        faces = []
-
-        # 1) Vertical side walls around perimeter
-        n_ring = len(ext)
-        for i in range(n_ring):
-            x0, n0 = ext[i]
-            x1, n1 = ext[(i + 1) % n_ring]
-            base_idx = len(verts)
-            verts.extend([
-                [x0, z_bot, -n0],
-                [x1, z_bot, -n1],
-                [x1, z_top, -n1],
-                [x0, z_top, -n0],
-            ])
-            faces.append([base_idx, base_idx + 1, base_idx + 2])
-            faces.append([base_idx, base_idx + 2, base_idx + 3])
-
-        # 2) Top & bottom caps via Shapely Delaunay triangulation filtered strictly inside polygon
-        # Densify long edges slightly so concave boomerang triangulation is exact
-        dense_ring = []
-        for i in range(n_ring):
-            x0, n0 = ext[i]
-            x1, n1 = ext[(i + 1) % n_ring]
-            L = math.hypot(x1 - x0, n1 - n0)
-            steps = max(1, int(math.ceil(L / 4.0)))
-            for s in range(steps):
-                t = s / steps
-                dense_ring.append((x0 + (x1 - x0) * t, n0 + (n1 - n0) * t))
-        dense_poly = Polygon(dense_ring)
-        if not dense_poly.is_valid:
-            dense_poly = dense_poly.buffer(0)
-        for tri in shp_triangulate(dense_poly):
-            if dense_poly.contains(tri.representative_point()):
-                tc = list(tri.exterior.coords)[:3]
-                # Check winding in (X=x, Z=-n) so top cap normal faces +Y
-                p0, p1, p2 = tc[0], tc[1], tc[2]
-                v1x, v1z = p1[0] - p0[0], -(p1[1] - p0[1])
-                v2x, v2z = p2[0] - p0[0], -(p2[1] - p0[1])
-                cross_y = v1z * v2x - v1x * v2z
-                if cross_y < 0:
-                    p1, p2 = p2, p1
-                bi = len(verts)
-                verts.extend([[p0[0], z_top, -p0[1]], [p1[0], z_top, -p1[1]], [p2[0], z_top, -p2[1]]])
-                faces.append([bi, bi + 1, bi + 2])
-
-        if faces:
-            m = trimesh.Trimesh(vertices=np.array(verts, dtype=np.float32), faces=np.array(faces, dtype=np.int32), process=False)
-            m.visual.vertex_colors = np.tile(np.array(rgba, dtype=np.uint8), (len(m.vertices), 1))
-            parts.append(m)
-
-    return trimesh.util.concatenate(parts) if parts else None
 
 
 def build_project_1961_architecture(
@@ -1234,297 +1037,14 @@ def build_project_1960_architecture(
     }
 
 
-def build_context_building_meshes(
-    cells: list[dict],
-    cad_plots: dict[str, dict],
-    terrain: TerrainSampler,
-) -> tuple[dict[str, trimesh.Trimesh], list[dict]]:
-    """
-    Build CAD-anchored architectural GLB meshes for:
-      1) Project 1960 (Plots 29-37, including Double Plot 33 = 2 x O16-UP twin bars!)
-      2) Other Planned Residential (Shay-Hai 2421 & 2477, plus Plots 2, 12, 24, 25)
-      3) Exact CAD-extruded Public & Commercial Landmarks (Plot 801 boomerang & Plot 201 wedge!)
-    Includes architectural window glazing bands, stepped garden terrace decks, and vaulted roofs.
-    """
-    meshes_1960 = []
-    meshes_other_planned = []
-    meshes_public = []
-    context_summaries = []
-
-    FLOOR_H = 3.20
-
-    # Refined realistic Mediterranean architectural palettes (distinct & colorblind-safe!)
-    COL_1960_WALL = (244, 236, 222, 255)    # Warm Jerusalem limestone plaster
-    COL_1960_PODIUM = (196, 174, 140, 255)  # Warm dressed Carmel stone podium
-    COL_1960_ROOF = (182, 118, 66, 255)     # Warm Mediterranean terracotta-amber vaulted roof
-    COL_1960_GLASS = (54, 82, 106, 255)     # Tinted recessed glazing strip
-    COL_1960_GREEN = (112, 148, 86, 255)    # Planted parking roof garden
-
-    COL_OTHER_WALL = (224, 228, 232, 255)   # Subtle cool architectural off-white
-    COL_OTHER_PODIUM = (164, 172, 182, 255) # Cool stone base
-    COL_OTHER_ROOF = (128, 138, 152, 255)   # Zinc-slate vaulted roof
-    COL_OTHER_GLASS = (62, 86, 108, 255)
-
-    COL_PUB_WALL = (232, 238, 236, 255)     # Civic dressed limestone
-    COL_PUB_ACCENT = (42, 132, 130, 255)    # Teal civic accent & colonnade frieze
-    COL_PUB_GLASS = (46, 86, 104, 255)      # Glazed commercial storefront / atrium
-
-    for cell in cells:
-        num = cell["num"]
-        grp = cell["group"]
-        if grp in ("lottery_1961", "lottery_1960"):
-            continue
-
-        poly = shape(cell["geometry_local"])
-        angle_rad = math.radians(cell["ew_angle_deg"])
-        cx, cn, u_min, u_max, v_min, v_max = plot_local_extents(poly, angle_rad)
-
-        cad_ext = cad_uv_extents(cad_plots.get(num), cx, cn, angle_rad)
-        if cad_ext is not None:
-            cu0, cu1, cv0, cv1 = cad_ext
-        else:
-            cu0, cu1 = u_min + 4.0, u_max - 4.0
-            cv0, cv1 = v_min + 4.0, v_max - 4.0
-        cad_depth = max(14.0, cu1 - cu0)
-        cad_width = max(14.0, cv1 - cv0)
-        cad_vc = 0.5 * (cv0 + cv1)
-
-        wx_w, wn_w = local_to_world_2d(cx, cn, angle_rad, cu0, cad_vc)
-        wx_c, wn_c = local_to_world_2d(cx, cn, angle_rad, 0.5 * (cu0 + cu1), cad_vc)
-        z_west = terrain.proposed(wx_w, wn_w)
-        z_center = terrain.proposed(wx_c, wn_c)
-
-        if grp in ("lottery_1960", "shay_hai_2421", "shay_hai_2477", "other_residential") and "rights" in cell:
-            rights = cell["rights"]
-            proto = rights["prototype"]
-            is_1960 = (grp == "lottery_1960")
-            target_list = meshes_1960 if is_1960 else meshes_other_planned
-            c_wall = COL_1960_WALL if is_1960 else COL_OTHER_WALL
-            c_pod = COL_1960_PODIUM if is_1960 else COL_OTHER_PODIUM
-            c_roof = COL_1960_ROOF if is_1960 else COL_OTHER_ROOF
-            c_glass = COL_1960_GLASS if is_1960 else COL_OTHER_GLASS
-
-            n_bldgs = rights["buildings_illustrated"]
-            if n_bldgs == 2:
-                gap_mid = 8.0
-                bldg_half_v = (cad_width - gap_mid) * 0.25
-                v_centers = [cv1 - bldg_half_v, cv0 + bldg_half_v]
-            else:
-                v_centers = [cad_vc]
-                bldg_half_v = 0.5 * cad_width
-
-            peak_z = z_center
-            for v_ctr in v_centers:
-                bx_w, bn_w = local_to_world_2d(cx, cn, angle_rad, cu0, v_ctr)
-                gz_w = terrain.proposed(bx_w, bn_w)
-
-                if rights["step_dir"] == "UP":
-                    n_levels = rights["units_per_bldg"] // 2
-                    podium_y0 = gz_w - 0.5
-                    datum_z = podium_y0 + 3.2
-                    # Ground anchor + stone parking podium + green deck roof
-                    target_list.append(make_oriented_box(
-                        cx, cn, angle_rad, cu0 - 1.5, cu1 + 1.0, v_ctr - bldg_half_v, v_ctr + bldg_half_v,
-                        gz_w - 4.2, podium_y0, c_pod,
-                    ))
-                    target_list.append(make_oriented_box(
-                        cx, cn, angle_rad, cu0 - 1.5, cu0 + 0.45 * cad_depth, v_ctr - bldg_half_v, v_ctr + bldg_half_v,
-                        podium_y0, datum_z, c_pod,
-                    ))
-                    target_list.append(make_oriented_box(
-                        cx, cn, angle_rad, cu0 - 1.0, cu0 + 0.42 * cad_depth, v_ctr - bldg_half_v + 0.6, v_ctr + bldg_half_v - 0.6,
-                        datum_z, datum_z + 0.18, COL_1960_GREEN,
-                    ))
-                    gap = 2.8 if proto == "O16-UP" else 2.2
-                    prev_ctx_u1 = cu0 + 0.45 * cad_depth
-                    for f_i in range(n_levels):
-                        frac = f_i / max(1, n_levels - 1)
-                        fy0 = datum_z + f_i * FLOOR_H
-                        fy1 = fy0 + FLOOR_H
-                        u0 = cu0 + (0.0 + 0.54 * frac) * cad_depth
-                        u1 = cu0 + (0.42 + 0.58 * frac) * cad_depth
-                        gz_step_w = terrain.proposed(*local_to_world_2d(cx, cn, angle_rad, u0, v_ctr))
-                        gz_step_e = terrain.proposed(*local_to_world_2d(cx, cn, angle_rad, u1, v_ctr))
-                        solid_bot = min(gz_step_w, gz_step_e, gz_w) - 5.0
-                        for vs0, vs1 in [(v_ctr + gap, v_ctr + bldg_half_v), (v_ctr - bldg_half_v, v_ctr - gap)]:
-                            # Solid dressed-stone hillside retaining base directly beneath EVERY east-stepping rear increment!
-                            if u1 > prev_ctx_u1 - 0.5 or f_i == 0:
-                                sub_u0 = max(u0, prev_ctx_u1 - 0.5) if f_i > 0 else u0
-                                target_list.append(make_oriented_box(
-                                    cx, cn, angle_rad, sub_u0, u1, vs0, vs1, solid_bot, fy0 + 0.1, c_pod
-                                ))
-                            target_list.append(make_oriented_box(
-                                cx, cn, angle_rad, u0, u1, vs0, vs1, fy0, fy1, c_wall
-                            ))
-                            # Architectural west-facing panoramic glazing band & crisp stepped balcony slab
-                            target_list.append(make_oriented_box(
-                                cx, cn, angle_rad, u0 - 0.08, u0 + 0.06, vs0 + 1.0, vs1 - 1.0, fy0 + 0.8, fy1 - 0.55, c_glass
-                            ))
-                            target_list.append(make_oriented_box(
-                                cx, cn, angle_rad, u0 - 2.2, u0, vs0, vs1, fy0, fy0 + 0.35, c_wall
-                            ))
-                        prev_ctx_u1 = max(prev_ctx_u1, u1)
-                    top_y = datum_z + n_levels * FLOOR_H
-                    for vs0, vs1 in [(v_ctr + gap, v_ctr + bldg_half_v), (v_ctr - bldg_half_v, v_ctr - gap)]:
-                        target_list.append(make_vaulted_roof(
-                            cx, cn, angle_rad, cu0 + 0.52 * cad_depth, cu1, vs0, vs1, top_y, 3.1, c_roof
-                        ))
-                    peak_z = max(peak_z, top_y + 3.1)
-                else:
-                    n_levels = min(7, max(4, rights["units_per_bldg"] // (1 if proto == "E6-DW" else 2)))
-                    datum_z = gz_w + 0.4
-                    gz_e_ctx = terrain.proposed(*local_to_world_2d(cx, cn, angle_rad, cu1, v_ctr))
-                    solid_bot = min(gz_w, gz_e_ctx) - 5.0
-                    target_list.append(make_oriented_box(
-                        cx, cn, angle_rad, cu0 - 1.5, cu1 + 1.0, v_ctr - bldg_half_v, v_ctr + bldg_half_v,
-                        solid_bot, datum_z, c_pod,
-                    ))
-                    prev_dw_u1 = cu0 + 0.52 * cad_depth
-                    for f_i in range(n_levels):
-                        frac = f_i / max(1, n_levels - 1)
-                        fy0 = datum_z + f_i * FLOOR_H
-                        fy1 = fy0 + FLOOR_H
-                        u0 = cu0 + (0.0 + 0.40 * frac) * cad_depth
-                        u1 = cu0 + (0.52 + 0.48 * frac) * cad_depth
-                        if f_i > 0 and u1 > prev_dw_u1 - 0.5:
-                            target_list.append(make_oriented_box(
-                                cx, cn, angle_rad, max(u0, prev_dw_u1 - 0.5), u1, v_ctr - bldg_half_v, v_ctr + bldg_half_v,
-                                solid_bot, fy0 + 0.1, c_pod,
-                            ))
-                        prev_dw_u1 = max(prev_dw_u1, u1)
-                        target_list.append(make_oriented_box(
-                            cx, cn, angle_rad, u0, u1, v_ctr - bldg_half_v, v_ctr + bldg_half_v, fy0, fy1, c_wall
-                        ))
-                        target_list.append(make_oriented_box(
-                            cx, cn, angle_rad, u0 - 0.08, u0 + 0.06, v_ctr - bldg_half_v + 1.5, v_ctr + bldg_half_v - 1.5, fy0 + 0.8, fy1 - 0.55, c_glass
-                        ))
-                        target_list.append(make_oriented_box(
-                            cx, cn, angle_rad, u0 - 2.2, u0, v_ctr - bldg_half_v, v_ctr + bldg_half_v, fy0, fy0 + 0.35, c_wall
-                        ))
-                    top_y = datum_z + n_levels * FLOOR_H
-                    target_list.append(make_vaulted_roof(
-                        cx, cn, angle_rad, cu0 + 0.38 * cad_depth, cu1, v_ctr - bldg_half_v * 0.85, v_ctr + bldg_half_v * 0.85,
-                        top_y, 3.0, c_roof
-                    ))
-                    peak_z = max(peak_z, top_y + 3.0)
-
-            context_summaries.append({
-                "plot": num,
-                "group": grp,
-                "mavat_name": cell["mavat_name"],
-                "prototype": proto,
-                "units": rights["units"],
-                "max_floors": rights["max_floors"],
-                "max_height_m": rights["max_height_m"],
-                "area_m2": cell["area_m2"],
-                "centroid_3js": [round(cx, 2), round(peak_z, 2), round(-cn, 2)],
-                "ground_z_m": round(z_center, 2),
-                "roof_peak_asl_m": round(peak_z, 2),
-            })
-
-        elif num == "801":
-            # Plot 801: DIRECTLY EXTRUDE exact 1:500 curved boomerang CAD polygon (961 m2) from 4_1.pdf!
-            base_z = z_west - 3.0
-            cad801 = cad_plots.get("801", {})
-            u_polys = [Polygon(p["ring"]) for p in cad801.get("union_polys", [])]
-            if u_polys:
-                g801 = unary_union(u_polys)
-                # Ground commercial arcade floor (slightly inset 1.8m for Takanon §4.3.2.ב.א 3m arcade overhang!)
-                g_arcade = g801.buffer(-1.4)
-                m_base = extrude_cad_polygon_3js(g_arcade if not g_arcade.is_empty else g801, base_z, 84.5, COL_PUB_GLASS)
-                m_frieze = extrude_cad_polygon_3js(g801, 84.5, 85.4, COL_PUB_ACCENT)
-                m_upper = extrude_cad_polygon_3js(g801, 85.4, 92.2, COL_PUB_WALL)
-                m_parapet = extrude_cad_polygon_3js(g801.buffer(-0.4), 92.2, 93.0, COL_PUB_ACCENT)
-                for mm in (m_base, m_frieze, m_upper, m_parapet):
-                    if mm is not None:
-                        meshes_public.append(mm)
-            context_summaries.append({
-                "plot": "801",
-                "group": "commercial_public",
-                "mavat_name": cell["mavat_name"],
-                "prototype": "Civic/Commercial (CAD)",
-                "units": 0,
-                "max_floors": 5,
-                "max_height_m": 22,
-                "area_m2": cell["area_m2"],
-                "centroid_3js": [round(cx, 2), 93.5, round(-cn, 2)],
-                "ground_z_m": round(z_center, 2),
-                "roof_peak_asl_m": 93.0,
-            })
-
-        elif num == "201":
-            # Plot 201: DIRECTLY EXTRUDE exact 1:500 civic/kindergarten CAD polygon (150 m2) from 4_1.pdf!
-            cad201 = cad_plots.get("201", {})
-            u_polys = [Polygon(p["ring"]) for p in cad201.get("union_polys", [])]
-            if u_polys:
-                g201 = unary_union(u_polys)
-                m_pod = extrude_cad_polygon_3js(g201.buffer(1.8), z_west - 3.0, 97.2, COL_PUB_ACCENT)
-                m_mid = extrude_cad_polygon_3js(g201, 97.2, 108.0, COL_PUB_WALL)
-                m_cap = extrude_cad_polygon_3js(g201.buffer(-0.8), 108.0, 111.2, COL_PUB_ACCENT)
-                for mm in (m_pod, m_mid, m_cap):
-                    if mm is not None:
-                        meshes_public.append(mm)
-            context_summaries.append({
-                "plot": "201",
-                "group": "public_institution",
-                "mavat_name": cell["mavat_name"],
-                "prototype": "Kindergarten/Civic (CAD)",
-                "units": 0,
-                "max_floors": 5,
-                "max_height_m": 20,
-                "area_m2": cell["area_m2"],
-                "centroid_3js": [round(cx, 2), 112.0, round(-cn, 2)],
-                "ground_z_m": round(z_center, 2),
-                "roof_peak_asl_m": 111.2,
-            })
-
-    out_meshes = {}
-    if meshes_1960:
-        out_meshes["buildings-1960.glb"] = trimesh.util.concatenate(meshes_1960)
-    if meshes_other_planned:
-        out_meshes["buildings-planned-other.glb"] = trimesh.util.concatenate(meshes_other_planned)
-    if meshes_public:
-        out_meshes["buildings-public.glb"] = trimesh.util.concatenate(meshes_public)
-
-    return out_meshes, context_summaries
+def build_context_building_meshes(cells, cad_plots, terrain, cad_fit):
+    from context_meshes import build_context
+    return build_context(cells, cad_plots, terrain, ROOT / "pipeline" / "raw" / "building-layout-01.pdf", cad_fit)
 
 
-def build_retaining_walls(cells: list[dict], terrain: TerrainSampler) -> trimesh.Trimesh:
-    """
-    Generate warm Carmel limestone stepped retaining walls along steep plot-to-street
-    and plot-to-park boundaries (Takanon §6.1.ג).
-    """
-    walls = []
-    COL_STONE = (196, 186, 166, 255)
-    for cell in cells:
-        if cell["group"] not in ("lottery_1961", "lottery_1960", "public_institution", "commercial_public"):
-            continue
-        poly = shape(cell["geometry_local"])
-        coords = list(poly.exterior.coords)
-        # Walk simplified boundary segments; place stone retaining wall where slope drop is significant
-        simp = poly.simplify(1.5, preserve_topology=True)
-        ring = list(simp.exterior.coords)
-        for i in range(len(ring) - 1):
-            x0, n0 = ring[i]
-            x1, n1 = ring[i + 1]
-            seg_len = math.hypot(x1 - x0, n1 - n0)
-            if seg_len < 3.0 or seg_len > 95.0:
-                continue
-            xm, nm = 0.5 * (x0 + x1), 0.5 * (n0 + n1)
-            # Sample elevation just inside vs just outside segment
-            nx = -(n1 - n0) / seg_len
-            nn = (x1 - x0) / seg_len
-            z_a = terrain.proposed(xm + nx * 2.5, nm + nn * 2.5)
-            z_b = terrain.proposed(xm - nx * 2.5, nm - nn * 2.5)
-            dz = abs(z_a - z_b)
-            if dz >= 0.9:
-                z_lo = min(z_a, z_b) - 1.2
-                z_hi = max(z_a, z_b) + 0.6
-                ang = math.atan2(n1 - n0, x1 - x0)
-                walls.append(make_oriented_box(
-                    xm, nm, ang, -0.5 * seg_len, 0.5 * seg_len, -0.45, 0.45, z_lo, z_hi, COL_STONE
-                ))
-    return trimesh.util.concatenate(walls) if walls else trimesh.creation.box(extents=[0.1, 0.1, 0.1])
+def build_retaining_walls(cells, terrain):
+    from context_meshes import build_walls
+    return build_walls(cells, terrain)
 
 
 def build_osm_instances(
@@ -1612,8 +1132,8 @@ def main() -> int:
         "bonus_pct": round((p1961_sheves["total_units"] / p1961["total_units"] - 1.0) * 100.0, 1),
         "lottery_units": 45,
         "market_units": p1961_sheves["total_units"] - 45,
-        "basis_he": "תרחיש שבס משוער (+18.9% יח״ד במסגרת 8 קומות) לפי בקשת ספייס/לאטי במגרשי 1960 (190/160 יח״ד, +18.75% בתקן 5281) ואישור שי־חי במגרשים 12–15 (70/54 יח״ד, +29.6% ב־8 קומות). טרם אושר סופית ב־1961.",
-        "basis_en": "Projected +18.9% Sheves relief (within the 8-floor statutory cap), mirroring Space/Lati's verified SI 5281 preliminary filing on adjacent Project 1960 (190 vs 160 units, +18.75%, 9 floors) and Shay-Hai's Stage A permit on Plots 12–15 (70 vs 54 units, +29.6%, 8 floors). Not yet certified for 1961.",
+        "basis_he": "תרחיש שבס משוער (+18.9% יח״ד במסגרת 8 קומות) לפי הרישום המקדמי של ספייס/לאטי ב־1960 (190/160 יח״ד). רישום 8391 בשלב א׳ כולל 70 יח״ד ו־8 קומות במצטבר; הוא אינו היתר או חלוקה למגרשים. התוספת ב־1961 טרם אושרה.",
+        "basis_en": "Projected +18.9% Sheves relief within the 8-floor cap, informed by the 1960 preliminary filing (190 vs 160 units). Stage A record 8391 reports 70 units and 8 floors in aggregate, not a permit or a plot allocation. The 1961 uplift is not approved.",
         "plots": p1961_sheves["plots"],
     }
     (OUT_DATA / "project1961-architecture.json").write_text(
@@ -1649,7 +1169,7 @@ def main() -> int:
     old_1960_glb = OUT_DATA / "buildings-1960.glb"
     if old_1960_glb.exists():
         old_1960_glb.unlink()
-    ctx_meshes, ctx_summaries = build_context_building_meshes(cells, cad_plots, terrain)
+    ctx_meshes, ctx_summaries = build_context_building_meshes(cells, cad_plots, terrain, cad_data["fit"])
     # Append Project 1960 summaries from interactive architecture for metadata completeness
     for p in p1960["plots"]:
         peak = max(b["roof_peak_asl_m"] for b in p["buildings"])
@@ -1671,7 +1191,7 @@ def main() -> int:
         out_p = OUT_DATA / fname
         mesh.export(out_p)
         glb_sizes[fname] = round(out_p.stat().st_size / 1024, 1)
-        print(f"  Exported {fname}: {glb_sizes[fname]} KB ({len(mesh.faces)} tris)")
+        print(f"  Exported {fname}: {glb_sizes[fname]} KB ({len(mesh.geometry)} material batches)")
 
     # 3. Retaining walls GLB
     print("[INFRA] Compiling limestone retaining walls...")
@@ -1679,10 +1199,13 @@ def main() -> int:
     walls_path = OUT_DATA / "retaining-walls.glb"
     walls_mesh.export(walls_path)
     glb_sizes["retaining-walls.glb"] = round(walls_path.stat().st_size / 1024, 1)
-    print(f"  Exported retaining-walls.glb: {glb_sizes['retaining-walls.glb']} KB ({len(walls_mesh.faces)} tris)")
+    print(f"  Exported retaining-walls.glb: {glb_sizes['retaining-walls.glb']} KB ({len(walls_mesh.geometry)} material batches)")
 
     # 4. Existing Tirat Carmel OSM buildings (instanced boxes + exact-polygon complex campuses) + Carmel trees
     osm_inst, osm_complex, city_stats = build_osm_instances(osm_local, plan_data["blueline_local"], terrain)
+    ov = city_stats["overture"]
+    roof_count = ov["field_availability"]["roof_shape"]["nonnull"]
+    height_checks = ov["supplemental_height_checks"]
     (OUT_DATA / "osm-buildings.json").write_text(json.dumps(osm_inst, separators=(",", ":")), encoding="utf-8")
     if osm_complex is not None:
         osm_complex_path = OUT_DATA / "osm-complex.glb"
@@ -1691,7 +1214,7 @@ def main() -> int:
         print(f"  Exported osm-complex.glb: {glb_sizes['osm-complex.glb']} KB ({city_stats['exact_footprints']} exact footprints)")
     trees = build_carmel_trees(cells, cad_data["cad_trees"], terrain, osm_local, terrain_meta["coastline_local_en"], osm_inst)
     (OUT_DATA / "carmel-trees.json").write_text(json.dumps(trees, separators=(",", ":")), encoding="utf-8")
-    print(f"[CONTEXT] Exported {len(osm_inst)} instanced OSM buildings + exact complex campuses & {len(trees)} Carmel trees")
+    print(f"[CONTEXT] Exported {len(osm_inst)} instanced city buildings + exact footprints & {len(trees)} Carmel trees")
 
     # 5. Official Section Profiles (3-3..6-6)
     sections = compute_official_section_profiles(terrain, cells_by_num)
@@ -1774,19 +1297,23 @@ def main() -> int:
             },
             {
                 "id": "shay2421",
-                "project_he": "שכן שי־חי 2421 (גוש 12896 • מגרשים 12–15)",
-                "project_en": "Neighbor Shay-Hai 2421 (Gush 12896 • Plots 12–15)",
+                "project_he": "שי־חי 2421 / רישום בנייה ירוקה בגוש 12896",
+                "project_en": "Shay-Hai 2421 / green-building record in Gush 12896",
                 "developer_he": "שי־חי יזמות והשקעות",
                 "developer_en": "Shay-Hai Development",
-                "base_units": 54,
+                "base_units": None,
                 "reported_units": 70,
-                "projected_sheves_units": 70,
+                "projected_sheves_units": None,
                 "floors_above_ground": "8 קומות (14,438 מ״ר)",
                 "floors_above_ground_en": "8 floors (14,438 m²)",
-                "status_he": "תקן 5281 שלב א׳ — היתר (+29.6% שבס, דירוג אנרגטי A)",
-                "status_en": "SI 5281 Stage A Permit Cert (+29.6% Sheves, Energy A)",
+                "si5281_pid": 8391,
+                "reported_area_sqm": 14438,
+                "reported_floors": 8,
+                "status_he": "ת״י 5281 שלב א׳, דירוג A. נתוני הרישום במצטבר; לא היתר. רשימת המגרשים ברישום קטועה, והחלוקה במודל להמחשה.",
+                "status_en": "SI 5281 Stage A, energy A. Aggregate record, not a permit. Registry plot list truncated; modeled plot allocation illustrative.",
                 "updated": "19/11/2026",
-                "source_url": "https://data.gov.il/dataset/greenbuildings",
+                "source_url": REGISTRY_8391,
+                "lottery_source_url": "https://dira.moch.gov.il/73697/2421/ProjectInfo",
                 "confidence": "registry_record",
             },
             {
@@ -1909,19 +1436,40 @@ def main() -> int:
                 "layer_he": "טירת כרמל — תכסיות ממופות וגבהים משוערים",
                 "layer_en": "Tirat Carmel — Mapped Footprints and Estimated Heights",
                 "confidence": "scenario_estimate",
-                "source": "© OpenStreetMap contributors (ODbL 1.0); Copernicus DEM GLO-30",
-                "url": "https://www.openstreetmap.org/copyright",
+                "source": "© OpenStreetMap contributors; Overture Maps Foundation, Buildings 2026-11-18.0, "
+                          "including Microsoft Global ML Building Footprints (ODbL 1.0); Copernicus DEM GLO-30",
+                "url": city_stats["overture"]["attribution_url"],
                 "notes_en": (
                     f"{len(osm_inst)} rectangular + {city_stats['exact_footprints']} exact footprints. "
+                    f"Overture ROI: {city_stats['overture']['bbox_rows']} features, "
+                    f"{city_stats['overture']['nonnull_height']} with a height and "
+                    f"{city_stats['overture']['nonnull_num_floors']} with a floor count (can overlap). "
+                    f"Building classes: {ov['field_availability']['class']['nonnull']}; roof shapes: "
+                    f"{roof_count if roof_count is not None else 'column absent'}. "
+                    f"Building parts in ROI: {height_checks['building_part']['exact_roi_rows']}. "
+                    f"Full-ROI OSM: {height_checks['osm']['same_osm_version_in_release']} tagged records "
+                    "share their OSM version with Overture; these are not independent measurements. "
                     f"Heights: {city_stats['rendered_height_sources'].get('osm_height', 0)} OSM height tags; "
-                    f"{city_stats['rendered_height_sources'].get('osm_levels', 0)} mapped floor counts × 3.1 m; "
+                    f"{city_stats['rendered_height_sources'].get('osm_levels', 0)} OSM floor counts × 3.1 m; "
+                    f"{city_stats['rendered_height_sources'].get('overture_height', 0)} Overture heights, "
+                    f"{city_stats['rendered_height_sources'].get('overture_floors', 0)} Overture floor estimates; "
                     f"{city_stats['rendered_height_sources'].get('glo30_residual', 0)} low-slope GLO-30 roof-to-nearby-ground estimates (not surveyed ground); "
                     f"{city_stats['rendered_height_sources'].get('class_prior', 0)} type/area defaults. Façades, clay roofs, parapets and solar collectors are illustrative; all stay within the modeled roof height."
                 ),
                 "notes_he": (
                     f"{len(osm_inst)} מעטפות מלבניות ועוד {city_stats['exact_footprints']} תכסיות בצורתן הממופה. "
+                    f"בחלון Overture התקבלו {city_stats['overture']['bbox_rows']} מבנים, "
+                    f"ל־{city_stats['overture']['nonnull_height']} ערך גובה ול־"
+                    f"{city_stats['overture']['nonnull_num_floors']} מספר קומות (ייתכן ששניהם זמינים). "
+                    f"סוג מבנה צוין ב־{ov['field_availability']['class']['nonnull']} רשומות; מספר צורות הגג שצוינו: "
+                    f"{roof_count if roof_count is not None else 'העמודה חסרה'}. "
+                    f"מספר חלקי המבנים בחלון: {height_checks['building_part']['exact_roi_rows']}. "
+                    f"בחלון OSM המלא, {height_checks['osm']['same_osm_version_in_release']} רשומות מתויגות "
+                    "הן אותה גרסת OSM שמופיעה ב־Overture, ולא מדידות בלתי תלויות. "
                     f"גבהים: {city_stats['rendered_height_sources'].get('osm_height', 0)} לפי תג גובה ב־OSM; "
-                    f"{city_stats['rendered_height_sources'].get('osm_levels', 0)} לפי מספר קומות כפול 3.1 מ׳; "
+                    f"{city_stats['rendered_height_sources'].get('osm_levels', 0)} לפי מספר קומות ב־OSM כפול 3.1 מ׳; "
+                    f"{city_stats['rendered_height_sources'].get('overture_height', 0)} לפי גובה ב־Overture, "
+                    f"{city_stats['rendered_height_sources'].get('overture_floors', 0)} לפי מספר קומות ב־Overture; "
                     f"{city_stats['rendered_height_sources'].get('glo30_residual', 0)} לפי הפרש גובה ב־GLO-30 ביחס לקרקע סמוכה בשיפוע נמוך (לא מדידה); "
                     f"{city_stats['rendered_height_sources'].get('class_prior', 0)} לפי סוג וגודל המבנה בלבד. החזיתות, גגות הרעפים, המעקות וקולטי השמש להמחשה ואינם חורגים מגובה הגג במודל."
                 ),
@@ -1929,6 +1477,8 @@ def main() -> int:
         ],
     }
 
+    export_infrastructure(OUT_DATA, cells, terrain_meta["coastline_local_en"])
+    scene_meta["provenance"].append(INFRA_PROVENANCE)
     (OUT_DATA / "scene-metadata.json").write_text(
         json.dumps(scene_meta, ensure_ascii=False, indent=2), encoding="utf-8"
     )

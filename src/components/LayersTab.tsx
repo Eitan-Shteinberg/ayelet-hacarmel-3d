@@ -9,6 +9,7 @@ const LAYER_ITEMS: { key: keyof LayerVisibility; labelKey: TranslationKey; swatc
   { key: 'otherPlanned', labelKey: 'layerOtherPlanned', swatch: 'bg-slate-400 border-slate-200' },
   { key: 'publicSites', labelKey: 'layerPublic', swatch: 'bg-teal-500 border-teal-200' },
   { key: 'retainingWalls', labelKey: 'layerWalls', swatch: 'bg-stone-400 border-stone-200' },
+  { key: 'proposedInfrastructure', labelKey: 'layerInfrastructure', swatch: 'bg-stone-500 border-amber-100' },
   { key: 'osmExisting', labelKey: 'layerOsm', swatch: 'bg-zinc-300 border-zinc-100' },
   { key: 'trees', labelKey: 'layerTrees', swatch: 'bg-emerald-600 border-emerald-300' },
   { key: 'plotBadges', labelKey: 'layerBadges', swatch: 'bg-sky-500 border-white' },
@@ -24,6 +25,7 @@ export function LayersTab() {
   const planMode = useAppStore((s) => s.planMode);
   const setPlanMode = useAppStore((s) => s.setPlanMode);
   const satelliteOverlay = useAppStore((s) => s.satelliteOverlay);
+  const aerialStatus = useAppStore(s => s.aerialStatus);
   const setSatelliteOverlay = useAppStore((s) => s.setSatelliteOverlay);
   const layers = useAppStore((s) => s.layers);
   const toggleLayer = useAppStore((s) => s.toggleLayer);
@@ -146,6 +148,10 @@ export function LayersTab() {
           />
         </label>
         <p className="text-[10px] text-slate-400 mt-1">{t(lang, 'satelliteNote')}</p>
+        {satelliteOverlay && <p role="status" className="text-[10px] mt-1 text-slate-300">
+          {t(lang, aerialStatus === 'fallback' ? 'aerialFallback' : aerialStatus === 'loading' ? 'aerialLoading'
+            : terrainMode === 'proposed' ? 'aerialProposed' : 'aerialExisting')}
+        </p>}
       </div>
 
       {/* Visibility checkboxes */}
@@ -163,6 +169,7 @@ export function LayersTab() {
               </span>
               <input
                 type="checkbox"
+                disabled={item.key === 'proposedInfrastructure' && terrainMode !== 'proposed'}
                 checked={layers[item.key]}
                 onChange={() => toggleLayer(item.key)}
                 className="w-4 h-4 accent-blue-500 cursor-pointer"

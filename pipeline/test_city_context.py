@@ -1,10 +1,11 @@
+from collections import Counter
 import unittest
 
 import numpy as np
 from shapely.geometry import LineString, Point, Polygon, box
 
-from city_context import RoofRelief, area_rel, lower_city_roof_cells, tagged_height
-from city_mesh import IndexedPart, clay_roof, solar_array
+from city_context import RoofRelief, apply_overture_attributes, area_rel, fuse_overture, lower_city_roof_cells, tagged_height
+from city_mesh import IndexedPart, clay_roof, roof_treatment, solar_array
 
 
 class IdentityProjection:
@@ -16,6 +17,49 @@ class CityContextTests(unittest.TestCase):
     def test_explicit_tag_precedes_floor_estimate(self):
         self.assertEqual(tagged_height({"height": "20 ft", "building:levels": "4"}), (6.096, "osm_height"))
         self.assertEqual(tagged_height({"height": "9–12", "building:levels": "4"}), (12.4, "osm_levels"))
+
+    def test_overture_uses_reciprocal_matches_and_keeps_distinct_footprints(self):
+        polys = [box(0, 0, 10, 10), box(10, 0, 20, 10)]
+        osm = [{"id": 1, "osm_ref": "w1", "height_m": 9.3, "height_source": "osm_levels"},
+               {"id": 2, "osm_ref": "w2", "height_m": None, "height_source": None}]
+        def candidate(oid, p, h=None, floors=None):
+            return ({"id": oid, "sources": [], "height": h, "num_floors": floors}, "overture/" + oid, p)
+        candidates = [candidate("a", polys[0], 24), candidate("b", polys[1], 12, 3),
+                      candidate("c", box(20, 0, 32, 10), floors=2)]
+        stats = fuse_overture(osm, polys, candidates)
+        self.assertEqual([(b["id"], b["height_m"], b["height_source"]) for b in osm],
+                         [(1, 9.3, "osm_levels"), (2, 12, "overture_height"), ("overture/c", 6.2, "overture_floors")])
+        self.assertEqual(stats["decisions"], {"one_to_one_matches": 2, "distinct_added": 1})
+
+    def test_ambiguous_or_conflicting_overlaps_do_not_steal_an_osm_identity(self):
+        for ov_rects, refs in [
+                ([box(0, 0, 20, 10)], [None]),  # one fused outline over two OSM buildings
+                ([box(0, 0, 9, 10), box(8, 0, 10, 10)], [None, None]),  # two outlines over one OSM building
+                ([box(0, 0, 10, 10)], ["w2@5"]),  # near-perfect geometry, wrong upstream way
+                ([box(40, 0, 50, 10)], ["w1@4"])]:  # matching upstream way, disjoint geometry
+            polys = [box(0, 0, 10, 10), box(10, 0, 20, 10)]
+            osm = [{"id": i, "osm_ref": f"w{i}", "height_m": None, "height_source": None} for i in (1, 2)]
+            candidates = [({"id": str(j), "height": 80, "sources": [] if not ref else
+                            [{"dataset": "OpenStreetMap", "record_id": ref}]}, f"overture/{j}", p)
+                          for j, (p, ref) in enumerate(zip(ov_rects, refs))]
+            with self.subTest(rects=ov_rects, refs=refs):
+                stats = fuse_overture(osm, polys, candidates)
+                self.assertEqual([b["id"] for b in osm], [1, 2])
+                self.assertTrue(all(b["height_m"] is None for b in osm))
+                self.assertNotIn("one_to_one_matches", stats["decisions"])
+
+    def test_sourced_class_and_roof_precede_generic_style_but_not_explicit_osm(self):
+        counts = Counter()
+        observed = {"class": "library", "roof_shape": "gabled", "roof_height": 2}
+        b = {"btype": "yes", "height_m": 12}
+        apply_overture_attributes(b, observed, counts, matched=True)
+        self.assertEqual((b["btype"], b["class_source"], b["roof_height"]), ("library", "overture", 2))
+        self.assertEqual(roof_treatment(b, 600, 2, True), ("terracotta", False, True))
+        b = {"btype": "school", "height_m": 10, "roof_shape": "flat", "roof_shape_source": "osm"}
+        apply_overture_attributes(b, observed, counts, matched=True)
+        self.assertEqual((b["btype"], b["roof_shape_source"]), ("school", "osm"))
+        self.assertNotIn("roof_height", b)
+        self.assertEqual(roof_treatment(b, 600, 2, True), ("flat", True, True))
 
     def test_residual_requires_a_resolved_roof_and_gentle_ground(self):
         coords = np.arange(-150., 151., 30.)

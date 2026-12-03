@@ -7,13 +7,35 @@ import { useAppStore } from '../store/useAppStore';
 import { GlbErrorBoundary } from './GlbErrorBoundary';
 import { useOccluder } from './Occluders';
 import { CityContext } from './CityContext';
+import { ProposedInfrastructure } from './ProposedInfrastructure';
+import { useArchTextures, type ArchTextures } from './useArchTextures';
 import { makeVegetationGeometry, plantNoise, SPECIES, type Species } from './vegetationGeometry';
 
 const BASE = import.meta.env.BASE_URL;
 const PROJ_VEC = new THREE.Vector3();
 const WORLD_VEC = new THREE.Vector3();
 
+function staticMaterial(source: THREE.Material, textures: ArchTextures) {
+  const mat = (source as THREE.MeshStandardMaterial).clone();
+  // The GLBs carry opaque PBR finishes and metre UVs. Reuse the hero building's
+  // 2.4 m ashlar tile/bump pair (eight 30 cm courses); never alter glTF-cache materials.
+  if (mat.name.endsWith('ashlar') || mat.name === 'arcade-pier') {
+    mat.map = textures.stone;
+    mat.bumpMap = textures.stoneBump;
+    mat.bumpScale = 0.012;
+  } else if (mat.name === 'neighbor-plaster') {
+    mat.map = textures.plaster;
+  } else if (mat.name === 'terrace-slab') {
+    mat.map = textures.deck;
+  } else if (mat.name === 'vault-metal') {
+    mat.map = textures.roofTiles;
+  }
+  mat.clipShadows = true;
+  return mat;
+}
+
 interface ContextLayersProps {
+  solarAltitude: number;
   osmBuildings: OsmBuildingInstance[];
   trees: TreeTuple[];
   badges: PlotBadge[];
@@ -26,50 +48,43 @@ function StaticGlbLayer({
   name,
   visible,
   clippingPlanes,
-  opacity = 1,
 }: {
   url: string;
   name: string;
   visible: boolean;
   clippingPlanes: THREE.Plane[];
-  opacity?: number;
 }) {
   const gltf = useGLTF(url);
   const occluder = useOccluder(name);
+  const textures = useArchTextures();
 
-  const cloned = useMemo(() => {
+  const { cloned, materials } = useMemo(() => {
     const c = gltf.scene.clone(true);
+    c.name = name;
+    const copies = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+    const copy = (src: THREE.Material) => {
+      if (!copies.has(src)) copies.set(src, staticMaterial(src, textures));
+      return copies.get(src)!;
+    };
     c.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         const m = obj as THREE.Mesh;
         m.name = name;
-        m.geometry.computeVertexNormals();
         m.castShadow = true;
         m.receiveShadow = true;
-        m.material = new THREE.MeshStandardMaterial({
-          vertexColors: true,
-          flatShading: true,
-          roughness: 0.76,
-          metalness: 0.04,
-          transparent: opacity < 1,
-          opacity,
-          side: THREE.DoubleSide,
-        });
+        m.material = Array.isArray(m.material) ? m.material.map(copy) : copy(m.material);
       }
     });
-    return c;
-  }, [gltf.scene, name, opacity]);
+    return { cloned: c, materials: [...copies.values()] };
+  }, [gltf.scene, name, textures]);
 
+  useEffect(() => () => materials.forEach(m => m.dispose()), [materials]);
   useEffect(() => {
-    cloned.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh) {
-        const mat = (obj as THREE.Mesh).material as THREE.MeshStandardMaterial;
-        mat.clippingPlanes = clippingPlanes;
-        mat.clipShadows = true;
-        mat.needsUpdate = true;
-      }
+    materials.forEach((mat) => {
+      mat.clippingPlanes = clippingPlanes;
+      mat.needsUpdate = true;
     });
-  }, [cloned, clippingPlanes]);
+  }, [materials, clippingPlanes]);
 
   if (!visible) return null;
   return <primitive ref={occluder} object={cloned} />;
@@ -179,6 +194,7 @@ function PlotBadgesProjector({
 }
 
 export function ContextLayers({
+  solarAltitude,
   osmBuildings,
   trees,
   badges,
@@ -186,9 +202,17 @@ export function ContextLayers({
   clippingPlanes,
 }: ContextLayersProps) {
   const layers = useAppStore((s) => s.layers);
+  const proposed = useAppStore(s => s.terrainMode === 'proposed');
 
   return (
     <group name="context-layers">
+      {proposed && layers.proposedInfrastructure && (
+        <GlbErrorBoundary>
+          <Suspense fallback={null}>
+            <ProposedInfrastructure altitude={solarAltitude} clippingPlanes={clippingPlanes} />
+          </Suspense>
+        </GlbErrorBoundary>
+      )}
       <GlbErrorBoundary>
         <Suspense fallback={null}>
           <StaticGlbLayer

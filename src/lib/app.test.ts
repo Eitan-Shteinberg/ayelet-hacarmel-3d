@@ -6,12 +6,15 @@ import {
   encodeUrlState,
   ITM_ORIGIN,
   imageryExport,
+  AERIAL_PIXELS_PER_METRE,
+  detailWindow,
   itmToThree,
   resolveActiveProject1961,
   threeToItm,
 } from './geo';
 import { computeSolarPosition, formatHour } from './solar';
-import { BoxGeometry, Group, Mesh } from 'three';
+import { BoxGeometry, Group, Mesh, OrthographicCamera } from 'three';
+import { fitSunShadow, shadowReceivers } from './shadow';
 import { nearshoreTarget, requiredOccluders, type Coast } from './coast';
 import { analyzeSightline } from './sightline';
 import { TRANSLATIONS } from '../i18n/translations';
@@ -34,12 +37,43 @@ describe('EPSG:2039 <-> Three.js coordinate transforms', () => {
 
   it('requests aerial imagery without Esri padding either mesh extent', () => {
     const meta: SceneMetadata = JSON.parse(readFileSync(resolve('public', 'data', 'scene-metadata.json'), 'utf8'));
-    for (const [bounds, scale] of [[meta.terrain.site_bounds_local, 2], [meta.terrain.regional_bounds_local, 8/30]] as const) {
+    for (const [bounds, scale] of [[meta.terrain.site_bounds_local, AERIAL_PIXELS_PER_METRE], [meta.terrain.regional_bounds_local, 8/30]] as const) {
       const params = new URL(imageryExport(bounds, scale)).searchParams;
       const [x0, n0, x1, n1] = params.get('bbox')!.split(',').map(Number);
       const [w, h] = params.get('size')!.split(',').map(Number);
       expect((x1-x0)*h).toBe((n1-n0)*w);
       expect(itmToThree(x0, n1, 0)).toEqual([bounds[0], 0, -bounds[3]]);
+    }
+  });
+
+  it('uses a bounded sub-metre regional detail window only when inspecting nearby ground', () => {
+    const meta: SceneMetadata = JSON.parse(readFileSync(resolve('public', 'data', 'scene-metadata.json'), 'utf8'));
+    const { site_bounds_local: site, regional_bounds_local: region } = meta.terrain;
+    expect(detailWindow(0, 0, 80, site, region)).toBeNull();
+    expect(detailWindow(-1400, 0, 1500, site, region)).toBeNull();
+    const tile = detailWindow(-1400, 0, 150, site, region)!;
+    expect(tile).toEqual(detailWindow(-1398, 2, 145, site, region));
+    expect(new URL(imageryExport(tile, AERIAL_PIXELS_PER_METRE)).searchParams.get('size')).toBe('1600,1600');
+    expect(detailWindow(region[2]-1, region[3]-1, 200, site, region)!.slice(2)).toEqual(region.slice(2));
+  });
+});
+
+describe('Focused sunlight', () => {
+  const plots = ['1960', '1961'].map(id => (JSON.parse(readFileSync(
+    resolve('public', 'data', `project${id}-architecture.json`), 'utf8')) as Project1961Data).plots);
+  it('keeps every roof, balcony and base inside the project shadow map throughout the day', () => {
+    for (const group of [...plots, plots.flat(), [plots[0][0]]]) for (const hour of [7, 12, 15.5, 17]) {
+      const points = shadowReceivers(group);
+      const s = fitSunShadow(points, computeSolarPosition('equinox', hour).direction, 2048);
+      const camera = new OrthographicCamera(-s.width/2, s.width/2, s.height/2, -s.height/2, s.near, s.far);
+      camera.position.copy(s.eye);
+      camera.lookAt(s.target);
+      camera.updateMatrixWorld(true);
+      for (const p of points) {
+        expect(Math.max(...p.clone().project(camera).toArray().map(Math.abs))).toBeLessThan(1);
+      }
+      expect(s.width*s.height).toBeLessThan(720*960/2);
+      expect(s.normalBias).toBeLessThan(.08);
     }
   });
 });
@@ -206,7 +240,7 @@ describe('Compiled Project 1961 dataset integrity', () => {
     const plot: Project1961Data = JSON.parse(readFileSync(resolve('public', 'data', 'project1961-architecture.json'), 'utf8'));
     const apt = { ...plot.plots[0].apartments[0], balcony_world_3js: [0, 5, 0] as [number, number, number] };
     const layers: LayerVisibility = { p1961: true, p1960: false, otherPlanned: false, publicSites: false,
-      retainingWalls: false, osmExisting: true, trees: true, plotBadges: true, contextBadges: false };
+      retainingWalls: false, proposedInfrastructure: true, osmExisting: true, trees: true, plotBadges: true, contextBadges: false };
 
     it('uses the mapped coastline per origin and bearing, and refuses out-of-coverage rays', () => {
       expect(nearshoreTarget(0, 0, 0, coast)?.distance).toBeCloseTo(100);

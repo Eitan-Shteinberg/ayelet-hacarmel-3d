@@ -3,6 +3,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy.spatial import Voronoi
 from shapely import contains_xy
+from shapely.affinity import affine_transform
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import linemerge, substring, unary_union
 
@@ -15,6 +16,60 @@ ROUNDABOUTS_LOCAL = [
 ]
 SIDEWALK = 2.4
 CURB = 0.35
+APPROACH_BEARINGS = [(87, 154, 264), (0, 90, 177), (103, 275), (85, 173, 260)]
+
+
+def crosswalk_layout(asphalt):
+    """Illustrative zebra crossings, clipped to real carriageway edges.
+
+    Bearings are from local east toward north. The south junction's short
+    unconnected spur has no continuing approach or pedestrian destination.
+    """
+    stations = []
+    for i, ((x, n, outer, _), bearings) in enumerate(zip(ROUNDABOUTS_LOCAL, APPROACH_BEARINGS)):
+        for deg in bearings:
+            if i == 3 and deg == 260:
+                continue
+            a = np.radians(deg)
+            stations.append((f"junction-{i+1}-{deg}", x+(outer+9)*np.cos(a), n+(outer+9)*np.sin(a), a))
+    stations += [("civic-801", -47, 133, np.radians(103)), ("civic-201", 23, -72, np.radians(87))]
+    result = []
+    for label, x, n, angle in stations:
+        forward = np.array([np.cos(angle), np.sin(angle)])
+        side = np.array([-forward[1], forward[0]])
+        at = np.array([x, n])
+        segment = LineString([at-18*side, at+18*side]).intersection(asphalt.buffer(-0.30))
+        spans = [s for s in lines(segment) if s.distance(Point(at)) < 1 and 4.5 <= s.length < 24]
+        if len(spans) != 1:
+            raise ValueError(f"{label}: ambiguous or missing carriageway")
+        center = np.array(spans[0].interpolate(.5, normalized=True).coords[0])
+        half = spans[0].length/2
+
+        def rectangle(across, width, length):
+            c, s, f = center+across*side, side*(width/2), forward*(length/2)
+            return Polygon([c-s-f, c+s-f, c+s+f, c-s+f])
+
+        count = int((2*half-0.8)/1.0)
+        bars = [rectangle(j-(count-1)/2, 0.5, 3.0).intersection(asphalt) for j in range(count)]
+        result.append((label, rectangle(0, 2*half+5.4, 3.8), bars))
+    return result
+
+
+def parking_bays(parcels):
+    """Two rows of illustrative 2.5 × 5 m spaces with the center aisle left free."""
+    for lot in parcels:
+        edge = np.diff(np.asarray(lot.minimum_rotated_rectangle.exterior.coords), axis=0)
+        long = edge[np.argmax(np.linalg.norm(edge, axis=1))]
+        ux, uy = long/np.linalg.norm(long)
+        cx, cy = lot.centroid.coords[0]
+        local = affine_transform(lot, [ux, uy, -uy, ux, -cx*ux-cy*uy, cx*uy-cy*ux])
+        left, bottom, right, top = local.bounds
+        inside = local.buffer(-0.45)
+        for u in np.arange(left+2.5, right-1, 2.5):
+            for v0, v1 in ((bottom+0.6, bottom+5.6), (top-5.6, top-0.6)):
+                mark = LineString([(u,v0), (u,v1)])
+                if inside.covers(mark):
+                    yield affine_transform(mark, [ux, -uy, uy, ux, cx, cy])
 
 
 def lines(geom):
@@ -80,7 +135,7 @@ def center_dashes(asphalt, exclusion):
                 yield substring(line, d, min(d+2.7, line.length))
 
 
-def paint_roads(image, surfaces, to_px, grain=None):
+def paint_roads(image, surfaces, to_px, grain=None, *, parking=(), detailed=False):
     corridor, asphalt, clear = surfaces
     for surface, base in ((corridor, (177, 174, 163)), (asphalt, (70, 72, 72))):
         mask = Image.new("L", image.size)
@@ -93,11 +148,34 @@ def paint_roads(image, surfaces, to_px, grain=None):
             (grain[:, :, None] + np.array(base, dtype=np.int16)).clip(0, 255).astype(np.uint8))
         image.paste(color, (0, 0, *image.size), mask)
     draw = ImageDraw.Draw(image, "RGBA")
-    if grain is not None:  # Sub-metre lines are not resolvable on the regional texture.
+    for lot in parking:
+        draw.polygon(to_px(lot.exterior.coords), fill=(91, 94, 97))
+    if grain is not None or detailed:  # Sub-metre lines are not resolvable on the regional texture.
+        crosswalks = crosswalk_layout(asphalt)
         for poly in getattr(asphalt, "geoms", [asphalt]):
-            draw.line(to_px(poly.exterior.coords), fill=(222, 220, 205, 200), width=1)
-        for dash in center_dashes(asphalt, clear):
-            draw.line(to_px(dash.coords), fill=(227, 223, 201, 185), width=1)
+            draw.line(to_px(poly.exterior.coords), fill=(187, 186, 174), width=1)
+        for dash in center_dashes(asphalt, unary_union([clear, *(band.buffer(1) for _, band, _ in crosswalks)])):
+            draw.line(to_px(dash.coords), fill=(186, 184, 168), width=1)
+        for _, _, stripes in crosswalks:
+            for stripe in stripes:
+                draw.polygon(to_px(stripe.exterior.coords), fill=(225, 222, 204))
+        for line in parking_bays(parking):
+            draw.line(to_px(line.coords), fill=(212, 211, 194), width=1)
     for rx, rn, _, island in ROUNDABOUTS_LOCAL:
         for radius, color in ((island + CURB, (214, 206, 190)), (island, (96, 140, 74))):
             draw.polygon(to_px(Point(rx, rn).buffer(radius, quad_segs=12).exterior.coords), fill=color)
+
+
+def aerial_road_overlay(path, surfaces, parking):
+    # One world-referenced mask for both meshes, including roads beyond the site cutout.
+    xmin, ymin, xmax, ymax = unary_union([surfaces[0], *parking]).bounds
+    step = 0.3
+    x0, n0 = np.floor(np.array([xmin, ymin])/step-2)*step
+    w, h = np.ceil((np.array([xmax, ymax])-[x0, n0])/step+2).astype(int)
+    n1 = n0+h*step
+    to_px = lambda coords: [((x-x0)*2/step-.5, (n1-n)*2/step-.5) for x, n in coords]
+    img = Image.new("RGBA", (2*w, 2*h))
+    paint_roads(img, surfaces, to_px, parking=parking, detailed=True)
+    img.resize((w, h), Image.Resampling.BOX).save(path, format="WEBP", lossless=True, method=6)
+    return {"bounds_local": [round(x0, 2), round(n0, 2), round(x0+w*step, 2), round(n1, 2)],
+            "pixel_size_m": step, "size_px": [int(w), int(h)]}

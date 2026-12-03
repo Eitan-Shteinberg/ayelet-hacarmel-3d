@@ -10,6 +10,7 @@ import type {
 } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { computeSolarPosition } from '../lib/solar';
+import { fitSunShadow, shadowReceivers } from '../lib/shadow';
 import { TerrainLayer } from './TerrainLayer';
 import { Project1961Buildings } from './Project1961Buildings';
 import { ContextLayers } from './ContextLayers';
@@ -100,6 +101,8 @@ export function SceneCanvas({
   isMobile,
 }: SceneCanvasProps) {
   const season = useAppStore((s) => s.season);
+  const scope = useAppStore(s => s.activeProject);
+  const selectedPlot = useAppStore(s => s.selectedPlot);
   const sunHour = useAppStore((s) => s.sunHour);
   const sectionEnabled = useAppStore((s) => s.sectionEnabled);
   const sectionZ = useAppStore((s) => s.sectionZ);
@@ -109,6 +112,33 @@ export function SceneCanvas({
   const [contextLost, setContextLost] = useState(false);
 
   const solar = useMemo(() => computeSolarPosition(season, sunHour, 900), [season, sunHour]);
+  const shadowMapSize = isMobile ? 1024 : 2048;
+  const receivers = useMemo(() => {
+    const plots = scope === 'both' ? combinedProjects.plots : scope === '1960' ? p1960.plots : p1961.plots;
+    const focused = plots.find(p => p.plot === selectedPlot);
+    return shadowReceivers(focused ? [focused] : plots);
+  }, [scope, selectedPlot, combinedProjects, p1960, p1961]);
+  const shadow = useMemo(() => fitSunShadow(receivers, solar.direction, shadowMapSize), [receivers, solar.direction, shadowMapSize]);
+  const lightTarget = useMemo(() => new THREE.Object3D(), []);
+  const light = useMemo(() => new THREE.DirectionalLight(), []);
+  useLayoutEffect(() => {
+    light.target = lightTarget;
+    lightTarget.position.copy(shadow.target);
+    lightTarget.updateMatrixWorld();
+    light.position.copy(shadow.eye);
+    Object.assign(light.shadow.camera, { left: -shadow.width/2, right: shadow.width/2,
+      top: shadow.height/2, bottom: -shadow.height/2, near: shadow.near, far: shadow.far });
+    light.shadow.camera.updateProjectionMatrix();
+    light.shadow.bias = shadow.bias;
+    light.shadow.normalBias = shadow.normalBias;
+    light.shadow.mapSize.set(shadowMapSize, shadowMapSize);
+    // Three allocates the shadow target lazily, but doesn't resize an existing one.
+    if (light.shadow.map && light.shadow.map.width !== shadowMapSize) {
+      light.shadow.map.dispose();
+      light.shadow.map = null;
+    }
+  }, [light, lightTarget, shadow, shadowMapSize]);
+  useEffect(() => () => light.dispose(), [light]);
 
   const clipPlane = useMemo(() => new THREE.Plane(), []);
   useLayoutEffect(() => {
@@ -134,8 +164,6 @@ export function SceneCanvas({
       </div>
     );
   }
-
-  const shadowMapSize = isMobile ? 1024 : 2048;
 
   return (
     <Canvas
@@ -212,22 +240,8 @@ export function SceneCanvas({
       <hemisphereLight
         args={[solar.skyHorizonColor, '#7a755e', solar.ambientIntensity]}
       />
-      <directionalLight
-        position={solar.position}
-        color={solar.sunColor}
-        intensity={solar.sunIntensity * 1.15}
-        castShadow
-        shadow-mapSize-width={shadowMapSize}
-        shadow-mapSize-height={shadowMapSize}
-        shadow-camera-left={-360}
-        shadow-camera-right={360}
-        shadow-camera-top={480}
-        shadow-camera-bottom={-480}
-        shadow-camera-near={100}
-        shadow-camera-far={2200}
-        shadow-bias={-0.00025}
-        shadow-normalBias={0.08}
-      />
+      <primitive object={lightTarget} />
+      <primitive object={light} color={solar.sunColor} intensity={solar.sunIntensity * 1.15} castShadow={solar.isDaylight} />
 
       <Occluders>
         <Project1961Buildings data={p1961} variant="1961" clippingPlanes={clippingPlanes} />
@@ -240,6 +254,7 @@ export function SceneCanvas({
           skyHorizonColor={solar.skyHorizonColor}
         />
         <ContextLayers
+          solarAltitude={solar.altitudeDeg}
           osmBuildings={osmBuildings}
           trees={trees}
           badges={meta.plot_badges}

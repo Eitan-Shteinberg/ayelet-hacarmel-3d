@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-03T23:15:30.022703+00:00",
+  "generated_utc": "2026-12-03T23:46:37.300005+00:00",
   "site": {
     "name_he": "איילת הכרמל, טירת כרמל",
     "name_en": "Ayelet HaCarmel, Tirat Carmel",
@@ -19,6 +19,19 @@
     }
   },
   "terrain": {
+    "roads_overlay": {
+      "bounds_local": [
+        -370.8,
+        -444.9,
+        46.8,
+        589.8
+      ],
+      "pixel_size_m": 0.3,
+      "size_px": [
+        1392,
+        3449
+      ]
+    },
     "site_bounds_local": [
       -260.0,
       -480.0,
@@ -30,7 +43,7 @@
       -3500.0,
       -2200.0,
       1990.0,
-      2180.0
+      2240.0
     ],
     "regional_grid_step_m": 30.0,
     "proposed_stats": {
@@ -685,21 +698,29 @@
       [
         -2225.0,
         2180.0
+      ],
+      [
+        -2225.0,
+        2210.0
+      ],
+      [
+        -2225.0,
+        2240.0
       ]
     ],
     "carmel_peak_m": 351.7,
     "glb_sizes_kb": {
       "terrain-site-proposed.glb": 2664.8,
       "terrain-site-existing.glb": 2664.8,
-      "terrain-regional.glb": 1141.7,
+      "terrain-regional.glb": 1157.4,
       "roundabouts.glb": 31.2,
       "terrain-regional.webp": 129.4,
-      "terrain-regional-proposed.webp": 131.1
+      "terrain-regional-proposed.webp": 132.9
     },
     "triangles": {
       "site_proposed": 123520,
       "site_existing": 123520,
-      "regional": 52258
+      "regional": 52990
     }
   },
   "georeferencing": {
@@ -732,14 +753,14 @@
   "asset_sizes_kb": {
     "terrain-site-proposed.glb": 2664.8,
     "terrain-site-existing.glb": 2664.8,
-    "terrain-regional.glb": 1141.7,
+    "terrain-regional.glb": 1157.4,
     "roundabouts.glb": 31.2,
     "terrain-regional.webp": 129.4,
-    "terrain-regional-proposed.webp": 131.1,
-    "buildings-planned-other.glb": 297.6,
-    "buildings-public.glb": 65.3,
-    "retaining-walls.glb": 10.3,
-    "osm-complex.glb": 769.1
+    "terrain-regional-proposed.webp": 132.9,
+    "buildings-planned-other.glb": 2147.5,
+    "buildings-public.glb": 98.4,
+    "retaining-walls.glb": 212.5,
+    "osm-complex.glb": 1073.4
   },
   "permit_registry": [
     {
@@ -778,19 +799,23 @@
     },
     {
       "id": "shay2421",
-      "project_he": "שכן שי־חי 2421 (גוש 12896 • מגרשים 12–15)",
-      "project_en": "Neighbor Shay-Hai 2421 (Gush 12896 • Plots 12–15)",
+      "project_he": "שי־חי 2421 / רישום בנייה ירוקה בגוש 12896",
+      "project_en": "Shay-Hai 2421 / green-building record in Gush 12896",
       "developer_he": "שי־חי יזמות והשקעות",
       "developer_en": "Shay-Hai Development",
-      "base_units": 54,
+      "base_units": null,
       "reported_units": 70,
-      "projected_sheves_units": 70,
+      "projected_sheves_units": null,
       "floors_above_ground": "8 קומות (14,438 מ״ר)",
       "floors_above_ground_en": "8 floors (14,438 m²)",
-      "status_he": "תקן 5281 שלב א׳ — היתר (+29.6% שבס, דירוג אנרגטי A)",
-      "status_en": "SI 5281 Stage A Permit Cert (+29.6% Sheves, Energy A)",
+      "si5281_pid": 8391,
+      "reported_area_sqm": 14438,
+      "reported_floors": 8,
+      "status_he": "ת״י 5281 שלב א׳, דירוג A. נתוני הרישום במצטבר; לא היתר. רשימת המגרשים ברישום קטועה, והחלוקה במודל להמחשה.",
+      "status_en": "SI 5281 Stage A, energy A. Aggregate record, not a permit. Registry plot list truncated; modeled plot allocation illustrative.",
       "updated": "19/11/2026",
-      "source_url": "https://data.gov.il/dataset/greenbuildings",
+      "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22project_id%22%3A8391%7D",
+      "lottery_source_url": "https://dira.moch.gov.il/73697/2421/ProjectInfo",
       "confidence": "registry_record"
     },
     {
@@ -907,7 +932,7 @@
       "prototype": "O16-UP",
       "pos_3js": [
         65.34,
-        152.7,
+        151.6,
         -143.9
       ]
     },
@@ -918,7 +943,7 @@
       "prototype": "O16-UP",
       "pos_3js": [
         64.0,
-        149.1,
+        148.0,
         -102.99
       ]
     },
@@ -929,7 +954,7 @@
       "prototype": "O16-UP",
       "pos_3js": [
         67.15,
-        157.8,
+        156.7,
         -184.64
       ]
     },
@@ -940,7 +965,7 @@
       "prototype": "A12-DW",
       "pos_3js": [
         -20.51,
-        125.9,
+        124.3,
         -287.68
       ]
     },
@@ -951,7 +976,7 @@
       "prototype": "A12-DW",
       "pos_3js": [
         -7.96,
-        126.9,
+        125.3,
         -242.88
       ]
     },
@@ -962,7 +987,7 @@
       "prototype": "A12-DW",
       "pos_3js": [
         -29.52,
-        127.1,
+        125.5,
         -334.03
       ]
     },
@@ -973,7 +998,7 @@
       "prototype": "A14-DW",
       "pos_3js": [
         -44.2,
-        129.1,
+        130.5,
         -481.5
       ]
     },
@@ -984,7 +1009,7 @@
       "prototype": "A14-DW",
       "pos_3js": [
         -41.23,
-        128.9,
+        130.4,
         -433.42
       ]
     },
@@ -995,7 +1020,7 @@
       "prototype": "A12-DW",
       "pos_3js": [
         -23.29,
-        131.1,
+        135.7,
         -578.25
       ]
     },
@@ -1006,7 +1031,7 @@
       "prototype": "O16-UP",
       "pos_3js": [
         41.59,
-        159.4,
+        158.2,
         -304.27
       ]
     },
@@ -1017,7 +1042,7 @@
       "prototype": "O16-UP",
       "pos_3js": [
         55.0,
-        158.6,
+        157.4,
         -265.07
       ]
     },
@@ -1028,7 +1053,7 @@
       "prototype": "O16-UP",
       "pos_3js": [
         20.69,
-        159.8,
+        155.6,
         -501.31
       ]
     },
@@ -1038,9 +1063,9 @@
       "units": 0,
       "prototype": "Kindergarten/Civic (CAD)",
       "pos_3js": [
-        1.75,
-        114.2,
-        69.35
+        5.11,
+        110.7,
+        72.59
       ]
     },
     {
@@ -1050,7 +1075,7 @@
       "prototype": "B16-UP",
       "pos_3js": [
         0.91,
-        130.9,
+        129.8,
         -86.33
       ]
     },
@@ -1061,7 +1086,7 @@
       "prototype": "B16-UP",
       "pos_3js": [
         2.41,
-        131.1,
+        129.9,
         -131.31
       ]
     },
@@ -1072,7 +1097,7 @@
       "prototype": "O16-UP",
       "pos_3js": [
         33.48,
-        161.0,
+        156.8,
         -547.39
       ]
     },
@@ -1083,7 +1108,7 @@
       "prototype": "O16-UP",
       "pos_3js": [
         21.02,
-        159.2,
+        155.1,
         -458.05
       ]
     },
@@ -1094,7 +1119,7 @@
       "prototype": "O16-UP",
       "pos_3js": [
         24.53,
-        158.5,
+        154.3,
         -416.87
       ]
     },
@@ -1105,7 +1130,7 @@
       "prototype": "O16-UP",
       "pos_3js": [
         33.5,
-        158.9,
+        154.7,
         -344.96
       ]
     },
@@ -1116,7 +1141,7 @@
       "prototype": "A14-DW",
       "pos_3js": [
         -40.12,
-        131.9,
+        133.3,
         -531.48
       ]
     },
@@ -1126,9 +1151,9 @@
       "units": 0,
       "prototype": "Civic/Commercial (CAD)",
       "pos_3js": [
-        -88.16,
-        96.0,
-        -136.73
+        -86.22,
+        98.3,
+        -139.05
       ]
     },
     {
@@ -1138,7 +1163,7 @@
       "prototype": "E6-DW",
       "pos_3js": [
         -49.65,
-        108.7,
+        107.0,
         15.11
       ]
     },
@@ -1244,378 +1269,645 @@
   ],
   "context_buildings": [
     {
+      "units": 16,
+      "max_floors": 9,
+      "max_height_m": 34,
+      "prototype": "O16-UP",
+      "building_models": [
+        {
+          "id": "27:1",
+          "datum_asl_m": 118.637,
+          "first_floor_asl_m": 121.637,
+          "residential_floors": 8,
+          "floors_above_datum": 9,
+          "roof_peak_asl_m": 148.557
+        }
+      ],
+      "model_basis": "Illustrative plot envelopes; units are 2019 statutory rights.",
       "plot": "27",
       "group": "shay_hai_2477",
       "mavat_name": "מגורים ג'",
-      "prototype": "O16-UP",
-      "units": 16,
-      "max_floors": 9,
-      "max_height_m": 34,
       "area_m2": 2003.4,
       "centroid_3js": [
         65.34,
-        149.74,
+        148.56,
         -143.9
       ],
-      "ground_z_m": 130.26,
-      "roof_peak_asl_m": 149.74
+      "ground_z_m": 130.83,
+      "roof_peak_asl_m": 148.557
     },
     {
+      "units": 16,
+      "max_floors": 9,
+      "max_height_m": 34,
+      "prototype": "O16-UP",
+      "building_models": [
+        {
+          "id": "28:1",
+          "datum_asl_m": 115.039,
+          "first_floor_asl_m": 118.039,
+          "residential_floors": 8,
+          "floors_above_datum": 9,
+          "roof_peak_asl_m": 144.959
+        }
+      ],
+      "model_basis": "Illustrative plot envelopes; units are 2019 statutory rights.",
       "plot": "28",
       "group": "shay_hai_2477",
       "mavat_name": "מגורים ג'",
-      "prototype": "O16-UP",
-      "units": 16,
-      "max_floors": 9,
-      "max_height_m": 34,
       "area_m2": 2007.8,
       "centroid_3js": [
         64.0,
-        146.14,
+        144.96,
         -102.99
       ],
-      "ground_z_m": 128.2,
-      "roof_peak_asl_m": 146.14
+      "ground_z_m": 128.76,
+      "roof_peak_asl_m": 144.959
     },
     {
+      "units": 16,
+      "max_floors": 9,
+      "max_height_m": 34,
+      "prototype": "O16-UP",
+      "building_models": [
+        {
+          "id": "26:1",
+          "datum_asl_m": 123.731,
+          "first_floor_asl_m": 126.731,
+          "residential_floors": 8,
+          "floors_above_datum": 9,
+          "roof_peak_asl_m": 153.651
+        }
+      ],
+      "model_basis": "Illustrative plot envelopes; units are 2019 statutory rights.",
       "plot": "26",
       "group": "shay_hai_2477",
       "mavat_name": "מגורים ג'",
-      "prototype": "O16-UP",
-      "units": 16,
-      "max_floors": 9,
-      "max_height_m": 34,
       "area_m2": 1990.8,
       "centroid_3js": [
         67.15,
-        154.83,
+        153.65,
         -184.64
       ],
-      "ground_z_m": 132.27,
-      "roof_peak_asl_m": 154.83
+      "ground_z_m": 131.53,
+      "roof_peak_asl_m": 153.651
     },
     {
+      "units": 12,
+      "max_floors": 8,
+      "max_height_m": 28,
+      "prototype": "A12-DW",
+      "building_models": [
+        {
+          "id": "10:1",
+          "datum_asl_m": 100.574,
+          "first_floor_asl_m": 100.574,
+          "residential_floors": 6,
+          "floors_above_datum": 6,
+          "roof_peak_asl_m": 121.294
+        }
+      ],
+      "model_basis": "Illustrative plot envelopes; units are 2019 statutory rights.",
       "plot": "10",
       "group": "shay_hai_2477",
       "mavat_name": "מגורים ב'",
-      "prototype": "A12-DW",
-      "units": 12,
-      "max_floors": 8,
-      "max_height_m": 28,
       "area_m2": 1948.6,
       "centroid_3js": [
         -20.51,
-        122.87,
+        121.29,
         -287.68
       ],
-      "ground_z_m": 105.77,
-      "roof_peak_asl_m": 122.87
+      "ground_z_m": 105.01,
+      "roof_peak_asl_m": 121.294
     },
     {
+      "units": 12,
+      "max_floors": 8,
+      "max_height_m": 28,
+      "prototype": "A12-DW",
+      "building_models": [
+        {
+          "id": "9:1",
+          "datum_asl_m": 101.599,
+          "first_floor_asl_m": 101.599,
+          "residential_floors": 6,
+          "floors_above_datum": 6,
+          "roof_peak_asl_m": 122.319
+        }
+      ],
+      "model_basis": "Illustrative plot envelopes; units are 2019 statutory rights.",
       "plot": "9",
       "group": "shay_hai_2477",
       "mavat_name": "מגורים ב'",
-      "prototype": "A12-DW",
-      "units": 12,
-      "max_floors": 8,
-      "max_height_m": 28,
       "area_m2": 2017.6,
       "centroid_3js": [
         -7.96,
-        123.9,
+        122.32,
         -242.88
       ],
-      "ground_z_m": 106.02,
-      "roof_peak_asl_m": 123.9
+      "ground_z_m": 105.73,
+      "roof_peak_asl_m": 122.319
     },
     {
+      "units": 12,
+      "max_floors": 8,
+      "max_height_m": 28,
+      "prototype": "A12-DW",
+      "building_models": [
+        {
+          "id": "11:1",
+          "datum_asl_m": 101.803,
+          "first_floor_asl_m": 101.803,
+          "residential_floors": 6,
+          "floors_above_datum": 6,
+          "roof_peak_asl_m": 122.523
+        }
+      ],
+      "model_basis": "Illustrative plot envelopes; units are 2019 statutory rights.",
       "plot": "11",
       "group": "shay_hai_2477",
       "mavat_name": "מגורים ב'",
-      "prototype": "A12-DW",
-      "units": 12,
-      "max_floors": 8,
-      "max_height_m": 28,
       "area_m2": 1863.1,
       "centroid_3js": [
         -29.52,
-        124.1,
+        122.52,
         -334.03
       ],
-      "ground_z_m": 105.0,
-      "roof_peak_asl_m": 124.1
+      "ground_z_m": 104.29,
+      "roof_peak_asl_m": 122.523
     },
     {
+      "units": 14,
+      "max_floors": 9,
+      "max_height_m": 32,
+      "prototype": "A14-DW",
+      "building_models": [
+        {
+          "id": "13:1",
+          "datum_asl_m": 100.562,
+          "first_floor_asl_m": 100.562,
+          "residential_floors": 8,
+          "floors_above_datum": 8,
+          "roof_peak_asl_m": 127.482
+        }
+      ],
+      "model_basis": "Illustrative plot envelopes; units are 2019 statutory rights.",
       "plot": "13",
       "group": "shay_hai_2421",
       "mavat_name": "מגורים ב'",
-      "prototype": "A14-DW",
-      "units": 14,
-      "max_floors": 9,
-      "max_height_m": 32,
       "area_m2": 1956.8,
       "centroid_3js": [
         -44.2,
-        126.06,
+        127.48,
         -481.5
       ],
-      "ground_z_m": 106.65,
-      "roof_peak_asl_m": 126.06
+      "ground_z_m": 105.37,
+      "roof_peak_asl_m": 127.482
     },
     {
+      "units": 14,
+      "max_floors": 9,
+      "max_height_m": 32,
+      "prototype": "A14-DW",
+      "building_models": [
+        {
+          "id": "12:1",
+          "datum_asl_m": 100.451,
+          "first_floor_asl_m": 100.451,
+          "residential_floors": 8,
+          "floors_above_datum": 8,
+          "roof_peak_asl_m": 127.371
+        }
+      ],
+      "model_basis": "Illustrative plot envelopes; units are 2019 statutory rights.",
       "plot": "12",
       "group": "other_residential",
       "mavat_name": "מגורים ב'",
-      "prototype": "A14-DW",
-      "units": 14,
-      "max_floors": 9,
-      "max_height_m": 32,
       "area_m2": 1903.8,
       "centroid_3js": [
         -41.23,
-        125.95,
+        127.37,
         -433.42
       ],
-      "ground_z_m": 106.35,
-      "roof_peak_asl_m": 125.95
+      "ground_z_m": 105.05,
+      "roof_peak_asl_m": 127.371
     },
     {
+      "units": 12,
+      "max_floors": 8,
+      "max_height_m": 28,
+      "prototype": "A12-DW",
+      "building_models": [
+        {
+          "id": "15:1",
+          "datum_asl_m": 105.784,
+          "first_floor_asl_m": 105.784,
+          "residential_floors": 8,
+          "floors_above_datum": 8,
+          "roof_peak_asl_m": 132.704
+        }
+      ],
+      "model_basis": "Illustrative plot envelopes; units are 2019 statutory rights.",
       "plot": "15",
       "group": "shay_hai_2421",
       "mavat_name": "מגורים ב'",
-      "prototype": "A12-DW",
-      "units": 12,
-      "max_floors": 8,
-      "max_height_m": 28,
       "area_m2": 1960.0,
       "centroid_3js": [
         -23.29,
-        128.08,
+        132.7,
         -578.25
       ],
-      "ground_z_m": 110.84,
-      "roof_peak_asl_m": 128.08
+      "ground_z_m": 109.72,
+      "roof_peak_asl_m": 132.704
     },
     {
+      "units": 16,
+      "max_floors": 9,
+      "max_height_m": 34,
+      "prototype": "O16-UP",
+      "building_models": [
+        {
+          "id": "24:1",
+          "datum_asl_m": 125.284,
+          "first_floor_asl_m": 128.284,
+          "residential_floors": 8,
+          "floors_above_datum": 9,
+          "roof_peak_asl_m": 155.204
+        }
+      ],
+      "model_basis": "Illustrative plot envelopes; units are 2019 statutory rights.",
       "plot": "24",
       "group": "other_residential",
       "mavat_name": "מגורים ג'",
-      "prototype": "O16-UP",
-      "units": 16,
-      "max_floors": 9,
-      "max_height_m": 34,
       "area_m2": 2046.4,
       "centroid_3js": [
         41.59,
-        156.38,
+        155.2,
         -304.27
       ],
-      "ground_z_m": 132.48,
-      "roof_peak_asl_m": 156.38
+      "ground_z_m": 132.36,
+      "roof_peak_asl_m": 155.204
     },
     {
+      "units": 16,
+      "max_floors": 9,
+      "max_height_m": 34,
+      "prototype": "O16-UP",
+      "building_models": [
+        {
+          "id": "25:1",
+          "datum_asl_m": 124.508,
+          "first_floor_asl_m": 127.508,
+          "residential_floors": 8,
+          "floors_above_datum": 9,
+          "roof_peak_asl_m": 154.428
+        }
+      ],
+      "model_basis": "Illustrative plot envelopes; units are 2019 statutory rights.",
       "plot": "25",
       "group": "other_residential",
       "mavat_name": "מגורים ג'",
-      "prototype": "O16-UP",
-      "units": 16,
-      "max_floors": 9,
-      "max_height_m": 34,
       "area_m2": 2012.6,
       "centroid_3js": [
         55.0,
-        155.61,
+        154.43,
         -265.07
       ],
-      "ground_z_m": 131.37,
-      "roof_peak_asl_m": 155.61
+      "ground_z_m": 131.74,
+      "roof_peak_asl_m": 154.428
     },
     {
+      "units": 16,
+      "max_floors": 9,
+      "max_height_m": 34,
+      "prototype": "O16-UP",
+      "building_models": [
+        {
+          "id": "20:1",
+          "datum_asl_m": 125.707,
+          "first_floor_asl_m": 125.707,
+          "residential_floors": 8,
+          "floors_above_datum": 8,
+          "roof_peak_asl_m": 152.627
+        }
+      ],
+      "model_basis": "Illustrative plot envelopes; units are 2019 statutory rights.",
       "plot": "20",
       "group": "shay_hai_2421",
       "mavat_name": "מגורים ג'",
-      "prototype": "O16-UP",
-      "units": 16,
-      "max_floors": 9,
-      "max_height_m": 34,
       "area_m2": 2259.3,
       "centroid_3js": [
         20.69,
-        156.81,
+        152.63,
         -501.31
       ],
-      "ground_z_m": 132.25,
-      "roof_peak_asl_m": 156.81
+      "ground_z_m": 132.15,
+      "roof_peak_asl_m": 152.627
     },
     {
-      "plot": "201",
-      "group": "public_institution",
-      "mavat_name": "מבנים ומוסדות ציבור",
-      "prototype": "Kindergarten/Civic (CAD)",
+      "civic_model": {
+        "basis": "Guiding CAD wedge; kindergarten is one allowed use (§4.4.1), not a final program.",
+        "datum_asl_m": 97.598,
+        "roof_peak_asl_m": 107.658,
+        "footprint_m2": 149.9,
+        "source_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050783.pdf"
+      },
       "units": 0,
       "max_floors": 5,
       "max_height_m": 20,
+      "prototype": "Kindergarten/Civic (CAD)",
+      "plot": "201",
+      "group": "public_institution",
+      "mavat_name": "מבנים ומוסדות ציבור",
       "area_m2": 1360.6,
       "centroid_3js": [
-        1.75,
-        112.0,
-        69.35
+        5.11,
+        107.66,
+        72.59
       ],
-      "ground_z_m": 98.09,
-      "roof_peak_asl_m": 111.2
+      "ground_z_m": 97.93,
+      "roof_peak_asl_m": 107.658
     },
     {
+      "units": 16,
+      "max_floors": 9,
+      "max_height_m": 34,
+      "prototype": "B16-UP",
+      "building_models": [
+        {
+          "id": "17:1",
+          "datum_asl_m": 96.831,
+          "first_floor_asl_m": 99.831,
+          "residential_floors": 8,
+          "floors_above_datum": 9,
+          "roof_peak_asl_m": 126.751
+        }
+      ],
+      "model_basis": "Illustrative plot envelopes; units are 2019 statutory rights.",
       "plot": "17",
       "group": "shay_hai_2477",
       "mavat_name": "מגורים ג'",
-      "prototype": "B16-UP",
-      "units": 16,
-      "max_floors": 9,
-      "max_height_m": 34,
       "area_m2": 1665.0,
       "centroid_3js": [
         0.91,
-        127.93,
+        126.75,
         -86.33
       ],
-      "ground_z_m": 101.46,
-      "roof_peak_asl_m": 127.93
+      "ground_z_m": 100.88,
+      "roof_peak_asl_m": 126.751
     },
     {
+      "units": 16,
+      "max_floors": 9,
+      "max_height_m": 34,
+      "prototype": "B16-UP",
+      "building_models": [
+        {
+          "id": "18:1",
+          "datum_asl_m": 97.007,
+          "first_floor_asl_m": 100.007,
+          "residential_floors": 8,
+          "floors_above_datum": 9,
+          "roof_peak_asl_m": 126.927
+        }
+      ],
+      "model_basis": "Illustrative plot envelopes; units are 2019 statutory rights.",
       "plot": "18",
       "group": "shay_hai_2477",
       "mavat_name": "מגורים ג'",
-      "prototype": "B16-UP",
-      "units": 16,
-      "max_floors": 9,
-      "max_height_m": 34,
       "area_m2": 1665.4,
       "centroid_3js": [
         2.41,
-        128.11,
+        126.93,
         -131.31
       ],
-      "ground_z_m": 104.42,
-      "roof_peak_asl_m": 128.11
+      "ground_z_m": 103.53,
+      "roof_peak_asl_m": 126.927
     },
     {
+      "units": 16,
+      "max_floors": 9,
+      "max_height_m": 34,
+      "prototype": "O16-UP",
+      "building_models": [
+        {
+          "id": "19:1",
+          "datum_asl_m": 126.897,
+          "first_floor_asl_m": 126.897,
+          "residential_floors": 8,
+          "floors_above_datum": 8,
+          "roof_peak_asl_m": 153.817
+        }
+      ],
+      "model_basis": "Illustrative plot envelopes; units are 2019 statutory rights.",
       "plot": "19",
       "group": "shay_hai_2421",
       "mavat_name": "מגורים ג'",
-      "prototype": "O16-UP",
-      "units": 16,
-      "max_floors": 9,
-      "max_height_m": 34,
       "area_m2": 2189.4,
       "centroid_3js": [
         33.48,
-        158.0,
+        153.82,
         -547.39
       ],
-      "ground_z_m": 132.51,
-      "roof_peak_asl_m": 158.0
+      "ground_z_m": 132.35,
+      "roof_peak_asl_m": 153.817
     },
     {
+      "units": 16,
+      "max_floors": 9,
+      "max_height_m": 34,
+      "prototype": "O16-UP",
+      "building_models": [
+        {
+          "id": "21:1",
+          "datum_asl_m": 125.132,
+          "first_floor_asl_m": 125.132,
+          "residential_floors": 8,
+          "floors_above_datum": 8,
+          "roof_peak_asl_m": 152.052
+        }
+      ],
+      "model_basis": "Illustrative plot envelopes; units are 2019 statutory rights.",
       "plot": "21",
       "group": "shay_hai_2421",
       "mavat_name": "מגורים ג'",
-      "prototype": "O16-UP",
-      "units": 16,
-      "max_floors": 9,
-      "max_height_m": 34,
       "area_m2": 2018.3,
       "centroid_3js": [
         21.02,
-        156.23,
+        152.05,
         -458.05
       ],
-      "ground_z_m": 131.96,
-      "roof_peak_asl_m": 156.23
+      "ground_z_m": 132.1,
+      "roof_peak_asl_m": 152.052
     },
     {
+      "units": 16,
+      "max_floors": 9,
+      "max_height_m": 34,
+      "prototype": "O16-UP",
+      "building_models": [
+        {
+          "id": "22:1",
+          "datum_asl_m": 124.358,
+          "first_floor_asl_m": 124.358,
+          "residential_floors": 8,
+          "floors_above_datum": 8,
+          "roof_peak_asl_m": 151.278
+        }
+      ],
+      "model_basis": "Illustrative plot envelopes; units are 2019 statutory rights.",
       "plot": "22",
       "group": "shay_hai_2421",
       "mavat_name": "מגורים ג'",
-      "prototype": "O16-UP",
-      "units": 16,
-      "max_floors": 9,
-      "max_height_m": 34,
       "area_m2": 2029.9,
       "centroid_3js": [
         24.53,
-        155.46,
+        151.28,
         -416.87
       ],
-      "ground_z_m": 132.3,
-      "roof_peak_asl_m": 155.46
+      "ground_z_m": 132.52,
+      "roof_peak_asl_m": 151.278
     },
     {
-      "plot": "23",
-      "group": "shay_hai_2421",
-      "mavat_name": "מגורים ג'",
-      "prototype": "O16-UP",
       "units": 16,
       "max_floors": 9,
       "max_height_m": 34,
+      "prototype": "O16-UP",
+      "building_models": [
+        {
+          "id": "23:1",
+          "datum_asl_m": 124.813,
+          "first_floor_asl_m": 124.813,
+          "residential_floors": 8,
+          "floors_above_datum": 8,
+          "roof_peak_asl_m": 151.733
+        }
+      ],
+      "model_basis": "Illustrative plot envelopes; units are 2019 statutory rights.",
+      "plot": "23",
+      "group": "shay_hai_2421",
+      "mavat_name": "מגורים ג'",
       "area_m2": 2019.2,
       "centroid_3js": [
         33.5,
-        155.91,
+        151.73,
         -344.96
       ],
-      "ground_z_m": 132.83,
-      "roof_peak_asl_m": 155.91
+      "ground_z_m": 133.08,
+      "roof_peak_asl_m": 151.733
     },
     {
-      "plot": "14",
-      "group": "shay_hai_2421",
-      "mavat_name": "מגורים ב'",
-      "prototype": "A14-DW",
       "units": 14,
       "max_floors": 9,
       "max_height_m": 32,
+      "prototype": "A14-DW",
+      "building_models": [
+        {
+          "id": "14:1",
+          "datum_asl_m": 103.409,
+          "first_floor_asl_m": 103.409,
+          "residential_floors": 8,
+          "floors_above_datum": 8,
+          "roof_peak_asl_m": 130.329
+        }
+      ],
+      "model_basis": "Illustrative plot envelopes; units are 2019 statutory rights.",
+      "plot": "14",
+      "group": "shay_hai_2421",
+      "mavat_name": "מגורים ב'",
       "area_m2": 2057.3,
       "centroid_3js": [
         -40.12,
-        128.91,
+        130.33,
         -531.48
       ],
-      "ground_z_m": 108.8,
-      "roof_peak_asl_m": 128.91
+      "ground_z_m": 107.48,
+      "roof_peak_asl_m": 130.329
     },
     {
-      "plot": "801",
-      "group": "commercial_public",
-      "mavat_name": "מסחר ומבנים ומוסדות ציבור",
-      "prototype": "Civic/Commercial (CAD)",
+      "civic_model": {
+        "arcade_depth_m": 3.0,
+        "pier_count": 16,
+        "soffit_asl_m": 88.232,
+        "frontage_en": [
+          [
+            -82.425,
+            111.605
+          ],
+          [
+            -91.675,
+            140.215
+          ],
+          [
+            -82.045,
+            143.875
+          ],
+          [
+            -69.79,
+            121.34
+          ],
+          [
+            -57.4,
+            123.015
+          ]
+        ],
+        "basis": "Takanon §4.3.2: cover ≥3 m toward entrance square. Frontage, piers, bays and levels illustrative.",
+        "datum_asl_m": 75.747,
+        "roof_peak_asl_m": 95.302,
+        "footprint_m2": 1589.5,
+        "source_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050783.pdf"
+      },
       "units": 0,
       "max_floors": 5,
       "max_height_m": 22,
+      "prototype": "Civic/Commercial (CAD)",
+      "plot": "801",
+      "group": "commercial_public",
+      "mavat_name": "מסחר ומבנים ומוסדות ציבור",
       "area_m2": 3340.7,
       "centroid_3js": [
-        -88.16,
-        93.5,
-        -136.73
+        -86.22,
+        95.3,
+        -139.05
       ],
-      "ground_z_m": 82.53,
-      "roof_peak_asl_m": 93.0
+      "ground_z_m": 82.71,
+      "roof_peak_asl_m": 95.302
     },
     {
-      "plot": "2",
-      "group": "other_residential",
-      "mavat_name": "מגורים ב'",
-      "prototype": "E6-DW",
       "units": 12,
       "max_floors": 8,
       "max_height_m": 28,
+      "prototype": "E6-DW",
+      "building_models": [
+        {
+          "id": "2:1",
+          "datum_asl_m": 83.309,
+          "first_floor_asl_m": 83.309,
+          "residential_floors": 6,
+          "floors_above_datum": 6,
+          "roof_peak_asl_m": 104.029
+        },
+        {
+          "id": "2:2",
+          "datum_asl_m": 83.199,
+          "first_floor_asl_m": 83.199,
+          "residential_floors": 6,
+          "floors_above_datum": 6,
+          "roof_peak_asl_m": 103.919
+        }
+      ],
+      "model_basis": "Illustrative plot envelopes; units are 2019 statutory rights.",
+      "plot": "2",
+      "group": "other_residential",
+      "mavat_name": "מגורים ב'",
       "area_m2": 2233.0,
       "centroid_3js": [
         -49.65,
-        105.7,
+        104.03,
         15.11
       ],
-      "ground_z_m": 87.46,
-      "roof_peak_asl_m": 105.7
+      "ground_z_m": 85.87,
+      "roof_peak_asl_m": 104.029
     },
     {
       "plot": "29",
@@ -1785,19 +2077,380 @@
       "https://api.openstreetmap.org/api/0.6/relation/17961621/full.json"
     ],
     "acquired_utc": "2026-12-03T22:34:29.970778+00:00",
-    "input_footprints": 1882,
-    "box_instances": 1572,
-    "exact_footprints": 310,
+    "overture": {
+      "collection": "https://stac.overturemaps.org/2026-11-18.0/buildings/building/collection.json",
+      "release": "2026-11-18.0",
+      "bbox_wsen": [
+        34.938,
+        32.733,
+        34.99,
+        32.772
+      ],
+      "license": "ODbL-1.0",
+      "attribution_url": "https://docs.overturemaps.org/attribution/#buildings",
+      "partition_extents_checked": 512,
+      "items_verified": [
+        {
+          "url": "https://stac.overturemaps.org/2026-11-18.0/buildings/building/00217/00217.json",
+          "bbox": [
+            26.03734016418457,
+            38.2505989074707,
+            32.67222213745117,
+            40.791900634765625
+          ],
+          "intersects": false
+        },
+        {
+          "url": "https://stac.overturemaps.org/2026-11-18.0/buildings/building/00218/00218.json",
+          "bbox": [
+            32.67193603515625,
+            31.162626266479492,
+            36.336891174316406,
+            34.84300231933594
+          ],
+          "intersects": true
+        },
+        {
+          "url": "https://stac.overturemaps.org/2026-11-18.0/buildings/building/00219/00219.json",
+          "bbox": [
+            32.67108154296875,
+            34.842525482177734,
+            36.33677673339844,
+            40.79164505004883
+          ],
+          "intersects": false
+        }
+      ],
+      "acquired_utc": "2026-12-03T23:43:17.230651+00:00",
+      "duckdb": "2.0.1",
+      "partitions": [
+        {
+          "url": "https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/release/2026-11-18.0/theme=buildings/type=building/part-00218-b9a8c149-141d-5a3b-88f2-e65cd13d1877-c000.zstd.parquet",
+          "file_bytes": 553136408,
+          "row_groups": 128,
+          "roof_columns_present_and_selected": [
+            "roof_shape",
+            "roof_height",
+            "roof_orientation",
+            "roof_direction"
+          ],
+          "candidate_row_groups": [
+            44
+          ],
+          "candidate_compressed_bytes_all_columns": 4404801,
+          "http_range_gets": 94,
+          "http_body_bytes": 3493212
+        }
+      ],
+      "bbox_rows": 2856,
+      "status": "ok",
+      "field_availability": {
+        "class": {
+          "column_present": true,
+          "rows_queried": 2856,
+          "nonnull": 44
+        },
+        "roof_shape": {
+          "column_present": true,
+          "rows_queried": 2856,
+          "nonnull": 0
+        },
+        "roof_height": {
+          "column_present": true,
+          "rows_queried": 2856,
+          "nonnull": 0
+        },
+        "roof_orientation": {
+          "column_present": true,
+          "rows_queried": 2856,
+          "nonnull": 0
+        },
+        "roof_direction": {
+          "column_present": true,
+          "rows_queried": 2856,
+          "nonnull": 0
+        }
+      },
+      "nonnull_height": 3,
+      "nonnull_num_floors": 32,
+      "positive_height": 3,
+      "positive_num_floors": 32,
+      "rows_by_upstream_dataset": {
+        "Microsoft ML Buildings": 719,
+        "OpenStreetMap": 2137
+      },
+      "rows_by_upstream_license": {
+        "ODbL-1.0": 2856
+      },
+      "supplemental_height_checks": {
+        "acquired_utc": "2026-12-03T23:41:23.853740+00:00",
+        "building_part": {
+          "collection": "https://stac.overturemaps.org/2026-11-18.0/buildings/building_part/collection.json",
+          "release": "2026-11-18.0",
+          "bbox_wsen": [
+            34.938,
+            32.733,
+            34.99,
+            32.772
+          ],
+          "license": "ODbL-1.0",
+          "attribution_url": "https://docs.overturemaps.org/attribution/#buildings",
+          "partition_extents_checked": 1,
+          "items_verified": [
+            {
+              "url": "https://stac.overturemaps.org/2026-11-18.0/buildings/building_part/00000/00000.json",
+              "bbox": [
+                -179.12486267089844,
+                -71.67339324951172,
+                177.45278930664062,
+                78.94337463378906
+              ],
+              "intersects": true
+            }
+          ],
+          "partitions": [
+            {
+              "url": "https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/release/2026-11-18.0/theme=buildings/type=building_part/part-00000-74dfba53-4a2a-5d69-a83d-c508588c736e-c000.zstd.parquet",
+              "file_bytes": 640254653,
+              "row_groups": 256,
+              "candidate_row_groups": [
+                165
+              ],
+              "candidate_compressed_bytes_all_columns": 3277091,
+              "http_range_gets": 14,
+              "http_body_bytes": 1794548
+            }
+          ],
+          "bbox_rows": 0,
+          "exact_roi_rows": 0,
+          "nonnull_height": 0,
+          "nonnull_num_floors": 0,
+          "features_with_positive_height_or_floors": 0,
+          "numeric_parts_with_roi_parent_id": 0,
+          "status": "verified_empty",
+          "height_scope": "A part height describes that part, not the height of its entire parent footprint."
+        },
+        "osm": {
+          "bbox_wsen": [
+            34.938,
+            32.733,
+            34.99,
+            32.772
+          ],
+          "osm_license": "ODbL-1.0",
+          "coverage": "OSM map API node/way window semantics",
+          "cached_full_map_reused": true,
+          "cached_bbox_swne": [
+            32.735,
+            34.946,
+            32.77,
+            34.988
+          ],
+          "supplementary_map_requests": [
+            {
+              "url": "https://api.openstreetmap.org/api/0.6/map.json?bbox=34.938%2C32.733%2C34.946%2C32.772",
+              "bbox_wsen": [
+                34.938,
+                32.733,
+                34.946,
+                32.772
+              ],
+              "decoded_bytes": 30443
+            },
+            {
+              "url": "https://api.openstreetmap.org/api/0.6/map.json?bbox=34.988%2C32.733%2C34.99%2C32.772",
+              "bbox_wsen": [
+                34.988,
+                32.733,
+                34.99,
+                32.772
+              ],
+              "decoded_bytes": 949766
+            },
+            {
+              "url": "https://api.openstreetmap.org/api/0.6/map.json?bbox=34.946%2C32.733%2C34.988%2C32.735",
+              "bbox_wsen": [
+                34.946,
+                32.733,
+                34.988,
+                32.735
+              ],
+              "decoded_bytes": 846699
+            },
+            {
+              "url": "https://api.openstreetmap.org/api/0.6/map.json?bbox=34.946%2C32.77%2C34.988%2C32.772",
+              "bbox_wsen": [
+                34.946,
+                32.77,
+                34.988,
+                32.772
+              ],
+              "decoded_bytes": 549738
+            }
+          ],
+          "supplementary_decoded_bytes": 2376646,
+          "positive_numeric_by_feature_kind": {
+            "building": 32,
+            "part": 0,
+            "other": 0
+          },
+          "unresolved_roi_membership_refs": [],
+          "building_and_part_records": 32,
+          "stage_02_direct_osm_acquired_utc": "2026-12-03T22:34:29.970778+00:00",
+          "same_numeric_evidence_in_direct_osm": 32,
+          "same_osm_version_in_release": 32,
+          "new_or_changed_numeric_osm_refs": [],
+          "interpretation": "The same OSM way/version in Overture is not independent height evidence."
+        }
+      }
+    },
+    "fusion": {
+      "osm_footprints": 1882,
+      "eligible_overture_components": 2814,
+      "decisions": {
+        "distinct_added": 932,
+        "one_to_one_matches": 1882
+      },
+      "added_by_upstream_dataset": {
+        "OpenStreetMap": 255,
+        "Microsoft ML Buildings": 677
+      },
+      "overture_attribute_use": {
+        "one_to_one_with_height_or_floors": 32,
+        "height_or_floors_transferred_to_osm": 0,
+        "distinct_additions_with_height_or_floors": 0,
+        "matched_class_refined": 3,
+        "added_with_class": 6,
+        "matched_class_agrees_with_osm": 35,
+        "osm_class_retained_on_conflict": 0,
+        "roof_shape_from_overture": 0,
+        "osm_roof_shape_retained_on_conflict": 0
+      },
+      "match_policy": "1:1 IoU >= 0.65; overlaps > max(2 m², 10% of smaller area) participate. No transfer across ambiguous overlaps or conflicting OSM identities.",
+      "component_exclusions": {
+        "under_15m2_components": 42
+      }
+    },
+    "input_footprints": 2814,
+    "box_instances": 2369,
+    "exact_footprints": 437,
     "rendered_height_sources": {
-      "class_prior": 1830,
-      "glo30_residual": 20,
+      "class_prior": 2751,
+      "glo30_residual": 23,
       "osm_levels": 29,
       "osm_height": 3
     },
+    "rendered_footprint_sources": {
+      "osm": 1882,
+      "overture": 924
+    },
+    "scene_exclusions": {
+      "protected_plan": 8
+    },
+    "tall_height_audit_at_least_35m": [
+      {
+        "osm_id": 638294876,
+        "footprint_source": "osm",
+        "height_source": "osm_height",
+        "height_m": 40.0,
+        "name": "בניין אקדמאים",
+        "osm_tags": {
+          "height": "40",
+          "building:levels": "20"
+        },
+        "overture": {
+          "id": "46adf449-ad8c-412b-9d4a-3e56eceaab68",
+          "height": 40.0,
+          "num_floors": 20,
+          "sources": [
+            {
+              "property": "",
+              "dataset": "OpenStreetMap",
+              "license": "ODbL-1.0",
+              "record_id": "w638294876@3",
+              "update_time": "2020-05-16T17:15:30.000Z",
+              "provider": "osm",
+              "resource": "planet",
+              "version": "2026-11-01T00:00:00.000Z"
+            }
+          ]
+        },
+        "osm_url": "https://www.openstreetmap.org/way/638294876",
+        "floor_estimate_m_not_a_measurement": 62.0,
+        "tag_minus_floor_estimate_m": -22.0
+      },
+      {
+        "osm_id": 744279497,
+        "footprint_source": "osm",
+        "height_source": "osm_height",
+        "height_m": 80.0,
+        "name": "",
+        "osm_tags": {
+          "height": "80",
+          "building:levels": "24"
+        },
+        "overture": {
+          "id": "d59c7185-883b-462b-8926-e204952a623e",
+          "height": 80.0,
+          "num_floors": 24,
+          "sources": [
+            {
+              "property": "",
+              "dataset": "OpenStreetMap",
+              "license": "ODbL-1.0",
+              "record_id": "w744279497@5",
+              "update_time": "2026-05-07T16:22:05.000Z",
+              "provider": "osm",
+              "resource": "planet",
+              "version": "2026-11-01T00:00:00.000Z"
+            }
+          ]
+        },
+        "osm_url": "https://www.openstreetmap.org/way/744279497",
+        "floor_estimate_m_not_a_measurement": 74.4,
+        "tag_minus_floor_estimate_m": 5.6
+      },
+      {
+        "osm_id": 1001011075,
+        "footprint_source": "osm",
+        "height_source": "osm_levels",
+        "building_class": "office",
+        "class_source": "osm",
+        "height_m": 37.2,
+        "name": "LINK",
+        "osm_tags": {
+          "building:levels": "12"
+        },
+        "overture": {
+          "id": "3a2a0a8f-32ce-4cfd-a22d-60733c99814c",
+          "height": null,
+          "num_floors": 12,
+          "sources": [
+            {
+              "property": "",
+              "dataset": "OpenStreetMap",
+              "license": "ODbL-1.0",
+              "record_id": "w1001011075@2",
+              "update_time": "2026-08-30T19:03:04.000Z",
+              "provider": "osm",
+              "resource": "planet",
+              "version": "2026-11-01T00:00:00.000Z"
+            }
+          ]
+        },
+        "osm_url": "https://www.openstreetmap.org/way/1001011075",
+        "floor_estimate_m_not_a_measurement": 37.2
+      }
+    ],
+    "tall_height_caveat": "Tagged height is not a survey; floors use an assumed 3.1 m per storey. An Overture record sourced from the same OSM feature is not independent confirmation.",
     "illustrative_roof_styles": {
-      "flat": 1271,
-      "solar": 447,
-      "terracotta": 164
+      "flat": 1903,
+      "solar": 557,
+      "terracotta": 346
+    },
+    "mapped_roof_shape_counts": {
+      "applied": 0,
+      "unsupported": 0
     },
     "road_segments": 963,
     "route_4_segments": 22,
@@ -1810,12 +2463,12 @@
       "forest": 17
     },
     "dsm_rejections_before_scene_filter": {
-      "unresolved_relief": 178,
-      "no_roof_pixel": 731,
-      "no_ground": 46,
-      "small_footprint": 804,
-      "one_sided_ground": 33,
-      "slope_or_rough_ground": 38
+      "unresolved_relief": 182,
+      "no_roof_pixel": 870,
+      "no_ground": 85,
+      "small_footprint": 1528,
+      "one_sided_ground": 57,
+      "slope_or_rough_ground": 37
     }
   },
   "sections": [
@@ -3919,10 +4572,19 @@
       "layer_he": "טירת כרמל — תכסיות ממופות וגבהים משוערים",
       "layer_en": "Tirat Carmel — Mapped Footprints and Estimated Heights",
       "confidence": "scenario_estimate",
-      "source": "© OpenStreetMap contributors (ODbL 1.0); Copernicus DEM GLO-30",
-      "url": "https://www.openstreetmap.org/copyright",
-      "notes_en": "1572 rectangular + 310 exact footprints. Heights: 3 OSM height tags; 29 mapped floor counts × 3.1 m; 20 low-slope GLO-30 roof-to-nearby-ground estimates (not surveyed ground); 1830 type/area defaults. Façades, clay roofs, parapets and solar collectors are illustrative; all stay within the modeled roof height.",
-      "notes_he": "1572 מעטפות מלבניות ועוד 310 תכסיות בצורתן הממופה. גבהים: 3 לפי תג גובה ב־OSM; 29 לפי מספר קומות כפול 3.1 מ׳; 20 לפי הפרש גובה ב־GLO-30 ביחס לקרקע סמוכה בשיפוע נמוך (לא מדידה); 1830 לפי סוג וגודל המבנה בלבד. החזיתות, גגות הרעפים, המעקות וקולטי השמש להמחשה ואינם חורגים מגובה הגג במודל."
+      "source": "© OpenStreetMap contributors; Overture Maps Foundation, Buildings 2026-11-18.0, including Microsoft Global ML Building Footprints (ODbL 1.0); Copernicus DEM GLO-30",
+      "url": "https://docs.overturemaps.org/attribution/#buildings",
+      "notes_en": "2369 rectangular + 437 exact footprints. Overture ROI: 2856 features, 3 with a height and 32 with a floor count (can overlap). Building classes: 44; roof shapes: 0. Building parts in ROI: 0. Full-ROI OSM: 32 tagged records share their OSM version with Overture; these are not independent measurements. Heights: 3 OSM height tags; 29 OSM floor counts × 3.1 m; 0 Overture heights, 0 Overture floor estimates; 23 low-slope GLO-30 roof-to-nearby-ground estimates (not surveyed ground); 2751 type/area defaults. Façades, clay roofs, parapets and solar collectors are illustrative; all stay within the modeled roof height.",
+      "notes_he": "2369 מעטפות מלבניות ועוד 437 תכסיות בצורתן הממופה. בחלון Overture התקבלו 2856 מבנים, ל־3 ערך גובה ול־32 מספר קומות (ייתכן ששניהם זמינים). סוג מבנה צוין ב־44 רשומות; מספר צורות הגג שצוינו: 0. מספר חלקי המבנים בחלון: 0. בחלון OSM המלא, 32 רשומות מתויגות הן אותה גרסת OSM שמופיעה ב־Overture, ולא מדידות בלתי תלויות. גבהים: 3 לפי תג גובה ב־OSM; 29 לפי מספר קומות ב־OSM כפול 3.1 מ׳; 0 לפי גובה ב־Overture, 0 לפי מספר קומות ב־Overture; 23 לפי הפרש גובה ב־GLO-30 ביחס לקרקע סמוכה בשיפוע נמוך (לא מדידה); 2751 לפי סוג וגודל המבנה בלבד. החזיתות, גגות הרעפים, המעקות וקולטי השמש להמחשה ואינם חורגים מגובה הגג במודל."
+    },
+    {
+      "layer_en": "Proposed streetlights and pedestrian stairs (illustrative)",
+      "layer_he": "פנסי רחוב ומדרגות הולכי רגל מוצעים (להמחשה)",
+      "confidence": "scenario_estimate",
+      "source": "XPLAN 355-0578310 v31, local ITM land-use boundaries and modeled proposed ground",
+      "url": "https://mavat.iplan.gov.il/SV4/1/3000902207/310",
+      "notes_en": "Lamps on Streets 5 and 3 and a stone stair/walk through open-space cell 412, between plot 8 and civic 201. Plots 8 and 16 share a boundary, not a public crossing. Alignments, grades and fixtures are illustrative, not an engineering or accessibility plan.",
+      "notes_he": "הפנסים לאורך רחובות 5 ו־3 והשביל המדורג בשטח הציבורי הפתוח 412, בין מגרש 8 למגרש הציבורי 201, להמחשה. למגרשים 8 ו־16 גבול משותף ללא מעבר ציבורי. המיקום, השיפועים והפרטים אינם תוכנית הנדסית או תוכנית נגישות."
     }
   ]
 }

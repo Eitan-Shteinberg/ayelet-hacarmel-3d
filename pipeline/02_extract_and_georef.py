@@ -171,8 +171,10 @@ def reproject_geom_to_local(geom_4326):
 
 
 def parse_osm_context() -> dict:
-    """Convert the bounded OSM extract and GLO-30 clip to local-meter city context."""
+    """Fuse the bounded OSM/Overture extracts and guarded GLO-30 roof evidence."""
     from city_context import local_context
+    from city_height_checks import describe_checks, read_checks
+    from overture import read_roi
 
     osm_path = RAW / "osm-tirat-carmel.json"
     if not osm_path.exists():
@@ -180,8 +182,10 @@ def parse_osm_context() -> dict:
     raw = json.loads(osm_path.read_text(encoding="utf-8"))
     if "city_source" not in raw:
         raise ValueError("The OSM cache predates the expanded area. Run stage 01 to refresh it.")
+    overture = read_roi(RAW)
+    overture["source"]["supplemental_height_checks"] = describe_checks(read_checks(RAW), overture["records"], raw)
     with np.load(WORK / "copernicus-glo30-clip.npz") as dem:
-        return local_context(raw, TF_4326_TO_2039, (E0, N0), dem)
+        return local_context(raw, TF_4326_TO_2039, (E0, N0), dem, overture)
 
 
 def main() -> int:
@@ -336,7 +340,7 @@ def main() -> int:
 
     # Parse OSM Tirat Carmel context
     osm_local = parse_osm_context()
-    print(f"\n[OSM] Reprojected {len(osm_local['buildings'])} building footprints, "
+    print(f"\n[OSM + Overture] Fused {len(osm_local['buildings'])} building footprints, "
           f"{len(osm_local['roads'])} road segments and {len(osm_local['green_areas'])} green areas")
 
     out = {

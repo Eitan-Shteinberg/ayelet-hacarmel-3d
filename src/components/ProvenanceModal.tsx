@@ -65,9 +65,10 @@ export function ProvenanceModal({ meta }: ProvenanceModalProps) {
               <h3 className="font-bold text-white text-xs">{t(lang, 'provPermitsHeading')}</h3>
               <div className="space-y-2">
                 {meta.permit_registry.map((entry) => {
-                  const delta = (entry.reported_units ?? entry.base_units) - entry.base_units;
-                  const deltaPct = delta > 0
-                    ? Math.round((delta / entry.base_units) * 100)
+                  const base = entry.base_units;
+                  const delta = base != null && entry.reported_units != null ? entry.reported_units - base : 0;
+                  const deltaPct = delta > 0 && base
+                    ? Math.round((delta / base) * 100)
                     : 0;
                   return (
                     <div
@@ -82,7 +83,12 @@ export function ProvenanceModal({ meta }: ProvenanceModalProps) {
                       </div>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-300">
                         <span>{lang === 'he' ? entry.developer_he : entry.developer_en}</span>
-                        {entry.base_units > 0 && (
+                        {base == null && entry.reported_units != null && (
+                          <span className="font-mono text-sky-300">
+                            {entry.reported_units} {lang === 'he' ? 'יח״ד במצטבר' : 'units in aggregate'}
+                          </span>
+                        )}
+                        {base != null && base > 0 && (
                           <span dir="ltr" className="inline-block font-mono text-sky-300">
                             {entry.base_units}
                             {entry.reported_units !== null
@@ -172,6 +178,24 @@ export function ProvenanceModal({ meta }: ProvenanceModalProps) {
                 <p className="text-slate-300 leading-snug">
                   {lang === 'he' ? row.notes_he : row.notes_en}
                 </p>
+                {row.url === meta.osm_city.overture.attribution_url && (
+                  <details className="text-xs text-slate-300">
+                    <summary className="cursor-pointer">{lang === 'he' ? 'מקור הגובה למבנים של 35 מ׳ ומעלה' : 'Height evidence for buildings 35 m and taller'}</summary>
+                    <ul className="mt-1 space-y-1">
+                      {meta.osm_city.tall_height_audit_at_least_35m.map(b => (
+                        <li key={b.osm_id}>
+                          {b.osm_url ? <a href={b.osm_url} target="_blank" rel="noreferrer" className="text-sky-400 hover:underline">
+                            OSM {b.osm_id}
+                          </a> : String(b.osm_id)}: <bdi>{b.height_m} m</bdi>{' '}
+                          {b.height_source === 'osm_height' ? (lang === 'he' ? '(תג גובה)' : '(height tag)') : (lang === 'he' ? '(אומדן)' : '(estimate)')}
+                          {b.osm_tags?.['building:levels'] && b.floor_estimate_m_not_a_measurement !== undefined && (
+                            <> · <bdi>{b.osm_tags['building:levels']} × 3.1 m = {b.floor_estimate_m_not_a_measurement} m</bdi> {lang === 'he' ? 'לפי מספר קומות, לא מדידה' : 'from floor count, not a measurement'}</>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
                 <a
                   href={row.url}
                   target="_blank"

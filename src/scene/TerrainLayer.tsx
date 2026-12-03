@@ -1,11 +1,13 @@
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useGLTF } from '@react-three/drei';
+import { useFrame } from '@react-three/fiber';
 import { useAppStore } from '../store/useAppStore';
 import { MediterraneanSea } from './MediterraneanSea';
 import { GlbErrorBoundary } from './GlbErrorBoundary';
 import { useOccluder } from './Occluders';
-import { imageryExport } from '../lib/geo';
+import { AERIAL_PIXELS_PER_METRE, detailWindow, imageryExport, type BoundsEN } from '../lib/geo';
+import { terrainSurface } from './terrainMaps';
 import type { SceneMetadata } from '../types';
 
 const BASE = import.meta.env.BASE_URL;
@@ -19,52 +21,65 @@ interface TerrainLayerProps {
 }
 
 function useExternalTexture(url: string | null, relief = false) {
-  const [tex, setTex] = useState<THREE.Texture | null>(null);
+  const [result, setResult] = useState<{ url: string; texture: THREE.Texture | null; failed: boolean } | null>(null);
   useEffect(() => {
-    if (!url) {
-      setTex(null);
-      return;
-    }
-    let alive = true;
-    const loader = new THREE.TextureLoader();
-    loader.setCrossOrigin('anonymous');
-    loader.load(
-      url,
-      (loaded) => {
-        if (!alive) {
-          loaded.dispose();
-          return;
-        }
-        // glTF 2.0 UVs exported by trimesh have v=0 at top (North) -> flipY must be false
-        loaded.flipY = false;
-        if (relief) {
-          loaded.wrapS = loaded.wrapT = THREE.RepeatWrapping;
-          loaded.colorSpace = THREE.NoColorSpace;
-        } else {
-          loaded.colorSpace = THREE.SRGBColorSpace;
-        }
-        loaded.anisotropy = 8;
-        loaded.needsUpdate = true;
-        setTex(loaded);
-      },
-      undefined,
-      error => {
-        console.warn(`Terrain texture unavailable: ${url}`, error);
-        if (alive) setTex(null);
-      }
-    );
+    if (!url) return;
+    const controller = new AbortController();
+    let texture: THREE.Texture | null = null;
+    let objectUrl: string | null = null;
+    (async () => {
+      const response = await fetch(url, { signal: controller.signal });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const bytes = await response.blob();
+      if (controller.signal.aborted) return;
+      objectUrl = URL.createObjectURL(bytes);
+      const image = new Image();
+      image.src = objectUrl;
+      await image.decode();
+      if (controller.signal.aborted) return;
+      texture = new THREE.Texture(image);
+      texture.flipY = false;
+      if (relief) texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.colorSpace = relief ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+      texture.anisotropy = 8;
+      texture.needsUpdate = true;
+      setResult({ url, texture, failed: false });
+    })().catch(error => {
+      if (controller.signal.aborted) return;
+      console.warn(`Terrain texture unavailable: ${url}`, error);
+      setResult({ url, texture: null, failed: true });
+    }).finally(() => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = null;
+    });
     return () => {
-      alive = false;
+      controller.abort();
+      texture?.dispose();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      setResult(null);
     };
   }, [url, relief]);
+  return result?.url === url ? result : null;
+}
 
+function useDetailWindow(enabled: boolean, site: BoundsEN, region: BoundsEN) {
+  const [tile, setTile] = useState<BoundsEN | null>(null);
+  const last = useRef({ key: '', since: 0, sampled: -1, applied: '' });
   useEffect(() => {
-    return () => {
-      tex?.dispose();
-    };
-  }, [tex]);
-
-  return tex;
+    if (!enabled) { setTile(null); last.current = { key: '', since: 0, sampled: -1, applied: '' }; }
+  }, [enabled]);
+  useFrame(({ clock, camera, controls }) => {
+    const now = clock.elapsedTime, state = last.current;
+    if (!enabled || now - state.sampled < 0.2) return;
+    state.sampled = now;
+    if (!controls || !('target' in controls) || !(controls.target instanceof THREE.Vector3)) return;
+    const t = controls.target;
+    const next = detailWindow(t.x, -t.z, camera.position.distanceTo(t), site, region);
+    const key = next?.join(',') ?? '';
+    if (key !== state.key) { state.key = key; state.since = now; }
+    if (key !== state.applied && now-state.since > 0.5) { state.applied = key; setTile(next); }
+  });
+  return enabled ? tile : null;
 }
 
 function TexturedTerrainMesh({
@@ -72,6 +87,7 @@ function TexturedTerrainMesh({
   texUrl,
   satelliteTex,
   bumpTex,
+  roadTex, roadBounds, detailTex = null, detailBounds = null,
   name,
   clippingPlanes,
 }: {
@@ -79,13 +95,18 @@ function TexturedTerrainMesh({
   texUrl: string;
   satelliteTex: THREE.Texture | null;
   bumpTex: THREE.Texture | null;
+  roadTex: THREE.Texture | null;
+  roadBounds: BoundsEN;
+  detailTex?: THREE.Texture | null;
+  detailBounds?: BoundsEN | null;
   name: string;
   clippingPlanes: THREE.Plane[];
 }) {
   const gltf = useGLTF(glbUrl);
   const occluder = useOccluder(name);
   const baseTex = useExternalTexture(texUrl);
-  const activeTex = satelliteTex ?? baseTex;
+  const activeTex = satelliteTex ?? baseTex?.texture ?? null;
+  const surface = useMemo(terrainSurface, []);
 
   const clonedScene = useMemo(() => {
     const clone = gltf.scene.clone(true);
@@ -95,42 +116,23 @@ function TexturedTerrainMesh({
         mesh.name = name;
         mesh.geometry.computeVertexNormals();
         mesh.receiveShadow = true;
-        mesh.castShadow = false;
-        const material = new THREE.MeshStandardMaterial({
-          color: '#ffffff',
-          roughness: 0.92,
-          metalness: 0.0,
-          side: THREE.DoubleSide,
-          bumpScale: 0.035,
-        });
-        material.onBeforeCompile = shader => {
-          shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `
-            #include <uv_vertex>
-            #ifdef USE_BUMPMAP
-              vBumpMapUv = (modelMatrix * vec4(position, 1.0)).xz / 4.0;
-            #endif`);
-        };
-        mesh.material = material;
+        mesh.castShadow = name.startsWith('site-');
+        mesh.material = surface.material;
       }
     });
     return clone;
-  }, [gltf.scene, name]);
+  }, [gltf.scene, name, surface]);
 
-  useEffect(() => {
-    clonedScene.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh) {
-        const mat = (obj as THREE.Mesh).material as THREE.MeshStandardMaterial;
-        mat.map = activeTex;
-        mat.bumpMap = bumpTex;
-        mat.clippingPlanes = clippingPlanes;
-        mat.needsUpdate = true;
-      }
-    });
-  }, [clonedScene, activeTex, bumpTex, clippingPlanes]);
-
-  useEffect(() => () => clonedScene.traverse(obj => {
-    if (obj instanceof THREE.Mesh) obj.material.dispose();
-  }), [clonedScene]);
+  useLayoutEffect(() => {
+    surface.material.map = activeTex;
+    surface.material.bumpMap = bumpTex;
+    surface.material.clippingPlanes = clippingPlanes;
+    surface.material.needsUpdate = true;
+  }, [surface, activeTex, bumpTex, clippingPlanes]);
+  useLayoutEffect(() => {
+    surface.setOverlays(roadTex, roadBounds, detailTex, detailBounds);
+  }, [surface, roadTex, roadBounds, detailTex, detailBounds]);
+  useEffect(() => () => surface.material.dispose(), [surface]);
 
   const flyToPoint = useAppStore((s) => s.flyToPoint);
 
@@ -191,9 +193,18 @@ export function TerrainLayer({
   const terrainMode = useAppStore((s) => s.terrainMode);
   const satelliteOverlay = useAppStore((s) => s.satelliteOverlay);
   const zoning = useAppStore(s => s.visualStyle === 'zoning');
-  const relief = useExternalTexture(zoning ? null : `${BASE}data/textures/terrain-detail-bump.webp`, true);
-  const siteSatTex = useExternalTexture(satelliteOverlay ? imageryExport(terrain.site_bounds_local, 2) : null);
-  const regSatTex = useExternalTexture(satelliteOverlay ? imageryExport(terrain.regional_bounds_local, 8 / 30) : null);
+  const setAerialStatus = useAppStore(s => s.setAerialStatus);
+  const relief = useExternalTexture(zoning ? null : `${BASE}data/textures/terrain-detail-bump.webp`, true)?.texture ?? null;
+  const needsRoads = satelliteOverlay && terrainMode === 'proposed';
+  const roads = useExternalTexture(needsRoads ? `${BASE}data/roads-overlay.webp` : null);
+  const site = useExternalTexture(satelliteOverlay ? imageryExport(terrain.site_bounds_local, AERIAL_PIXELS_PER_METRE) : null);
+  const region = useExternalTexture(satelliteOverlay ? imageryExport(terrain.regional_bounds_local, 8 / 30) : null);
+  const tile = useDetailWindow(satelliteOverlay, terrain.site_bounds_local, terrain.regional_bounds_local);
+  const detail = useExternalTexture(tile ? imageryExport(tile, AERIAL_PIXELS_PER_METRE) : null);
+  const canShowAerial = satelliteOverlay && (!needsRoads || !!roads?.texture);
+  const status = site?.failed || region?.failed || roads?.failed || detail?.failed ? 'fallback'
+    : canShowAerial && site?.texture && region?.texture ? 'ready' : 'loading';
+  useEffect(() => { if (satelliteOverlay) setAerialStatus(status); }, [satelliteOverlay, status, setAerialStatus]);
 
   return (
     <group name="terrain-root">
@@ -204,7 +215,9 @@ export function TerrainLayer({
             name={`site-${terrainMode}`}
             glbUrl={`${BASE}data/terrain-site-${terrainMode}.glb`}
             texUrl={`${BASE}data/${zoning ? 'terrain-site' : 'ground'}-${terrainMode}.webp`}
-            satelliteTex={siteSatTex}
+            satelliteTex={canShowAerial ? site?.texture ?? null : null}
+            roadTex={canShowAerial && site?.texture ? roads?.texture ?? null : null}
+            roadBounds={terrain.roads_overlay.bounds_local}
             bumpTex={relief}
             clippingPlanes={clippingPlanes}
           />
@@ -225,7 +238,11 @@ export function TerrainLayer({
             name="terrain-regional"
             glbUrl={`${BASE}data/terrain-regional.glb`}
             texUrl={`${BASE}data/terrain-regional${terrainMode === 'proposed' ? '-proposed' : ''}.webp`}
-            satelliteTex={regSatTex}
+            satelliteTex={canShowAerial ? region?.texture ?? null : null}
+            roadTex={canShowAerial && region?.texture ? roads?.texture ?? null : null}
+            roadBounds={terrain.roads_overlay.bounds_local}
+            detailTex={canShowAerial && region?.texture ? detail?.texture ?? null : null}
+            detailBounds={tile}
             bumpTex={relief}
             clippingPlanes={clippingPlanes}
           />

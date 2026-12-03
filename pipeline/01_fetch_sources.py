@@ -18,6 +18,8 @@ from datetime import datetime, timezone
 import numpy as np
 import requests
 import tifffile
+from city_height_checks import fetch_checks
+from overture import fetch_overture
 from worldcover import fetch_worldcover
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -429,6 +431,8 @@ def main() -> int:
     fetch_copernicus_dem(provenance)
     fetch_worldcover(WORK_DIR, provenance)
     fetch_osm_context(provenance)
+    fetch_overture(RAW_DIR, provenance)
+    fetch_checks(RAW_DIR, provenance)
 
     prov_path = WORK_DIR / "provenance-raw.json"
     prov_path.write_text(json.dumps(provenance, ensure_ascii=False, indent=2), encoding="utf-8")

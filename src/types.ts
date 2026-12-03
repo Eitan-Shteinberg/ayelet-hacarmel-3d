@@ -158,9 +158,9 @@ export interface PermitRegistryEntry {
   project_en: string;
   developer_he: string;
   developer_en: string;
-  base_units: number;
+  base_units: number | null;
   reported_units: number | null;
-  projected_sheves_units: number;
+  projected_sheves_units: number | null;
   floors_above_ground: string;
   floors_above_ground_en: string;
   status_he: string;
@@ -202,6 +202,17 @@ export interface ProvenanceEntry {
 
 export interface SceneMetadata {
   generated_utc: string;
+  osm_city: {
+    overture: { attribution_url: string };
+    tall_height_audit_at_least_35m: {
+      osm_id: string | number;
+      osm_url?: string;
+      height_source: string;
+      height_m: number;
+      osm_tags: { 'building:levels'?: string } | null;
+      floor_estimate_m_not_a_measurement?: number;
+    }[];
+  };
   site: {
     name_he: string;
     name_en: string;
@@ -219,6 +230,7 @@ export interface SceneMetadata {
   terrain: {
     site_bounds_local: [number, number, number, number];
     site_grid_step_m: number;
+    roads_overlay: { bounds_local: [number, number, number, number]; pixel_size_m: number; size_px: [number, number] };
     regional_bounds_local: [number, number, number, number];
     coastline_local_en: [number, number][];
     carmel_peak_m: number;
@@ -264,6 +276,7 @@ export interface LayerVisibility {
   otherPlanned: boolean;
   publicSites: boolean;
   retainingWalls: boolean;
+  proposedInfrastructure: boolean;
   osmExisting: boolean;
   trees: boolean;
   plotBadges: boolean;

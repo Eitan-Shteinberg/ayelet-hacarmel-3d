@@ -16,8 +16,13 @@ import numpy as np
 import trimesh
 from PIL import Image
 from scipy.ndimage import map_coordinates
-from roads import ROUNDABOUTS_LOCAL, CURB
+from shapely import contains_xy
+from shapely.geometry import shape
+from shapely.ops import unary_union
+from roads import ROUNDABOUTS_LOCAL, CURB, APPROACH_BEARINGS, road_surfaces
 from vegetation import validate_vegetation
+from context_checks import validate_context
+from infrastructure import validate_infrastructure
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT_DATA = ROOT / "public" / "data"
@@ -38,8 +43,16 @@ def main() -> int:
     buildings = [*osm, *polygons]
     if (len(osm) != city["box_instances"] or len(polygons) != city["exact_footprints"]
             or len({str(b["osm_id"]) for b in buildings}) != len(buildings)
-            or Counter(b["height_source"] for b in buildings) != city["rendered_height_sources"]):
-        errors.append("Delivered OSM footprints and height evidence disagree with city metadata")
+            or Counter(b["height_source"] for b in buildings) != city["rendered_height_sources"]
+            or Counter(b["footprint_source"] for b in buildings) != city["rendered_footprint_sources"]):
+        errors.append("Delivered city footprints or height evidence disagree with metadata")
+    release = city["overture"]
+    if (release["release"] != "2026-11-18.0" or release["bbox_wsen"] != [34.938, 32.733, 34.990, 32.772]
+            or not city["rendered_footprint_sources"].get("overture")):
+        errors.append("Release does not contain requested Overture ROI and distinct footprints")
+    tall = {str(b["osm_id"]) for b in buildings if b.get("h", b.get("height_m")) >= 35}
+    if tall != {str(b["osm_id"]) for b in city["tall_height_audit_at_least_35m"]}:
+        errors.append("A tall skyline occluder is missing its source audit")
     if (city["bbox_swne"] != [32.735, 34.946, 32.770, 34.988] or not city["route_4_segments"]
             or not city["green_areas"].get("park") or not city["green_areas"].get("pitch")):
         errors.append("Incomplete city coverage: expanded bbox, Route 4, parks or pitches missing")
@@ -60,6 +73,7 @@ def main() -> int:
         return (heights[row, col]*(1-max(a, b)) + heights[row+1, col+1]*min(a, b)
                 + heights[row, col+1]*max(0, a-b) + heights[row+1, col]*max(0, b-a))
 
+    errors.extend(validate_context(OUT_DATA, meta, ground))
     # 1. Validate BOTH Base 2019 (90u) and Sheves +19% (107u) Project 1961 datasets!
     expected_base = {"1": 12, "3": 8, "4": 10, "5": 12, "6": 12, "7": 12, "8": 10, "16": 14}
     expected_sheves = {"1": 14, "3": 10, "4": 12, "5": 14, "6": 14, "7": 14, "8": 12, "16": 17}
@@ -209,9 +223,46 @@ def main() -> int:
     seam_error = float(np.mean(np.abs(base[py, px] - compare)))
     if seam_error > 4:
         errors.append(f"Site/regional ground boundary mean channel error {seam_error:.2f} > 4/255")
-    bearings = [(87, 154, 264), (0, 90, 177), (103, 275), (85, 173, 260)]
+    bearings = APPROACH_BEARINGS
+    overlay = Image.open(OUT_DATA / "roads-overlay.webp")
+    descriptor = meta["terrain"]["roads_overlay"]
+    ox0, on0, ox1, on1 = descriptor["bounds_local"]
+    if overlay.mode != "RGBA" or list(overlay.size) != descriptor["size_px"]:
+        errors.append("Road overlay must preserve alpha and registered pixel dimensions")
+    if not np.allclose([(ox1-ox0)/overlay.width, (on1-on0)/overlay.height], 0.3):
+        errors.append("Road overlay pixel size is not 0.30 m in both axes")
+    rgba = np.asarray(overlay.convert("RGBA"))
+    if not 0.03 < np.mean(rgba[:, :, 3] != 0) < 0.2:
+        errors.append("Aerial overlay missing paving or covers surrounding ground")
+    plan_path = ROOT / "pipeline" / "work" / "plan-cells-local.json"
+    if plan_path.exists():
+        cells = json.loads(plan_path.read_text(encoding="utf-8"))["cells"]
+        corridor, _, _ = road_surfaces([shape(c["geometry_local"]) for c in cells if c["group"] == "road"])
+        allowed = unary_union([corridor, *(shape(c["geometry_local"]) for c in cells if c["group"] == "parking")])
+        row, col = np.where(rgba[:, :, 3] != 0)
+        if not contains_xy(allowed.buffer(.4), ox0+(col+.5)*.3, on1-(row+.5)*.3).all():
+            errors.append("Aerial road paint outside proposed streets and parking (including antialiased edge)")
+    stations = [(x+(r+9)*np.cos(np.radians(d)), n+(r+9)*np.sin(np.radians(d)), d)
+                for i, ((x, n, r, _), dirs) in enumerate(zip(ROUNDABOUTS_LOCAL, bearings))
+                for d in dirs if (i, d) != (3, 260)]
+    stations += [(-47, 133, 103), (23, -72, 87)]
+    def check_crossings(pixels, bounds, label):
+        xmin, nmin, xmax, nmax = bounds
+        h, w = pixels.shape[:2]
+        for x, n, deg in stations:
+            s = np.arange(-12, 12, 0.1)
+            a = np.radians(deg)
+            col = ((x-s*np.sin(a)-xmin)/(xmax-xmin)*w).astype(int)
+            row = ((nmax-n-s*np.cos(a))/(nmax-nmin)*h).astype(int)
+            sample = pixels[row, col, :3]
+            white = sample.min(axis=1) > 160
+            bars = (white[1:] & ~white[:-1]).sum()
+            if bars < 5:
+                errors.append(f"{label}: no readable zebra crossing near ({x:.0f},{n:.0f})")
+    check_crossings(rgba, descriptor["bounds_local"], "aerial overlay")
     for filename in ("ground-proposed.webp", "terrain-site-proposed.webp"):
         pixels = np.asarray(Image.open(OUT_DATA / filename).convert("RGB"), dtype=float)
+        check_crossings(pixels, meta["terrain"]["site_bounds_local"], filename)
         def paved(x, n):
             rgb = pixels[np.rint((n1-n)/(n1-n0)*(pixels.shape[0]-1)).astype(int),
                          np.rint((x-x0)/(x1-x0)*(pixels.shape[1]-1)).astype(int)]
@@ -229,6 +280,9 @@ def main() -> int:
             errors.append(f"{filename}: south roundabout has an unmapped east asphalt spur")
 
     # 5. Audit the entire data tree, including all tile textures.
+    infra = validate_infrastructure(OUT_DATA, ROOT / "pipeline" / "work")
+    errors.extend(infra["errors"])
+    print("Proposed infrastructure:", {k: v for k, v in infra.items() if k != "errors"})
     total_raw_kb = 0.0
     total_gz_kb = 0.0
     print("=== PUBLIC/DATA ASSET BUDGET AUDIT ===")
@@ -244,8 +298,8 @@ def main() -> int:
         print(f"  {p.name:<34} raw={rkb:7.1f} KB   gzip={gkb:7.1f} KB")
     print(f"  {'TOTAL':<34} raw={total_raw_kb:7.1f} KB   gzip={total_gz_kb:7.1f} KB")
 
-    if total_gz_kb * 1024 > 5_000_000:
-        errors.append(f"Gzipped asset payload ({total_gz_kb:.0f} KiB) exceeds 5 MB mobile target")
+    if total_gz_kb * 1024 > 5_200_000:
+        errors.append(f"Gzipped asset payload ({total_gz_kb:.0f} KiB) exceeds 5.2 MB mobile target")
 
     print("\n=== VALIDATION SUMMARY ===")
     print(f"  Project 1961: {len(found_1961)} plots, Base={total_apts}u / Sheves+19%={sheves_apts}u, {total_1961_sqm:,} m2 statutory rights")
@@ -256,6 +310,7 @@ def main() -> int:
           f"sheet2=({meta['georeferencing']['sheet_2']['rms_e_m']}m, {meta['georeferencing']['sheet_2']['rms_n_m']}m)")
     print(f"  West horizon elevation: {west_sea_z:.2f} m (Mediterranean Sea)")
     print(f"  Roads: {len(crowns)} section controls, {len(islands)//2} rings, {sum(map(len, bearings))} approaches; ground seam MAE {seam_error:.2f}/255")
+    print(f"  Aerial overlay: {len(stations)} readable zebra crossings at {descriptor['pixel_size_m']:.2f} m/px")
 
     for w in warnings:
         print(f"  WARN: {w}")

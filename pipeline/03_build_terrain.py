@@ -23,7 +23,7 @@ import trimesh
 import tifffile
 from section_controls import road_controls
 from city_context import lower_city_roof_cells
-from roads import ROUNDABOUTS_LOCAL, CURB, road_surfaces, paint_roads
+from roads import ROUNDABOUTS_LOCAL, CURB, road_surfaces, paint_roads, aerial_road_overlay
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORK = ROOT / "pipeline" / "work"
@@ -40,7 +40,7 @@ SITE_STEP = 3.0  # 194 x 321 = 62,274 vertices (crisp embankments, roads, and pa
 
 # Regional Carmel-to-Mediterranean bounds in local meters
 REG_X_MIN, REG_X_MAX = -3500.0, 2000.0   # 5.5 km E-W (reaches sea at ~-2900m, ridge at +2000m)
-REG_N_MIN, REG_N_MAX = -2200.0, 2200.0   # 4.4 km N-S
+REG_N_MIN, REG_N_MAX = -2200.0, 2240.0   # Includes complete footprints intersecting the northern ROI edge.
 REG_STEP = 30.0  # ~184 x 147 = ~27k vertices
 
 # Secondary, approximate grading controls (not surveyed stations).
@@ -356,7 +356,6 @@ def render_site_texture(
             "lottery_1961",
             "public_institution",
             "commercial_public",
-            "parking",
         ]
         style_map = {
             "nature_reserve":    ((74, 108, 66, 95),   (64, 96, 56, 120), 2),
@@ -369,15 +368,12 @@ def render_site_texture(
             "lottery_1961":      ((158, 188, 146, 215),(30, 104, 214, 255), 5),
             "public_institution":((188, 196, 184, 210),(24, 136, 132, 230), 3),
             "commercial_public": ((196, 194, 184, 225),(24, 136, 132, 235), 3),
-            "parking":           ((94, 100, 108, 240), (195, 198, 200, 220), 2),
         }
         by_group = {}
         for c in cells:
             by_group.setdefault(c["group"], []).append(c)
 
-        for grp in order:
-            if not cartographic and grp != "parking":
-                continue
+        for grp in order if cartographic else ():
             fill, outline, w_line = style_map[grp]
             for c in by_group.get(grp, []):
                 poly = shape(c["geometry_local"])
@@ -387,7 +383,8 @@ def render_site_texture(
                     if not inner_pad.is_empty:
                         draw_poly(inner_pad, (198, 194, 178, 120), None, 0)
 
-        paint_roads(img, surfaces, to_px, (fine_grain + 0.3*mottle).astype(np.int16))
+        paint_roads(img, surfaces, to_px, (fine_grain + 0.3*mottle).astype(np.int16),
+                    parking=[shape(c["geometry_local"]) for c in by_group.get("parking", [])])
     elif cartographic:
         # Existing natural mode: keep bare Carmel hillside + subtle dashed plan & 1961 outlines
         for c in cells:
@@ -658,6 +655,8 @@ def main() -> int:
     tex_reg = OUT_DATA / "terrain-regional.webp"
     print("[TERRAIN] Baking registered ESA albedo, OSM context and proposed road surfaces...")
     surfaces = road_surfaces([shape(c["geometry_local"]) for c in cells if c["group"] == "road"])
+    parking = [shape(c["geometry_local"]) for c in cells if c["group"] == "parking"]
+    overlay = aerial_road_overlay(OUT_DATA / "roads-overlay.webp", surfaces, parking)
     render_site_texture(z_site_proposed, xs_site, ns_site, cells, blueline, "proposed", tex_prop, surfaces=surfaces)
     render_site_texture(z_site_existing, xs_site, ns_site, cells, blueline, "existing", tex_exist)
     regional = regional_ground(z_reg, xs_reg, ns_reg, osm_local, coast_x,
@@ -673,7 +672,7 @@ def main() -> int:
     def regional_px(coords):
         return [((x-xs_reg[0])/(xs_reg[-1]-xs_reg[0])*(regional.width-1),
                  (ns_reg[-1]-n)/(ns_reg[-1]-ns_reg[0])*(regional.height-1)) for x, n in coords]
-    paint_roads(regional, surfaces, regional_px)
+    paint_roads(regional, surfaces, regional_px, parking=parking)
     regional.save(OUT_DATA / "terrain-regional-proposed.webp", format="WEBP", quality=84, method=4)
 
     # 4. Export GLBs + 3D Roundabout Islands
@@ -700,6 +699,7 @@ def main() -> int:
     mesh_rb.export(out_rb)
 
     terrain_meta = {
+        "roads_overlay": overlay,
         "site_bounds_local": [float(xs_site[0]), float(ns_site[0]), float(xs_site[-1]), float(ns_site[-1])],
         "site_grid_step_m": SITE_STEP,
         "regional_bounds_local": [float(xs_reg[0]), float(ns_reg[0]), float(xs_reg[-1]), float(ns_reg[-1])],

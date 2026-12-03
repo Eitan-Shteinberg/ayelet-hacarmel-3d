@@ -11,6 +11,17 @@ import type {
 } from '../types';
 
 export const ITM_ORIGIN = { E0: 198193.0, N0: 739794.0, Z0: 0.0 } as const;
+export type BoundsEN = [west: number, south: number, east: number, north: number];
+export const AERIAL_PIXELS_PER_METRE = 1 / 0.3;
+
+/** Close-up regional imagery is one 480 m window, never a 300-megapixel region-wide export. */
+export function detailWindow(x: number, n: number, range: number, site: BoundsEN, region: BoundsEN): BoundsEN | null {
+  if (range > 650 || x < region[0] || x > region[2] || n < region[1] || n > region[3]) return null;
+  if (x > site[0]+30 && x < site[2]-30 && n > site[1]+30 && n < site[3]-30) return null;
+  const center = (a: number, min: number, max: number) => Math.max(min+240, Math.min(max-240, Math.round(a/240)*240));
+  const cx = center(x, region[0], region[2]), cn = center(n, region[1], region[3]);
+  return [cx-240, cn-240, cx+240, cn+240];
+}
 
 export function imageryExport([x0, n0, x1, n1]: [number, number, number, number], pixelsPerMetre: number) {
   const { E0, N0 } = ITM_ORIGIN;

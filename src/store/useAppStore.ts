@@ -31,6 +31,8 @@ interface AppState {
   visualStyle: VisualStyle;
   planMode: PlanMode;
   satelliteOverlay: boolean;
+  aerialStatus: 'loading' | 'ready' | 'fallback';
+  setAerialStatus: (status: AppState['aerialStatus']) => void;
   layers: LayerVisibility;
   season: SeasonId;
   sunHour: number;
@@ -100,12 +102,15 @@ export const useAppStore = create<AppState>((set) => ({
   visualStyle: initialUrl.style ?? 'concept',
   planMode: initialUrl.plan ?? (initialUrl.project === '1960' ? 'sheves_2026' : 'base_2019'),
   satelliteOverlay: false,
+  aerialStatus: 'loading',
+  setAerialStatus: aerialStatus => set({ aerialStatus }),
   layers: {
     p1961: true,
     p1960: true,
     otherPlanned: true,
     publicSites: true,
     retainingWalls: true,
+    proposedInfrastructure: true,
     osmExisting: true,
     trees: true,
     plotBadges: true,
@@ -204,7 +209,7 @@ export const useAppStore = create<AppState>((set) => ({
       cameraPreset: s.cameraPreset.startsWith('balcony') ? 'west_uphill' : s.cameraPreset,
       cameraSeq: s.cameraPreset.startsWith('balcony') ? s.cameraSeq + 1 : s.cameraSeq,
     })),
-  setSatelliteOverlay: (satelliteOverlay) => set({ satelliteOverlay }),
+  setSatelliteOverlay: (satelliteOverlay) => set({ satelliteOverlay, aerialStatus: 'loading' }),
   toggleLayer: (key) =>
     set((s) => ({ layers: { ...s.layers, [key]: !s.layers[key] } })),
   setSeason: (season) => set({ season }),
