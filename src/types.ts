@@ -1,4 +1,5 @@
 export type Language = 'he' | 'en';
+export type ProjectId = '1961' | '1960';
 export type TerrainMode = 'proposed' | 'existing';
 export type VisualStyle = 'concept' | 'zoning';
 export type PlanMode = 'base_2019' | 'sheves_2026';
@@ -23,7 +24,7 @@ export type ConfidenceTier =
   | 'context_dem';
 
 export interface BuildingVolume {
-  kind: 'foundation' | 'parking' | 'core' | 'unit_slab' | 'vault_roof';
+  kind: 'foundation' | 'parking' | 'podium_green_roof' | 'core' | 'unit_slab' | 'vault_roof';
   u0: number;
   u1: number;
   v0: number;
@@ -123,6 +124,11 @@ export interface ShevesScenarioData {
   bonus_pct: number;
   lottery_units: number;
   market_units: number;
+  certified?: boolean;
+  si5281_pid?: number;
+  certified_floors?: number;
+  certified_area_sqm?: number;
+  energy_rating?: string;
   basis_he: string;
   basis_en: string;
   plots: Plot1961[];

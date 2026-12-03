@@ -849,6 +849,327 @@ def build_project_1961_architecture(
     }
 
 
+def _cad_split_uv_clusters(cad_entry: dict | None, cx: float, cn: float, angle_rad: float) -> list[tuple[float, float, float, float]]:
+    """
+    For double Plot 33 (two twin O16-UP buildings staggered along curved Street 5),
+    split CAD union polygons into North (v > 0) and South (v <= 0) building boxes.
+    """
+    if not cad_entry or not cad_entry.get("union_polys"):
+        return []
+    ca, sa = math.cos(angle_rad), math.sin(angle_rad)
+    north_pts, south_pts = [], []
+    for item in cad_entry["union_polys"]:
+        vc = -(item["centroid"][0] - cx) * sa + (item["centroid"][1] - cn) * ca
+        target = north_pts if vc > 0 else south_pts
+        for x, n in item["ring"]:
+            u = (x - cx) * ca + (n - cn) * sa
+            v = -(x - cx) * sa + (n - cn) * ca
+            target.append((u, v))
+    out = []
+    for pts in (north_pts, south_pts):
+        if pts:
+            us = [p[0] for p in pts]
+            vs = [p[1] for p in pts]
+            out.append((min(us), max(us), min(vs), max(vs)))
+    return out
+
+
+def build_project_1960_architecture(
+    cells_by_num: dict[str, dict],
+    cad_plots: dict[str, dict],
+    terrain: TerrainSampler,
+    sheves_mode: bool = False,
+) -> dict:
+    """
+    Build interactive architectural JSON for Project 1960 (Complex 71088, Plots 29-37, Zone מגורים ג'):
+      - 9 statutory plots -> 10 identical O16-UP terraced hillside buildings (Plot 33 has twin 33א + 33ב
+        anchored to their exact curved Street-5 CAD clusters with 12.5 m pedestrian corridor!).
+      - Base 2019 (sheves_mode=False): 160 units (16/bldg, 32 on Plot 33), 8 terraced residential floors
+        above Street 5 covered green-roof parking podium (~28.5 m <= 34.0 m statutory cap).
+      - Certified SI 5281 (sheves_mode=True): 190 units (+30 / +18.75% Sheves, pid=5745, updated 16/02/2026),
+        19/bldg (38 on Plot 33), EXACTLY 9 terraced floors above ground (~31.4 m <= 34.0 m cap),
+        42,434 m2 certified gross area inside 45,550 m2 statutory envelope.
+      - Every floor step is backed by solid Carmel-stone hillside foundation down to -5.5 m (zero floating!).
+    """
+    plots_out = []
+    total_units_check = 0
+    FLOOR_H = 3.12 if sheves_mode else 3.15
+    VAULT_H = 3.30
+    id_prefix = "sh-" if sheves_mode else ""
+
+    for num in [str(n) for n in range(29, 38)]:
+        cell = cells_by_num[num]
+        rights = cell["rights"]
+        poly = shape(cell["geometry_local"])
+        angle_rad = math.radians(cell["ew_angle_deg"])
+        cx, cn, u_min, u_max, v_min, v_max = plot_local_extents(poly, angle_rad)
+
+        cad_ext = cad_uv_extents(cad_plots.get(num), cx, cn, angle_rad)
+        if cad_ext is not None:
+            cu0_all, cu1_all, cv0_all, cv1_all = cad_ext
+        else:
+            cu0_all, cu1_all = u_min + 4.0, u_max - 4.0
+            cv0_all, cv1_all = v_min + 4.0, v_max - 4.0
+
+        wx_w0, wn_w0 = local_to_world_2d(cx, cn, angle_rad, cu0_all, 0.5 * (cv0_all + cv1_all))
+        wx_c0, wn_c0 = local_to_world_2d(cx, cn, angle_rad, 0.5 * (cu0_all + cu1_all), 0.5 * (cv0_all + cv1_all))
+        wx_e0, wn_e0 = local_to_world_2d(cx, cn, angle_rad, cu1_all, 0.5 * (cv0_all + cv1_all))
+        z_west_plot = terrain.proposed(wx_w0, wn_w0)
+        z_center_plot = terrain.proposed(wx_c0, wn_c0)
+        z_east_plot = terrain.proposed(wx_e0, wn_e0)
+
+        proto = rights["prototype"]
+        n_levels = 9 if sheves_mode else 8
+        bldg_unit_count = 19 if sheves_mode else 16
+
+        if num == "33":
+            clusters = _cad_split_uv_clusters(cad_plots.get("33"), cx, cn, angle_rad)
+            if len(clusters) == 2:
+                bldg_specs = [
+                    ("33A", "מגרש 33 • בניין א׳ (צפוני)", "Plot 33 • Bldg A (North)", *clusters[0]),
+                    ("33B", "מגרש 33 • בניין ב׳ (דרומי)", "Plot 33 • Bldg B (South)", *clusters[1]),
+                ]
+            else:
+                gap_mid = 12.0
+                half_b = (cv1_all - cv0_all - gap_mid) * 0.5
+                bldg_specs = [
+                    ("33A", "מגרש 33 • בניין א׳ (צפוני)", "Plot 33 • Bldg A (North)", cu0_all, cu1_all, cv1_all - half_b, cv1_all),
+                    ("33B", "מגרש 33 • בניין ב׳ (דרומי)", "Plot 33 • Bldg B (South)", cu0_all, cu1_all, cv0_all, cv0_all + half_b),
+                ]
+        else:
+            bldg_specs = [
+                (num, f"מגרש {num} (דגם {proto})", f"Plot {num} ({proto})", cu0_all, cu1_all, cv0_all, cv1_all)
+            ]
+
+        buildings = []
+        apartments = []
+
+        for b_code, b_he, b_en, bu0, bu1, bv0, bv1 in bldg_specs:
+            b_depth = max(31.5, bu1 - bu0)
+            b_width = max(25.0, bv1 - bv0)
+            b_vc = 0.5 * (bv0 + bv1)
+            half_v = 0.5 * b_width
+            core_half_v = 1.45
+
+            bx_w, bn_w = local_to_world_2d(cx, cn, angle_rad, bu0, b_vc)
+            bx_e, bn_e = local_to_world_2d(cx, cn, angle_rad, bu1, b_vc)
+            gz_w = terrain.proposed(bx_w, bn_w)
+            gz_e = terrain.proposed(bx_e, bn_e)
+
+            street5_z = round(gz_w, 2)
+            podium_y0 = round(gz_w - 0.35, 2)
+            z_datum = round(podium_y0 + 3.20, 2)
+            deep_base = round(min(gz_w, gz_e) - 5.5, 2)
+
+            volumes = []
+            volumes.append({
+                "kind": "foundation",
+                "u0": round(bu0 - 1.5, 2), "u1": round(bu1 + 1.0, 2),
+                "v0": round(bv0, 2), "v1": round(bv1, 2),
+                "y0": deep_base, "y1": round(podium_y0, 2),
+            })
+            pod_u0 = round(bu0 - 1.5, 2)
+            pod_u1 = round(bu0 + 0.48 * b_depth, 2)
+            volumes.append({
+                "kind": "parking",
+                "u0": pod_u0, "u1": pod_u1,
+                "v0": round(bv0, 2), "v1": round(bv1, 2),
+                "y0": podium_y0, "y1": z_datum,
+                "garage_side": "west",
+            })
+            volumes.append({
+                "kind": "podium_green_roof",
+                "u0": round(bu0 - 1.1, 2), "u1": round(bu0 + 0.44 * b_depth, 2),
+                "v0": round(bv0 + 0.6, 2), "v1": round(bv1 - 0.6, 2),
+                "y0": z_datum, "y1": round(z_datum + 0.22, 2),
+            })
+            volumes.append({
+                "kind": "foundation",
+                "u0": round(bu0 + 0.44 * b_depth, 2), "u1": round(bu1 + 0.5, 2),
+                "v0": round(bv0, 2), "v1": round(bv1, 2),
+                "y0": deep_base, "y1": z_datum,
+            })
+            volumes.append({
+                "kind": "core",
+                "u0": round(bu0 + 0.24 * b_depth, 2), "u1": round(bu1, 2),
+                "v0": round(b_vc - core_half_v, 2), "v1": round(b_vc + core_half_v, 2),
+                "y0": z_datum, "y1": round(z_datum + n_levels * FLOOR_H + 0.8, 2),
+            })
+
+            prev_u1 = pod_u1
+            for f_num in range(1, n_levels + 1):
+                frac = (f_num - 1) / max(1, n_levels - 1)
+                fy0 = round(z_datum + (f_num - 1) * FLOOR_H, 2)
+                fy1 = round(fy0 + FLOOR_H, 2)
+                u0 = round(bu0 + (0.0 + 0.48 * frac) * b_depth, 2)
+                u1 = round(bu0 + (0.44 + 0.56 * frac) * b_depth, 2)
+
+                if u1 > prev_u1 + 0.15:
+                    volumes.append({
+                        "kind": "foundation",
+                        "u0": round(max(bu0, prev_u1 - 0.8), 2), "u1": round(u1 + 0.3, 2),
+                        "v0": round(bv0, 2), "v1": round(bv1, 2),
+                        "y0": deep_base, "y1": fy0,
+                    })
+                prev_u1 = max(prev_u1, u1)
+
+                is_ph = (f_num == n_levels)
+                is_gdn = (f_num == 1)
+                t_dep = 3.8 if is_gdn else (3.6 if is_ph else 3.2)
+
+                if sheves_mode and f_num == 1:
+                    wing_list = [
+                        ("N", "אגף צפוני", "North Wing", round(b_vc + 3.4, 2), round(bv1, 2), "5", "124–138", "garden"),
+                        ("C", "דירה מרכזית", "Center Unit", round(b_vc - 3.4, 2), round(b_vc + 3.4, 2), "3", "68–76", "small_20pct"),
+                        ("S", "אגף דרומי", "South Wing", round(bv0, 2), round(b_vc - 3.4, 2), "5", "124–138", "garden"),
+                    ]
+                else:
+                    n_v0, n_v1 = round(b_vc + core_half_v, 2), round(b_vc + half_v * (0.90 if is_ph else 1.0), 2)
+                    s_v0, s_v1 = round(b_vc - half_v * (0.90 if is_ph else 1.0), 2), round(b_vc - core_half_v, 2)
+                    small_n = (f_num == 3) or (not sheves_mode and f_num == 5)
+                    small_s = (f_num in (2, 4))
+                    n_rooms = "5" if (is_gdn or is_ph) else ("3" if small_n else "4")
+                    s_rooms = "5" if (is_gdn or is_ph) else ("3" if small_s else "4")
+                    n_sqm = ("126–142" if sheves_mode else "132–148") if (is_gdn or is_ph) else ("68–78" if small_n else ("92–108" if sheves_mode else "98–114"))
+                    s_sqm = ("126–142" if sheves_mode else "132–148") if (is_gdn or is_ph) else ("68–78" if small_s else ("92–108" if sheves_mode else "98–114"))
+                    wing_list = [
+                        ("N", "אגף צפוני", "North Wing", n_v0, n_v1, n_rooms, n_sqm, "garden" if is_gdn else ("penthouse" if is_ph else ("small_20pct" if small_n else "terraced"))),
+                        ("S", "אגף דרומי", "South Wing", s_v0, s_v1, s_rooms, s_sqm, "garden" if is_gdn else ("penthouse" if is_ph else ("small_20pct" if small_s else "terraced"))),
+                    ]
+
+                bldg_tag = f"-{b_code.lower()}" if num == "33" else ""
+                bldg_lbl_he = f"בניין {'א׳' if b_code == '33A' else 'ב׳'} • " if num == "33" else ""
+                bldg_lbl_en = f"Bldg {'A' if b_code == '33A' else 'B'} • " if num == "33" else ""
+
+                for w_code, w_he, w_en, v0, v1, rooms, sqm_est, slot_type in wing_list:
+                    slot_id = f"{id_prefix}p{num}{bldg_tag}-f{f_num:02d}-{w_code.lower()}"
+                    v_ctr = 0.5 * (v0 + v1)
+                    balc_u = u0 - 0.5 * t_dep
+                    bx, bn = local_to_world_2d(cx, cn, angle_rad, balc_u, v_ctr)
+                    east_x, east_n = local_to_world_2d(cx, cn, angle_rad, u1 + 1.0, v_ctr)
+
+                    volumes.append({
+                        "kind": "unit_slab",
+                        "slot_id": slot_id,
+                        "floor": f_num,
+                        "u0": u0, "u1": u1, "v0": v0, "v1": v1,
+                        "y0": fy0, "y1": fy1,
+                        "balcony_u0": round(u0 - t_dep, 2),
+                        "balcony_u1": u0,
+                        "has_pergola": (f_num >= 2),
+                    })
+                    apartments.append({
+                        "id": slot_id,
+                        "plot": num,
+                        "building": b_code,
+                        "floor": f_num,
+                        "rel_street_floors": round((fy0 - street5_z) / FLOOR_H, 1),
+                        "elevation_asl_m": fy0,
+                        "eye_height_asl_m": round(fy0 + 1.65, 2),
+                        "wing": w_code,
+                        "label_he": f"מגרש {num} • {bldg_lbl_he}קומה {f_num} • {w_he}",
+                        "label_en": f"Plot {num} • {bldg_lbl_en}Floor {f_num} • {w_en}",
+                        "slot_type": slot_type,
+                        "primary_aspect": "W",
+                        "secondary_aspects": [w_code, "E"] if w_code in ("N", "S") else ["E"],
+                        "est_rooms": rooms,
+                        "est_net_sqm_band": sqm_est,
+                        "terrace_depth_m": t_dep,
+                        "balcony_world_3js": [round(bx, 2), round(fy0 + 1.65, 2), round(-bn, 2)],
+                        "east_world_3js": [round(east_x, 2), round(fy0 + 1.65, 2), round(-east_n, 2)],
+                        "confidence": "scenario_estimate",
+                    })
+                    total_units_check += 1
+
+            top_y = round(z_datum + n_levels * FLOOR_H, 2)
+            for v0, v1 in [
+                (b_vc + core_half_v, b_vc + half_v * 0.90),
+                (b_vc - half_v * 0.90, b_vc - core_half_v),
+            ]:
+                volumes.append({
+                    "kind": "vault_roof",
+                    "u0": round(bu0 + 0.44 * b_depth, 2),
+                    "u1": round(bu1, 2),
+                    "v0": round(v0, 2),
+                    "v1": round(v1, 2),
+                    "y0": top_y,
+                    "arch_h": VAULT_H,
+                })
+
+            buildings.append({
+                "id": f"bldg-{b_code}",
+                "code": b_code,
+                "name_he": b_he,
+                "name_en": b_en,
+                "prototype": f"{proto} (תקן 5281)" if sheves_mode else proto,
+                "units": bldg_unit_count,
+                "floors": n_levels,
+                "datum_00_asl_m": z_datum,
+                "street_asl_m": street5_z,
+                "roof_peak_asl_m": round(top_y + VAULT_H, 2),
+                "height_above_datum_m": round(top_y + VAULT_H - z_datum, 2),
+                "center_local": [round(cx, 2), round(cn, 2)],
+                "angle_rad": round(angle_rad, 5),
+                "volumes": volumes,
+            })
+
+        plots_out.append({
+            "plot": num,
+            "mavat_name": cell["mavat_name"],
+            "dira_objectid": cell["dira_objectid"],
+            "area_m2": cell["area_m2"],
+            "centroid_3js": [round(cx, 2), round(z_center_plot, 2), round(-cn, 2)],
+            "ew_angle_deg": cell["ew_angle_deg"],
+            "ground_z_west_m": round(z_west_plot, 2),
+            "ground_z_center_m": round(z_center_plot, 2),
+            "ground_z_east_m": round(z_east_plot, 2),
+            "statutory": {
+                "zone": rights["zone"],
+                "units": len(apartments),
+                "base_units": rights["units"],
+                "primary_sqm": rights["primary_sqm"],
+                "service_above_sqm": rights["service_above_sqm"],
+                "service_below_sqm": rights["service_below_sqm"],
+                "total_sqm": rights["total_sqm"],
+                "avg_primary_sqm_per_unit": round(rights["primary_sqm"] / len(apartments), 1),
+                "max_height_m": rights["max_height_m"],
+                "max_floors": rights["max_floors"],
+                "max_buildings": rights["max_buildings"],
+                "setbacks_m": rights["setbacks_m"],
+                "small_units_min_20pct": math.ceil(len(apartments) * 0.20),
+                "terraced_units_min_60pct": math.ceil(len(apartments) * 0.60),
+                "confidence": "statutory_verified",
+            },
+            "appendix_2019": {
+                "prototype": f"{proto} (תקן 5281 • 9 ק׳)" if sheves_mode else proto,
+                "step_direction": rights["step_dir"],
+                "buildings_illustrated": rights["buildings_illustrated"],
+                "parking_access_he": "רחוב מס׳ 5 (ממערב — חניה מקורה + גג ירוק)",
+                "parking_access_en": "Street 5 (west side — covered podium + green roof)",
+                "confidence": "statutory_verified" if sheves_mode else "planning_appendix_2019",
+            },
+            "buildings": buildings,
+            "apartments": apartments,
+        })
+
+    expected_total = 190 if sheves_mode else 160
+    assert total_units_check == expected_total, f"Expected {expected_total} Project 1960 units, got {total_units_check}"
+    return {
+        "lottery_id": "1960",
+        "complex_id": "71088",
+        "developer": "ספייס בניה וייזמות בע״מ (קבוצת לאטי)",
+        "developer_en": "Space Construction & Entrepreneurship Ltd. (Lati Group)",
+        "permit_status_he": "החלטת ועדה + תקן 5281 שלב מקדמי (190 יח״ד, 9 קומות)" if sheves_mode else "החלטת ועדה (משרד הבינוי והשיכון)",
+        "permit_status_en": "Committee Decision + SI 5281 Prelim Cert (190 units, 9 floors)" if sheves_mode else "Committee Decision (החלטת ועדה)",
+        "total_plots": len(plots_out),
+        "total_units": total_units_check,
+        "lottery_units": 80,
+        "market_units": total_units_check - 80,
+        "price_per_sqm_nis": 7700,
+        "plots": plots_out,
+    }
+
+
 def build_context_building_meshes(
     cells: list[dict],
     cad_plots: dict[str, dict],
@@ -887,7 +1208,7 @@ def build_context_building_meshes(
     for cell in cells:
         num = cell["num"]
         grp = cell["group"]
-        if grp == "lottery_1961":
+        if grp in ("lottery_1961", "lottery_1960"):
             continue
 
         poly = shape(cell["geometry_local"])
@@ -1344,9 +1665,52 @@ def main() -> int:
     )
     print(f"  OK: Base={p1961['total_units']}u, Sheves={p1961_sheves['total_units']}u across {p1961['total_plots']} plots")
 
-    # 2. Context buildings GLBs (1960, Shay-Hai/other planned, CAD-extruded Public 801/201)
-    print("[BUILDINGS v2] Compiling CAD-anchored Project 1960, Shay-Hai & CAD-extruded Public 801/201 GLBs...")
+    # 1b. Interactive Project 1960 architecture: BOTH 2019 Base (160u / 8fl) AND Certified SI 5281 (190u / 9fl)!
+    print("[BUILDINGS v5] Compiling Project 1960 Base (160u / 8fl) + Certified SI 5281 (190u / 9fl)...")
+    p1960 = build_project_1960_architecture(cells_by_num, cad_plots, terrain, sheves_mode=False)
+    p1960_si5281 = build_project_1960_architecture(cells_by_num, cad_plots, terrain, sheves_mode=True)
+    p1960["sheves_scenario"] = {
+        "total_units": p1960_si5281["total_units"],
+        "bonus_units": p1960_si5281["total_units"] - p1960["total_units"],
+        "bonus_pct": round((p1960_si5281["total_units"] / p1960["total_units"] - 1.0) * 100.0, 1),
+        "lottery_units": 80,
+        "market_units": p1960_si5281["total_units"] - 80,
+        "certified": True,
+        "si5281_pid": 5745,
+        "certified_floors": 9,
+        "certified_area_sqm": 42434,
+        "energy_rating": "B",
+        "basis_he": "מאומת ברישום תקן 5281 (מזהה 5745, עדכון 16/02/2026): 190 יח״ד (+30 / +18.8% שבס), 9 קומות מעל קרקע, 42,434 מ״ר, דירוג אנרגטי B. החלוקה הפנימית למגרשים (19 לבניין, 38 במגרש 33) והחדרים היא הערכת תרחיש.",
+        "basis_en": "Verified in Israel SI 5281 Registry (pid=5745, updated 16/02/2026): 190 units (+30 / +18.8% Sheves), 9 floors above ground, 42,434 m², Energy B. Uniform per-building split (19/bldg, 38 on Plot 33) & room mix are scenario estimates.",
+        "plots": p1960_si5281["plots"],
+    }
+    (OUT_DATA / "project1960-architecture.json").write_text(
+        json.dumps(p1960, ensure_ascii=False), encoding="utf-8"
+    )
+    print(f"  OK: Base={p1960['total_units']}u (8fl), SI 5281={p1960_si5281['total_units']}u (9fl) across {p1960['total_plots']} plots")
+
+    # 2. Context buildings GLBs (Shay-Hai/other planned, CAD-extruded Public 801/201)
+    print("[BUILDINGS v5] Compiling Shay-Hai/planned context & CAD-extruded Public 801/201 GLBs...")
+    old_1960_glb = OUT_DATA / "buildings-1960.glb"
+    if old_1960_glb.exists():
+        old_1960_glb.unlink()
     ctx_meshes, ctx_summaries = build_context_building_meshes(cells, cad_plots, terrain)
+    # Append Project 1960 summaries from interactive architecture for metadata completeness
+    for p in p1960["plots"]:
+        peak = max(b["roof_peak_asl_m"] for b in p["buildings"])
+        ctx_summaries.append({
+            "plot": p["plot"],
+            "group": "lottery_1960",
+            "mavat_name": p["mavat_name"],
+            "prototype": p["appendix_2019"]["prototype"],
+            "units": p["statutory"]["units"],
+            "max_floors": p["statutory"]["max_floors"],
+            "max_height_m": p["statutory"]["max_height_m"],
+            "area_m2": p["area_m2"],
+            "centroid_3js": p["centroid_3js"],
+            "ground_z_m": p["ground_z_center_m"],
+            "roof_peak_asl_m": round(peak, 2),
+        })
     glb_sizes = dict(terrain_meta["glb_sizes_kb"])
     for fname, mesh in ctx_meshes.items():
         out_p = OUT_DATA / fname

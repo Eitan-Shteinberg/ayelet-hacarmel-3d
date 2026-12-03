@@ -53,8 +53,9 @@ describe('URL state serialization', () => {
   it('round-trips valid share parameters and ignores invalid plot/view values', () => {
     const q = encodeUrlState({
       lang: 'en',
-      plot: '16',
-      apt: 'p16-f06-n',
+      project: '1960',
+      plot: '33',
+      apt: 'sh-p33-33a-f09-n',
       view: 'balcony_west',
       terrain: 'existing',
       style: 'zoning',
@@ -65,8 +66,9 @@ describe('URL state serialization', () => {
     const parsed = decodeUrlState(q);
     expect(parsed).toEqual({
       lang: 'en',
-      plot: '16',
-      apt: 'p16-f06-n',
+      project: '1960',
+      plot: '33',
+      apt: 'sh-p33-33a-f09-n',
       view: 'balcony_west',
       terrain: 'existing',
       style: 'zoning',
@@ -74,6 +76,12 @@ describe('URL state serialization', () => {
       season: 'summer',
       hour: 17.5,
     });
+
+    // Plot 29..37 automatically infers project='1960' even when ?project is omitted
+    const inferred = decodeUrlState('?plot=31&plan=sheves');
+    expect(inferred.project).toBe('1960');
+    expect(inferred.plot).toBe('31');
+    expect(inferred.plan).toBe('sheves_2026');
 
     const sanitized = decodeUrlState('?plot=999&view=invalid&hour=42');
     expect(sanitized.plot).toBeUndefined();
@@ -139,5 +147,30 @@ describe('Compiled Project 1961 dataset integrity', () => {
     const entry1960 = meta.permit_registry?.find((e) => e.id === 'p1960');
     expect(entry1960?.base_units).toBe(160);
     expect(entry1960?.permitted_units).toBe(190);
+
+    // Verify Project 1960 Base (160u / 8fl) & Certified SI 5281 (190u / 9fl) interactive datasets
+    const p1960: Project1961Data = JSON.parse(
+      readFileSync(resolve(dataDir, 'project1960-architecture.json'), 'utf-8')
+    );
+    expect(p1960.plots.map((p) => p.plot)).toEqual(['29', '30', '31', '32', '33', '34', '35', '36', '37']);
+    const base1960Ids = p1960.plots.flatMap((p) => p.apartments.map((a) => a.id));
+    expect(base1960Ids).toHaveLength(160);
+    expect(new Set(base1960Ids).size).toBe(160);
+
+    const si1960 = resolveActiveProject1961(p1960, 'sheves_2026');
+    expect(si1960.total_units).toBe(190);
+    expect(si1960.sheves_scenario?.certified).toBe(true);
+    const si1960Ids = si1960.plots.flatMap((p) => p.apartments.map((a) => a.id));
+    expect(si1960Ids).toHaveLength(190);
+    expect(new Set(si1960Ids).size).toBe(190);
+    const plot33 = si1960.plots.find((p) => p.plot === '33')!;
+    expect(plot33.buildings).toHaveLength(2);
+    expect(plot33.apartments).toHaveLength(38);
+    for (const plot of si1960.plots) {
+      for (const b of plot.buildings) {
+        expect(b.floors).toBe(9);
+        expect(b.height_above_datum_m).toBeLessThanOrEqual(plot.statutory.max_height_m + 0.01);
+      }
+    }
   });
 });

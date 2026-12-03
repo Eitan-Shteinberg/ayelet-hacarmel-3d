@@ -37,6 +37,7 @@ export function PlotInspectorCard({ p1961, isMobile }: PlotInspectorCardProps) {
   const bldgApts = plot.apartments.filter((a) => a.building === activeBldg.code);
   const floorNums = Array.from(new Set(bldgApts.map((a) => a.floor))).sort((a, b) => b - a);
   const selectedApt = plot.apartments.find((a) => a.id === selectedAptId) ?? null;
+  const is1960 = p1961.lottery_id === '1960';
   const isSheves = planMode === 'sheves_2026';
   const bonusDelta = plot.statutory.base_units ? plot.statutory.units - plot.statutory.base_units : 0;
 
@@ -52,13 +53,21 @@ export function PlotInspectorCard({ p1961, isMobile }: PlotInspectorCardProps) {
       {/* Clean single-line Header */}
       <div className="px-3.5 py-2.5 border-b border-slate-700/70 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="px-2 py-0.5 rounded-lg bg-blue-600 text-white text-xs font-bold">
+          <span
+            className={`px-2 py-0.5 rounded-lg text-xs font-bold ${
+              is1960 ? 'bg-amber-500 text-slate-950' : 'bg-blue-600 text-white'
+            }`}
+          >
             {t(lang, 'plotWord')} {plot.plot}
           </span>
+          <span className="text-[10px] font-mono text-slate-400 shrink-0">#{p1961.lottery_id}</span>
           <span className="text-xs text-slate-200 font-medium truncate">
             {plot.statutory.units} {t(lang, 'unitsShort')}
             {isSheves && bonusDelta > 0 && (
-              <span dir="ltr" className="inline-block text-amber-300 ms-1">
+              <span
+                dir="ltr"
+                className={`inline-block ms-1 ${is1960 ? 'text-emerald-300' : 'text-amber-300'}`}
+              >
                 (+{bonusDelta})
               </span>
             )}{' '}
@@ -77,7 +86,7 @@ export function PlotInspectorCard({ p1961, isMobile }: PlotInspectorCardProps) {
 
       {/* Scrollable Body */}
       <div className="flex-1 overflow-y-auto custom-scroll p-3 space-y-2.5">
-        {/* Compact 2-Pill Plan Scenario Switch: Base 2019 vs. Projected Sheves +19% */}
+        {/* Compact 2-Pill Plan Scenario Switch: Base 2019 vs. Sheves (1961) / Certified SI 5281 (1960) */}
         {p1961.sheves_scenario && (
           <div className="space-y-1.5">
             <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-slate-900/80 border border-slate-700/80">
@@ -85,26 +94,38 @@ export function PlotInspectorCard({ p1961, isMobile }: PlotInspectorCardProps) {
                 type="button"
                 onClick={() => setPlanMode('base_2019')}
                 className={`py-1 px-2 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
-                  !isSheves ? 'bg-blue-600 text-white shadow' : 'text-slate-300 hover:bg-slate-800'
+                  !isSheves
+                    ? is1960
+                      ? 'bg-amber-500 text-slate-950 font-bold shadow'
+                      : 'bg-blue-600 text-white shadow'
+                    : 'text-slate-300 hover:bg-slate-800'
                 }`}
               >
-                {t(lang, 'planBase2019')}
+                {t(lang, is1960 ? 'planBase1960' : 'planBase2019')}
               </button>
               <button
                 type="button"
                 onClick={() => setPlanMode('sheves_2026')}
                 className={`py-1 px-2 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
                   isSheves
-                    ? 'bg-amber-500 text-slate-950 font-bold shadow'
+                    ? is1960
+                      ? 'bg-emerald-500 text-slate-950 font-bold shadow'
+                      : 'bg-amber-500 text-slate-950 font-bold shadow'
                     : 'text-slate-300 hover:bg-slate-800'
                 }`}
               >
-                {t(lang, 'planSheves2026')}
+                {t(lang, is1960 ? 'planSi5281_1960' : 'planSheves2026')}
               </button>
             </div>
             {isSheves && (
-              <p className="text-[10px] leading-snug text-amber-200/95 bg-amber-950/55 border border-amber-400/35 rounded-lg px-2 py-1.5">
-                {t(lang, 'planShevesNote')}
+              <p
+                className={`text-[10px] leading-snug rounded-lg px-2 py-1.5 border ${
+                  is1960
+                    ? 'text-emerald-200/95 bg-emerald-950/55 border-emerald-400/35'
+                    : 'text-amber-200/95 bg-amber-950/55 border-amber-400/35'
+                }`}
+              >
+                {t(lang, is1960 ? 'plan1960CertifiedNote' : 'planShevesNote')}
               </p>
             )}
           </div>
@@ -277,7 +298,9 @@ export function PlotInspectorCard({ p1961, isMobile }: PlotInspectorCardProps) {
               <span className="text-slate-400">{t(lang, 'parkingAccess')}</span>
               <span>{lang === 'he' ? plot.appendix_2019.parking_access_he : plot.appendix_2019.parking_access_en}</span>
             </div>
-            <p className="text-[10px] text-slate-400 leading-snug pt-1">{t(lang, 'aptCaveat')}</p>
+            <p className="text-[10px] text-slate-400 leading-snug pt-1">
+              {t(lang, is1960 ? 'aptCaveat1960' : 'aptCaveat')}
+            </p>
             <button
               type="button"
               onClick={() => setProvenanceOpen(true)}

@@ -299,6 +299,7 @@ function CarmelTreesInstanced({
 
 function PlotBadgesLayer({ badges }: { badges: PlotBadge[] }) {
   const layers = useAppStore((s) => s.layers);
+  const activeProject = useAppStore((s) => s.activeProject);
   const selectedPlot = useAppStore((s) => s.selectedPlot);
   const cameraPreset = useAppStore((s) => s.cameraPreset);
   const planMode = useAppStore((s) => s.planMode);
@@ -312,18 +313,18 @@ function PlotBadgesLayer({ badges }: { badges: PlotBadge[] }) {
       {badges.map((b) => {
         const is1961 = b.group === 'lottery_1961';
         const is1960 = b.group === 'lottery_1960';
-        const isSelected = is1961 && selectedPlot === b.plot;
+        const isInteractive = is1961 || is1960;
+        const isSelected = isInteractive && selectedPlot === b.plot;
 
         const isVisible =
           !globalHidden &&
           (is1961
-            ? layers.p1961
-            : layers.contextBadges &&
-              (is1960
-                ? layers.p1960
-                : b.group === 'commercial_public' || b.group === 'public_institution'
-                  ? layers.publicSites
-                  : false));
+            ? layers.p1961 && (activeProject === '1961' || layers.contextBadges)
+            : is1960
+              ? layers.p1960 && (activeProject === '1960' || layers.contextBadges)
+              : layers.contextBadges &&
+                (b.group === 'commercial_public' || b.group === 'public_institution') &&
+                layers.publicSites);
 
         const cls = is1961
           ? isSelected
@@ -332,7 +333,11 @@ function PlotBadgesLayer({ badges }: { badges: PlotBadge[] }) {
               ? 'bg-amber-600/95 text-white hover:bg-amber-500 shadow-md border border-amber-200/80'
               : 'bg-blue-600/95 text-white hover:bg-sky-500 shadow-md border border-blue-300/60'
           : is1960
-            ? 'bg-amber-600/90 text-white border border-amber-200/50 shadow'
+            ? isSelected
+              ? 'bg-amber-400 text-slate-950 ring-2 ring-white scale-110 shadow-lg shadow-amber-500/40'
+              : planMode === 'sheves_2026'
+                ? 'bg-emerald-600/95 text-white hover:bg-emerald-500 shadow-md border border-emerald-200/80'
+                : 'bg-amber-600/95 text-white hover:bg-amber-500 shadow-md border border-amber-200/70'
             : 'bg-teal-700/90 text-white border border-teal-200/50 shadow';
 
         return (
@@ -348,15 +353,15 @@ function PlotBadgesLayer({ badges }: { badges: PlotBadge[] }) {
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                if (is1961) selectPlot(b.plot);
+                if (isInteractive) selectPlot(b.plot);
               }}
               className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold leading-none whitespace-nowrap transition-transform ${
-                is1961 ? 'cursor-pointer' : 'cursor-default pointer-events-none opacity-85'
+                isInteractive ? 'cursor-pointer' : 'cursor-default pointer-events-none opacity-85'
               } ${cls}`}
               title={`${b.plot} (${b.prototype})`}
             >
               {b.plot}
-              {is1961 && <span className="ms-1 opacity-80 font-medium text-[9px]">•{b.units}</span>}
+              {isInteractive && <span className="ms-1 opacity-85 font-medium text-[9px]">•{b.units}</span>}
             </button>
           </Html>
         );
@@ -370,14 +375,6 @@ export function ContextLayers({ osmBuildings, trees, badges, clippingPlanes }: C
 
   return (
     <group name="context-layers">
-      <Suspense fallback={null}>
-        <StaticGlbLayer
-          url={`${BASE}data/buildings-1960.glb`}
-          name="buildings-1960"
-          visible={layers.p1960}
-          clippingPlanes={clippingPlanes}
-        />
-      </Suspense>
       <Suspense fallback={null}>
         <StaticGlbLayer
           url={`${BASE}data/buildings-planned-other.glb`}

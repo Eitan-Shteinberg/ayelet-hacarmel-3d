@@ -37,6 +37,7 @@ function useIsMobile() {
 export function App() {
   const isMobile = useIsMobile();
   const lang = useAppStore((s) => s.lang);
+  const activeProject = useAppStore((s) => s.activeProject);
   const selectedPlot = useAppStore((s) => s.selectedPlot);
   const selectedAptId = useAppStore((s) => s.selectedAptId);
   const cameraPreset = useAppStore((s) => s.cameraPreset);
@@ -48,6 +49,7 @@ export function App() {
 
   const [meta, setMeta] = useState<SceneMetadata | null>(null);
   const [p1961, setP1961] = useState<Project1961Data | null>(null);
+  const [p1960, setP1960] = useState<Project1961Data | null>(null);
   const [osmBuildings, setOsmBuildings] = useState<OsmBuildingInstance[]>([]);
   const [trees, setTrees] = useState<TreeTuple[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -69,11 +71,16 @@ export function App() {
         if (!r.ok) throw new Error(`project1961-architecture.json HTTP ${r.status}`);
         return r.json();
       }),
+      fetch(`${BASE}data/project1960-architecture.json`).then((r) => {
+        if (!r.ok) throw new Error(`project1960-architecture.json HTTP ${r.status}`);
+        return r.json();
+      }),
     ])
-      .then(([m, p]) => {
+      .then(([m, p61, p60]) => {
         if (!alive) return;
         setMeta(m);
-        setP1961(p);
+        setP1961(p61);
+        setP1960(p60);
       })
       .catch((err) => {
         if (alive) setLoadError(String(err));
@@ -97,6 +104,7 @@ export function App() {
   useEffect(() => {
     const query = encodeUrlState({
       lang,
+      project: activeProject,
       plot: selectedPlot,
       apt: selectedAptId,
       view: cameraPreset,
@@ -108,20 +116,36 @@ export function App() {
     });
     const nextUrl = `${window.location.pathname}${query}`;
     window.history.replaceState(null, '', nextUrl);
-  }, [lang, selectedPlot, selectedAptId, cameraPreset, terrainMode, visualStyle, planMode, season, sunHour]);
+  }, [lang, activeProject, selectedPlot, selectedAptId, cameraPreset, terrainMode, visualStyle, planMode, season, sunHour]);
 
   const activeP1961 = useMemo(
     () => (p1961 ? resolveActiveProject1961(p1961, planMode) : null),
     [p1961, planMode]
   );
 
+  const activeP1960 = useMemo(
+    () => (p1960 ? resolveActiveProject1961(p1960, planMode) : null),
+    [p1960, planMode]
+  );
+
+  const combinedProjects = useMemo(() => {
+    if (!activeP1961 || !activeP1960) return null;
+    return {
+      ...activeP1961,
+      plots: [...activeP1961.plots, ...activeP1960.plots],
+    };
+  }, [activeP1961, activeP1960]);
+
   const activeMeta = useMemo(() => {
-    if (!meta || !activeP1961 || planMode !== 'sheves_2026') return meta;
-    const byPlot = new Map(activeP1961.plots.map((pl) => [pl.plot, pl]));
+    if (!meta || !activeP1961 || !activeP1960 || planMode !== 'sheves_2026') return meta;
+    const byPlot = new Map([
+      ...activeP1961.plots.map((pl) => [pl.plot, pl] as const),
+      ...activeP1960.plots.map((pl) => [pl.plot, pl] as const),
+    ]);
     return {
       ...meta,
       plot_badges: meta.plot_badges.map((b) => {
-        if (b.group !== 'lottery_1961') return b;
+        if (b.group !== 'lottery_1961' && b.group !== 'lottery_1960') return b;
         const pl = byPlot.get(b.plot);
         if (!pl) return b;
         const maxRoof = Math.max(...pl.buildings.map((bl) => bl.roof_peak_asl_m));
@@ -136,7 +160,7 @@ export function App() {
         };
       }),
     };
-  }, [meta, activeP1961, planMode]);
+  }, [meta, activeP1961, activeP1960, planMode]);
 
   const handleCopyShareUrl = useCallback(() => {
     navigator.clipboard?.writeText(window.location.href).catch(() => {});
@@ -150,7 +174,7 @@ export function App() {
     );
   }
 
-  if (!activeMeta || !activeP1961) {
+  if (!activeMeta || !activeP1961 || !activeP1960 || !combinedProjects) {
     return (
       <div className="w-full h-full flex flex-col items-center justify-center bg-slate-950 text-slate-200 gap-3">
         <Loader2 className="w-8 h-8 text-sky-400 animate-spin" />
@@ -159,6 +183,8 @@ export function App() {
     );
   }
 
+  const currentProjectData = activeProject === '1960' ? activeP1960 : activeP1961;
+
   return (
     <div className="relative w-full h-[100dvh] overflow-hidden bg-slate-950">
       {/* Unobstructed Full-Bleed Interactive 3D Viewport */}
@@ -166,6 +192,8 @@ export function App() {
         <SceneCanvas
           meta={activeMeta}
           p1961={activeP1961}
+          p1960={activeP1960}
+          combinedProjects={combinedProjects}
           osmBuildings={osmBuildings}
           trees={trees}
           isMobile={isMobile}
@@ -175,11 +203,11 @@ export function App() {
       {/* Minimal Floating Top Bar */}
       <TopBar isMobile={isMobile} onCopyShareUrl={handleCopyShareUrl} />
 
-      {/* First-Person Balcony HUD (only visible when standing on a balcony) */}
-      <BalconyHud p1961={activeP1961} />
+      {/* First-Person Balcony HUD (supports all 17 plots across 1961 & 1960) */}
+      <BalconyHud p1961={combinedProjects} />
 
-      {/* Compact Focused Plot & Floor Card (only visible when a plot is selected) */}
-      <PlotInspectorCard p1961={activeP1961} isMobile={isMobile} />
+      {/* Compact Focused Plot & Floor Card (adapts cleanly to 1961 or 1960) */}
+      <PlotInspectorCard p1961={currentProjectData} isMobile={isMobile} />
 
       {/* On-Demand Unified Tools Drawer (Layers, Sun, Section, Sources — hidden by default) */}
       <ToolsDrawer meta={activeMeta} isMobile={isMobile} />
@@ -187,8 +215,8 @@ export function App() {
       {/* Interactive Compass, Zoom +/- & Mouse/Keyboard Controls Guide */}
       <NavigationHud isMobile={isMobile} />
 
-      {/* Sleek Single-Row 8-Plot Quick Selector at Bottom Center */}
-      <PlotQuickBar p1961={activeP1961} />
+      {/* Sleek Single-Row Project & Plot Quick Selector at Bottom Center */}
+      <PlotQuickBar p1961={activeP1961} p1960={activeP1960} />
 
       {/* Data Provenance & Geodetic Accuracy Modal */}
       <ProvenanceModal meta={activeMeta} />

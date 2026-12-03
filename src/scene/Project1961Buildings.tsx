@@ -1,16 +1,91 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
-import type { Building1961, BuildingVolume, Plot1961, Project1961Data } from '../types';
+import type { BuildingVolume, Project1961Data, ProjectId } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { useArchTextures, type ArchTextures } from './useArchTextures';
 
 interface Project1961BuildingsProps {
   data: Project1961Data;
+  variant?: ProjectId;
   clippingPlanes: THREE.Plane[];
 }
 
-function createVaultGeometry(du: number, dv: number, archH: number, segments = 12): THREE.BufferGeometry {
+interface BoxInstance {
+  pos: [number, number, number];
+  scale: [number, number, number];
+  rotY: number;
+}
+
+const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
+
+function toWorldBox(
+  cx: number,
+  cn: number,
+  angleRad: number,
+  uc: number,
+  yc: number,
+  vc: number,
+  du: number,
+  dy: number,
+  dv: number
+): BoxInstance {
+  const ca = Math.cos(angleRad);
+  const sa = Math.sin(angleRad);
+  const wx = cx + uc * ca - vc * sa;
+  const wz = -cn - uc * sa - vc * ca;
+  return {
+    pos: [wx, yc, wz],
+    scale: [Math.max(0.02, du), Math.max(0.02, dy), Math.max(0.02, dv)],
+    rotY: angleRad,
+  };
+}
+
+function InstancedBoxes({
+  items,
+  material,
+  castShadow = false,
+  receiveShadow = false,
+  name,
+}: {
+  items: BoxInstance[];
+  material: THREE.Material;
+  castShadow?: boolean;
+  receiveShadow?: boolean;
+  name?: string;
+}) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh || items.length === 0) return;
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      dummy.position.set(it.pos[0], it.pos[1], it.pos[2]);
+      dummy.rotation.set(0, it.rotY, 0);
+      dummy.scale.set(it.scale[0], it.scale[1], it.scale[2]);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [items]);
+
+  if (items.length === 0) return null;
+  return (
+    <instancedMesh
+      ref={ref}
+      name={name}
+      args={[UNIT_BOX, material, items.length]}
+      castShadow={castShadow}
+      receiveShadow={receiveShadow}
+      frustumCulled={false}
+    />
+  );
+}
+
+function createVaultGeometry(du: number, dv: number, archH: number, segments = 10): THREE.BufferGeometry {
   const shape = new THREE.Shape();
   shape.moveTo(-du / 2, 0);
   for (let i = 0; i <= segments; i++) {
@@ -28,7 +103,6 @@ function createVaultGeometry(du: number, dv: number, archH: number, segments = 1
     curveSegments: 1,
   });
   geo.translate(0, 0, -dv / 2);
-  // Normalize UVs into architectural standing-seam scale (~0.18 repeats per meter)
   const uv = geo.attributes.uv;
   if (uv) {
     for (let i = 0; i < uv.count; i++) {
@@ -42,16 +116,16 @@ function createVaultGeometry(du: number, dv: number, archH: number, segments = 1
 
 function VaultRoofMesh({
   vol,
-  color,
-  roofTex,
-  isZoning,
-  clippingPlanes,
+  cx,
+  cn,
+  angleRad,
+  material,
 }: {
   vol: BuildingVolume;
-  color: string;
-  roofTex: THREE.Texture | null;
-  isZoning: boolean;
-  clippingPlanes: THREE.Plane[];
+  cx: number;
+  cn: number;
+  angleRad: number;
+  material: THREE.Material;
 }) {
   const du = vol.u1 - vol.u0;
   const dv = vol.v1 - vol.v0;
@@ -59,30 +133,49 @@ function VaultRoofMesh({
   const vc = 0.5 * (vol.v0 + vol.v1);
   const archH = vol.arch_h ?? 3.2;
 
-  const geo = useMemo(() => createVaultGeometry(du, dv, archH, 12), [du, dv, archH]);
+  const geo = useMemo(() => createVaultGeometry(du, dv, archH, 10), [du, dv, archH]);
+  useEffect(() => () => geo.dispose(), [geo]);
+
+  const ca = Math.cos(angleRad);
+  const sa = Math.sin(angleRad);
+  const wx = cx + uc * ca - vc * sa;
+  const wz = -cn - uc * sa - vc * ca;
 
   return (
-    <mesh position={[uc, vol.y0, -vc]} geometry={geo} castShadow receiveShadow>
-      <meshStandardMaterial
-        color={isZoning ? color : '#d8cfc4'}
-        map={isZoning ? null : roofTex}
-        roughness={isZoning ? 0.5 : 0.52}
-        metalness={isZoning ? 0.1 : 0.24}
-        clippingPlanes={clippingPlanes}
-        clipShadows
-      />
-    </mesh>
+    <mesh
+      position={[wx, vol.y0, wz]}
+      rotation={[0, angleRad, 0]}
+      geometry={geo}
+      material={material}
+      castShadow
+      receiveShadow
+    />
   );
 }
 
-function Building1961Group({
-  plot,
-  bldg,
+interface InteractiveSlab {
+  plotId: string;
+  slotId: string;
+  isZoneG: boolean;
+  box: BoxInstance;
+}
+
+interface RoofItem {
+  key: string;
+  vol: BuildingVolume;
+  cx: number;
+  cn: number;
+  angleRad: number;
+}
+
+function ProjectBuildingsInner({
+  data,
+  variant,
   textures,
   clippingPlanes,
 }: {
-  plot: Plot1961;
-  bldg: Building1961;
+  data: Project1961Data;
+  variant: ProjectId;
   textures: ArchTextures;
   clippingPlanes: THREE.Plane[];
 }) {
@@ -95,416 +188,338 @@ function Building1961Group({
   const setHoveredApt = useAppStore((s) => s.setHoveredApt);
 
   const downPosRef = useRef<{ x: number; y: number } | null>(null);
-  const isPlotSelected = selectedPlot === plot.plot;
   const isZoning = visualStyle === 'zoning';
+  const is1960 = variant === '1960';
 
-  const baseWallColor = isZoning
-    ? plot.statutory.zone.includes('ג')
-      ? '#4338ca'
-      : '#2563eb'
-    : isPlotSelected
-      ? '#ffffff'
-      : '#f7f3eb';
+  const mats = useMemo(() => {
+    const mkStd = (opts: THREE.MeshStandardMaterialParameters) =>
+      new THREE.MeshStandardMaterial({ ...opts, clippingPlanes, clipShadows: true });
+    const mkPhys = (opts: THREE.MeshPhysicalMaterialParameters) =>
+      new THREE.MeshPhysicalMaterial({ ...opts, clippingPlanes, clipShadows: true });
 
-  const roofColor = isZoning ? '#1d4ed8' : isPlotSelected ? '#3b82f6' : '#8a7f74';
-  const podiumColor = isZoning ? '#1e3a8a' : '#e6decb';
-  const deckColor = isZoning ? '#60a5fa' : '#ede6d8';
-  const frameColor = '#334155'; // Architectural dark bronze/graphite aluminum frames
+    return {
+      stone: mkStd({
+        color: isZoning ? (is1960 ? '#92400e' : '#1e3a8a') : is1960 ? '#d8c5a8' : '#e2dac7',
+        map: isZoning ? null : textures.stone,
+        bumpMap: isZoning ? null : textures.stoneBump,
+        bumpScale: 0.14,
+        roughness: 0.88,
+      }),
+      wallBase: mkStd({
+        color: isZoning ? (is1960 ? '#d97706' : '#2563eb') : is1960 ? '#f4ecde' : '#f7f3eb',
+        map: isZoning ? null : textures.plaster,
+        roughness: isZoning ? 0.45 : 0.78,
+        transparent: isZoning,
+        opacity: isZoning ? 0.84 : 1.0,
+      }),
+      wallBaseG: mkStd({
+        color: isZoning ? (is1960 ? '#d97706' : '#4338ca') : is1960 ? '#f4ecde' : '#f7f3eb',
+        map: isZoning ? null : textures.plaster,
+        roughness: isZoning ? 0.45 : 0.78,
+        transparent: isZoning,
+        opacity: isZoning ? 0.84 : 1.0,
+      }),
+      wallPlotSelected: mkStd({
+        color: isZoning ? (is1960 ? '#f59e0b' : '#3b82f6') : '#ffffff',
+        map: isZoning ? null : textures.plaster,
+        roughness: 0.72,
+      }),
+      wallHovered: mkStd({
+        color: '#38bdf8',
+        emissive: '#0284c7',
+        emissiveIntensity: 0.22,
+        roughness: 0.5,
+      }),
+      wallSelected: mkStd({
+        color: '#0284c7',
+        emissive: '#0369a1',
+        emissiveIntensity: 0.35,
+        roughness: 0.45,
+      }),
+      cornice: mkStd({ color: is1960 ? '#dfd2bc' : '#e0d8c8', roughness: 0.7 }),
+      deck: mkStd({
+        color: isZoning ? (is1960 ? '#fbbf24' : '#60a5fa') : is1960 ? '#ebe1ce' : '#ede6d8',
+        map: isZoning ? null : textures.deck,
+        roughness: 0.82,
+      }),
+      alcove: mkStd({ color: '#d9cbb3', emissive: '#f5deb3', emissiveIntensity: 0.14, roughness: 0.9 }),
+      windowGlass: mkPhys({
+        color: '#1e3a52',
+        roughness: 0.08,
+        metalness: 0.18,
+        reflectivity: 0.92,
+      }),
+      balconyGlass: mkPhys({
+        color: '#9cc6dc',
+        roughness: 0.08,
+        metalness: 0.12,
+        transparent: true,
+        opacity: 0.36,
+        depthWrite: false,
+      }),
+      frame: mkStd({ color: '#334155', roughness: 0.4, metalness: 0.65 }),
+      garageDark: mkStd({ color: '#171e29', roughness: 0.85 }),
+      shrub: mkStd({ color: '#5c8546', roughness: 0.94 }),
+      planter: mkStd({ color: '#d8cfbe', roughness: 0.88 }),
+      roof: mkStd({
+        color: isZoning ? (is1960 ? '#b45309' : '#1d4ed8') : is1960 ? '#c98856' : '#d8cfc4',
+        map: isZoning ? null : textures.roofTiles,
+        roughness: isZoning ? 0.5 : 0.54,
+        metalness: isZoning ? 0.1 : 0.22,
+      }),
+    };
+  }, [isZoning, is1960, textures, clippingPlanes]);
+
+  useEffect(() => {
+    return () => {
+      Object.values(mats).forEach((m) => m.dispose());
+    };
+  }, [mats]);
+
+  const compiled = useMemo(() => {
+    const stone: BoxInstance[] = [];
+    const cornice: BoxInstance[] = [];
+    const deck: BoxInstance[] = [];
+    const alcove: BoxInstance[] = [];
+    const windowGlass: BoxInstance[] = [];
+    const balconyGlass: BoxInstance[] = [];
+    const frame: BoxInstance[] = [];
+    const garageDark: BoxInstance[] = [];
+    const shrub: BoxInstance[] = [];
+    const planter: BoxInstance[] = [];
+    const slabs: InteractiveSlab[] = [];
+    const roofs: RoofItem[] = [];
+
+    for (const plot of data.plots) {
+      const isZoneG = plot.statutory.zone.includes('ג');
+      for (const bldg of plot.buildings) {
+        const [cx, cn] = bldg.center_local;
+        const ang = bldg.angle_rad;
+        const push = (
+          arr: BoxInstance[],
+          uc: number,
+          yc: number,
+          vc: number,
+          du: number,
+          dy: number,
+          dv: number
+        ) => arr.push(toWorldBox(cx, cn, ang, uc, yc, vc, du, dy, dv));
+
+        bldg.volumes.forEach((vol, idx) => {
+          if (vol.kind === 'podium_green_roof') return;
+          if (vol.kind === 'vault_roof') {
+            roofs.push({
+              key: `${plot.plot}-${bldg.code}-r${idx}`,
+              vol,
+              cx,
+              cn,
+              angleRad: ang,
+            });
+            return;
+          }
+
+          const du = vol.u1 - vol.u0;
+          const dv = vol.v1 - vol.v0;
+          const uc = 0.5 * (vol.u0 + vol.u1);
+          const vc = 0.5 * (vol.v0 + vol.v1);
+          const y1 = vol.y1 ?? vol.y0 + 3.0;
+          const dy = Math.max(0.2, y1 - vol.y0);
+          const yc = 0.5 * (vol.y0 + y1);
+
+          if (vol.kind === 'foundation' || vol.kind === 'core') {
+            push(stone, uc, yc, vc, du, dy, dv);
+            return;
+          }
+
+          if (vol.kind === 'parking') {
+            push(stone, uc, yc, vc, du, dy, dv);
+            if (!isZoning) {
+              const garageX = vol.garage_side === 'west' ? vol.u0 - 0.08 : vol.u1 + 0.08;
+              const portalW = Math.min(5.2, dv * 0.34);
+              push(garageDark, garageX, vol.y0 + 1.32, vc, 0.24, 2.45, portalW);
+              push(planter, garageX, vol.y0 + 2.62, vc, 0.36, 0.24, portalW + 0.6);
+              if (dv > 14) {
+                for (const vf of [-0.34, 0.34]) {
+                  push(frame, garageX, vol.y0 + 1.85, vc + vf * dv, 0.16, 0.95, dv * 0.2);
+                }
+              }
+              push(shrub, uc, y1 + 0.1, vc, du - 0.7, 0.2, dv - 0.7);
+            }
+            return;
+          }
+
+          slabs.push({
+            plotId: plot.plot,
+            slotId: vol.slot_id ?? `${plot.plot}-${bldg.code}-${idx}`,
+            isZoneG,
+            box: toWorldBox(cx, cn, ang, uc, yc, vc, du, dy - 0.06, dv),
+          });
+
+          push(cornice, uc, vol.y0 + 0.14, vc, du + 0.2, 0.24, dv + 0.2);
+
+          const hasBalcony = vol.balcony_u0 !== undefined && vol.balcony_u1 !== undefined;
+          const bDu = hasBalcony ? vol.balcony_u1! - vol.balcony_u0! : 0;
+          const bUc = hasBalcony ? 0.5 * (vol.balcony_u0! + vol.balcony_u1!) : 0;
+
+          if (!isZoning) {
+            const glassW = dv * 0.8;
+            const glassH = dy * 0.74;
+            const glassY = vol.y0 + 0.28 + glassH * 0.5;
+            push(alcove, vol.u0 + 0.04, glassY, vc, 0.14, glassH - 0.12, glassW - 0.16);
+            push(windowGlass, vol.u0 - 0.05, glassY, vc, 0.05, glassH, glassW);
+            push(frame, vol.u0 - 0.07, vol.y0 + 0.28 + glassH, vc, 0.12, 0.1, glassW + 0.12);
+            push(frame, vol.u0 - 0.07, vol.y0 + 0.28, vc, 0.12, 0.08, glassW + 0.12);
+            for (const mf of [-0.5, -0.17, 0.17, 0.5]) {
+              push(frame, vol.u0 - 0.07, glassY, vc + mf * glassW, 0.1, glassH, 0.08);
+            }
+            if (du > 6) {
+              push(windowGlass, uc, vol.y0 + dy * 0.58, vol.v1 + 0.04, du * 0.36, dy * 0.44, 0.08);
+              push(windowGlass, uc, vol.y0 + dy * 0.58, vol.v0 - 0.04, du * 0.36, dy * 0.44, 0.08);
+            }
+          }
+
+          if (hasBalcony && bDu > 0.5) {
+            push(deck, bUc, vol.y0 + 0.14, vc, bDu, 0.28, dv);
+            push(cornice, vol.balcony_u0! + 0.12, vol.y0 + 0.4, vc, 0.24, 0.28, dv);
+            if (isZoning) {
+              push(cornice, vol.balcony_u0! + 0.12, vol.y0 + 0.85, vc, 0.18, 0.65, dv);
+            } else {
+              push(balconyGlass, vol.balcony_u0! + 0.12, vol.y0 + 0.92, vc, 0.04, 0.78, dv - 0.16);
+              push(frame, vol.balcony_u0! + 0.12, vol.y0 + 1.32, vc, 0.08, 0.06, dv);
+              push(planter, vol.balcony_u0! + 0.42, vol.y0 + 0.46, vc, 0.42, 0.36, dv * 0.72);
+              push(shrub, vol.balcony_u0! + 0.42, vol.y0 + 0.72, vc, 0.38, 0.24, dv * 0.68);
+            }
+            push(cornice, bUc, vol.y0 + 0.68, vol.v1 - 0.1, bDu, 0.95, 0.2);
+            push(cornice, bUc, vol.y0 + 0.68, vol.v0 + 0.1, bDu, 0.95, 0.2);
+
+            if (!isZoning && vol.has_pergola) {
+              push(frame, vol.u0 - bDu * 0.72, y1 - 0.1, vc, 0.14, 0.16, dv * 0.86);
+              for (const sf of [-0.43, 0.43]) {
+                push(frame, vol.u0 - bDu * 0.36, y1 - 0.1, vc + sf * dv, bDu * 0.74, 0.16, 0.14);
+              }
+              for (const lf of [0.16, 0.34, 0.52, 0.68]) {
+                push(frame, vol.u0 - bDu * lf, y1 - 0.08, vc, 0.1, 0.1, dv * 0.84);
+              }
+            }
+          }
+        });
+      }
+    }
+
+    return {
+      stone,
+      cornice,
+      deck,
+      alcove,
+      windowGlass,
+      balconyGlass,
+      frame,
+      garageDark,
+      shrub,
+      planter,
+      slabs,
+      roofs,
+    };
+  }, [data, isZoning]);
 
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
     downPosRef.current = { x: e.clientX, y: e.clientY };
   };
 
-  const handleSelectSlot = (e: ThreeEvent<MouseEvent>, slotId?: string) => {
+  const handleSelectSlot = (e: ThreeEvent<MouseEvent>, plotId: string, slotId: string) => {
     e.stopPropagation();
     if (downPosRef.current) {
       const dist = Math.hypot(e.clientX - downPosRef.current.x, e.clientY - downPosRef.current.y);
       if (dist > 8) return;
     }
-    if (selectedPlot !== plot.plot) {
-      selectPlot(plot.plot, slotId ?? null);
-    } else if (slotId) {
+    if (selectedPlot !== plotId) {
+      selectPlot(plotId, slotId);
+    } else {
       selectApt(slotId, false);
     }
   };
 
-  const [cx, cn] = bldg.center_local;
-
   return (
-    <group
-      name={`p1961-${plot.plot}-${bldg.code}`}
-      position={[cx, 0, -cn]}
-      rotation={[0, bldg.angle_rad, 0]}
-    >
-      {bldg.volumes.map((vol, idx) => {
-        const du = vol.u1 - vol.u0;
-        const dv = vol.v1 - vol.v0;
-        const uc = 0.5 * (vol.u0 + vol.u1);
-        const vc = 0.5 * (vol.v0 + vol.v1);
+    <group name={`project-${variant}-buildings`}>
+      <InstancedBoxes name={`p${variant}-stone`} items={compiled.stone} material={mats.stone} castShadow receiveShadow />
+      <InstancedBoxes name={`p${variant}-cornice`} items={compiled.cornice} material={mats.cornice} receiveShadow />
+      <InstancedBoxes name={`p${variant}-deck`} items={compiled.deck} material={mats.deck} castShadow receiveShadow />
+      <InstancedBoxes name={`p${variant}-alcove`} items={compiled.alcove} material={mats.alcove} />
+      <InstancedBoxes name={`p${variant}-glass`} items={compiled.windowGlass} material={mats.windowGlass} />
+      <InstancedBoxes name={`p${variant}-balcony-glass`} items={compiled.balconyGlass} material={mats.balconyGlass} />
+      <InstancedBoxes name={`p${variant}-frames`} items={compiled.frame} material={mats.frame} castShadow />
+      <InstancedBoxes name={`p${variant}-garage`} items={compiled.garageDark} material={mats.garageDark} />
+      <InstancedBoxes name={`p${variant}-planter`} items={compiled.planter} material={mats.planter} receiveShadow />
+      <InstancedBoxes name={`p${variant}-shrub`} items={compiled.shrub} material={mats.shrub} />
 
-        if (vol.kind === 'vault_roof') {
-          return (
-            <VaultRoofMesh
-              key={`roof-${idx}`}
-              vol={vol}
-              color={roofColor}
-              roofTex={textures.roofTiles}
-              isZoning={isZoning}
-              clippingPlanes={clippingPlanes}
-            />
-          );
-        }
+      {compiled.roofs.map((r) => (
+        <VaultRoofMesh
+          key={`${data.total_units}-${r.key}`}
+          vol={r.vol}
+          cx={r.cx}
+          cn={r.cn}
+          angleRad={r.angleRad}
+          material={mats.roof}
+        />
+      ))}
 
-        const y1 = vol.y1 ?? vol.y0 + 3.0;
-        const dy = Math.max(0.2, y1 - vol.y0);
-        const yc = 0.5 * (vol.y0 + y1);
-
-        if (vol.kind === 'foundation') {
-          return (
-            <mesh key={`fnd-${idx}`} position={[uc, yc, -vc]} castShadow receiveShadow>
-              <boxGeometry args={[du, dy, dv]} />
-              <meshStandardMaterial
-                color={isZoning ? '#1e3a8a' : '#ddd4c1'}
-                map={isZoning ? null : textures.stone}
-                bumpMap={isZoning ? null : textures.stoneBump}
-                bumpScale={0.14}
-                roughness={0.92}
-                clippingPlanes={clippingPlanes}
-                clipShadows
-              />
-            </mesh>
-          );
-        }
-
-        if (vol.kind === 'parking') {
-          const garageX = vol.garage_side === 'west' ? vol.u0 - 0.08 : vol.u1 + 0.08;
-          const portalW = Math.min(5.2, dv * 0.34);
-          return (
-            <group key={`park-${idx}`}>
-              {/* Carmel sawn limestone parking podium (>=50% solid wall per Takanon §4.1.2.ד.א) */}
-              <mesh
-                position={[uc, yc, -vc]}
-                castShadow
-                receiveShadow
-                onPointerDown={handlePointerDown}
-                onClick={(e) => handleSelectSlot(e)}
-              >
-                <boxGeometry args={[du, dy, dv]} />
-                <meshStandardMaterial
-                  color={podiumColor}
-                  map={isZoning ? null : textures.stone}
-                  bumpMap={isZoning ? null : textures.stoneBump}
-                  bumpScale={0.16}
-                  roughness={0.86}
-                  clippingPlanes={clippingPlanes}
-                  clipShadows
-                />
-              </mesh>
-              {/* Single <=5.5m wide framed garage portal + architectural ventilation louvers */}
-              {!isZoning && (
-                <>
-                  <mesh position={[garageX, vol.y0 + 1.32, -vc]}>
-                    <boxGeometry args={[0.24, 2.45, portalW]} />
-                    <meshStandardMaterial color="#171e29" roughness={0.85} clippingPlanes={clippingPlanes} />
-                  </mesh>
-                  {/* Stone/concrete lintel frame around garage entry */}
-                  <mesh position={[garageX, vol.y0 + 2.62, -vc]}>
-                    <boxGeometry args={[0.36, 0.24, portalW + 0.6]} />
-                    <meshStandardMaterial color="#d8d0c0" roughness={0.8} clippingPlanes={clippingPlanes} />
-                  </mesh>
-                  {/* Side architectural ventilation louver grilles */}
-                  {dv > 14 &&
-                    [-0.34, 0.34].map((vf) => (
-                      <mesh key={vf} position={[garageX, vol.y0 + 1.85, -(vc + vf * dv)]}>
-                        <boxGeometry args={[0.16, 0.95, dv * 0.2]} />
-                        <meshStandardMaterial
-                          color="#3b4754"
-                          roughness={0.5}
-                          metalness={0.45}
-                          clippingPlanes={clippingPlanes}
-                        />
-                      </mesh>
-                    ))}
-                  {/* Planted green roof garden over parking podium per Takanon §6.1.י */}
-                  <mesh position={[uc, y1 + 0.1, -vc]} receiveShadow>
-                    <boxGeometry args={[du - 0.7, 0.2, dv - 0.7]} />
-                    <meshStandardMaterial color="#6e9958" roughness={0.94} clippingPlanes={clippingPlanes} />
-                  </mesh>
-                </>
-              )}
-            </group>
-          );
-        }
-
-        if (vol.kind === 'core') {
-          return (
-            <mesh key={`core-${idx}`} position={[uc, yc, -vc]} castShadow receiveShadow>
-              <boxGeometry args={[du, dy, dv]} />
-              <meshStandardMaterial
-                color={isZoning ? '#1e40af' : '#dfd6c5'}
-                map={isZoning ? null : textures.stone}
-                bumpMap={isZoning ? null : textures.stoneBump}
-                bumpScale={0.12}
-                roughness={0.84}
-                clippingPlanes={clippingPlanes}
-                clipShadows
-              />
-            </mesh>
-          );
-        }
-
-        // Interactive Project 1961 Apartment Slot!
-        const isSelected = vol.slot_id === selectedAptId;
-        const isHovered = vol.slot_id === hoveredAptId;
-        const slabColor = isSelected ? '#0284c7' : isHovered ? '#38bdf8' : baseWallColor;
-        const emissive = isSelected ? '#0369a1' : isHovered ? '#0284c7' : '#000000';
-        const emissiveIntensity = isSelected ? 0.32 : isHovered ? 0.18 : 0;
-
-        const hasBalcony = vol.balcony_u0 !== undefined && vol.balcony_u1 !== undefined;
-        const bDu = hasBalcony ? vol.balcony_u1! - vol.balcony_u0! : 0;
-        const bUc = hasBalcony ? 0.5 * (vol.balcony_u0! + vol.balcony_u1!) : 0;
-        const glassW = dv * 0.8;
-        const glassH = dy * 0.74;
-        const glassY = vol.y0 + 0.28 + glassH * 0.5;
-
+      {compiled.slabs.map((s) => {
+        const isSel = s.slotId === selectedAptId;
+        const isHov = s.slotId === hoveredAptId;
+        const mat = isSel
+          ? mats.wallSelected
+          : isHov
+            ? mats.wallHovered
+            : selectedPlot === s.plotId
+              ? mats.wallPlotSelected
+              : s.isZoneG
+                ? mats.wallBaseG
+                : mats.wallBase;
         return (
-          <group key={vol.slot_id ?? `slab-${idx}`}>
-            {/* Main mineral-plaster enclosed residential volume */}
-            <mesh
-              name={`apt-${vol.slot_id}`}
-              position={[uc, yc, -vc]}
-              castShadow
-              receiveShadow
-              onPointerDown={handlePointerDown}
-              onClick={(e) => handleSelectSlot(e, vol.slot_id)}
-              onPointerOver={(e) => {
-                e.stopPropagation();
-                if (vol.slot_id) setHoveredApt(vol.slot_id);
-                document.body.style.cursor = 'pointer';
-              }}
-              onPointerOut={() => {
-                setHoveredApt(null);
-                document.body.style.cursor = 'auto';
-              }}
-            >
-              <boxGeometry args={[du, dy - 0.06, dv]} />
-              <meshStandardMaterial
-                color={slabColor}
-                map={isZoning || isSelected || isHovered ? null : textures.plaster}
-                emissive={emissive}
-                emissiveIntensity={emissiveIntensity}
-                roughness={isZoning ? 0.45 : 0.78}
-                transparent={isZoning && !isSelected && !isHovered}
-                opacity={isZoning && !isSelected && !isHovered ? 0.82 : 1.0}
-                clippingPlanes={clippingPlanes}
-                clipShadows
-              />
-            </mesh>
-
-            {/* Crisp floor slab cornice band */}
-            <mesh position={[uc, vol.y0 + 0.14, -vc]}>
-              <boxGeometry args={[du + 0.2, 0.24, dv + 0.2]} />
-              <meshStandardMaterial
-                color={isSelected ? '#38bdf8' : isPlotSelected ? '#3b82f6' : '#e0d8c8'}
-                roughness={0.68}
-                clippingPlanes={clippingPlanes}
-              />
-            </mesh>
-
-            {/* Architectural Concept Fenestration: Multi-panel Panoramic West Sliding Doors + Side Windows */}
-            {!isZoning && (
-              <group>
-                {/* Warm softly lit living-room alcove behind panoramic glazing */}
-                <mesh position={[vol.u0 + 0.04, glassY, -vc]}>
-                  <boxGeometry args={[0.14, glassH - 0.12, glassW - 0.16]} />
-                  <meshStandardMaterial
-                    color="#d9cbb3"
-                    emissive="#f5deb3"
-                    emissiveIntensity={0.14}
-                    roughness={0.9}
-                    clippingPlanes={clippingPlanes}
-                  />
-                </mesh>
-                {/* Reflective sky-mirroring architectural glass pane */}
-                <mesh position={[vol.u0 - 0.05, glassY, -vc]}>
-                  <boxGeometry args={[0.05, glassH, glassW]} />
-                  <meshPhysicalMaterial
-                    color={isSelected ? '#38bdf8' : '#1e3a52'}
-                    roughness={0.08}
-                    metalness={0.15}
-                    reflectivity={0.92}
-                    transparent
-                    opacity={0.78}
-                    clippingPlanes={clippingPlanes}
-                  />
-                </mesh>
-                {/* Dark aluminum top/bottom window frame rails */}
-                <mesh position={[vol.u0 - 0.07, vol.y0 + 0.28 + glassH, -vc]}>
-                  <boxGeometry args={[0.12, 0.1, glassW + 0.12]} />
-                  <meshStandardMaterial color={frameColor} roughness={0.4} metalness={0.65} clippingPlanes={clippingPlanes} />
-                </mesh>
-                <mesh position={[vol.u0 - 0.07, vol.y0 + 0.28, -vc]}>
-                  <boxGeometry args={[0.12, 0.08, glassW + 0.12]} />
-                  <meshStandardMaterial color={frameColor} roughness={0.4} metalness={0.65} clippingPlanes={clippingPlanes} />
-                </mesh>
-                {/* Vertical sliding-door aluminum mullions (3-panel panoramic vitrina) */}
-                {[-0.5, -0.17, 0.17, 0.5].map((mf) => (
-                  <mesh key={mf} position={[vol.u0 - 0.07, glassY, -(vc + mf * glassW)]}>
-                    <boxGeometry args={[0.1, glassH, 0.08]} />
-                    <meshStandardMaterial color={frameColor} roughness={0.4} metalness={0.65} clippingPlanes={clippingPlanes} />
-                  </mesh>
-                ))}
-                {/* North & South elevation bedroom windows */}
-                {du > 6 && (
-                  <>
-                    <mesh position={[uc, vol.y0 + dy * 0.58, -(vol.v1 + 0.04)]}>
-                      <boxGeometry args={[du * 0.36, dy * 0.44, 0.08]} />
-                      <meshPhysicalMaterial
-                        color="#203c54"
-                        roughness={0.1}
-                        metalness={0.2}
-                        reflectivity={0.9}
-                        clippingPlanes={clippingPlanes}
-                      />
-                    </mesh>
-                    <mesh position={[uc, vol.y0 + dy * 0.58, -(vol.v0 - 0.04)]}>
-                      <boxGeometry args={[du * 0.36, dy * 0.44, 0.08]} />
-                      <meshPhysicalMaterial
-                        color="#203c54"
-                        roughness={0.1}
-                        metalness={0.2}
-                        reflectivity={0.9}
-                        clippingPlanes={clippingPlanes}
-                      />
-                    </mesh>
-                  </>
-                )}
-              </group>
-            )}
-
-            {/* Open Stepped West Garden Terrace: Travertine Pavers + Glass Balustrade + Planter + Slatted Pergola */}
-            {hasBalcony && bDu > 0.5 && (
-              <group>
-                {/* Travertine tiled terrace floor deck */}
-                <mesh
-                  position={[bUc, vol.y0 + 0.14, -vc]}
-                  castShadow
-                  receiveShadow
-                  onPointerDown={handlePointerDown}
-                  onClick={(e) => handleSelectSlot(e, vol.slot_id)}
-                >
-                  <boxGeometry args={[bDu, 0.28, dv]} />
-                  <meshStandardMaterial
-                    color={isSelected ? '#38bdf8' : deckColor}
-                    map={isZoning || isSelected ? null : textures.deck}
-                    roughness={0.82}
-                    clippingPlanes={clippingPlanes}
-                    clipShadows
-                  />
-                </mesh>
-
-                {/* Low white plaster curb (0.28m) + translucent tinted glass balustrade (0.82m) + slim aluminum rail */}
-                <mesh position={[vol.balcony_u0! + 0.12, vol.y0 + 0.4, -vc]} castShadow>
-                  <boxGeometry args={[0.24, 0.28, dv]} />
-                  <meshStandardMaterial color={isSelected ? '#0ea5e9' : slabColor} roughness={0.76} clippingPlanes={clippingPlanes} />
-                </mesh>
-                {isZoning ? (
-                  <mesh position={[vol.balcony_u0! + 0.12, vol.y0 + 0.85, -vc]}>
-                    <boxGeometry args={[0.18, 0.65, dv]} />
-                    <meshStandardMaterial color={slabColor} roughness={0.6} clippingPlanes={clippingPlanes} />
-                  </mesh>
-                ) : (
-                  <>
-                    {/* Clear/tinted architectural glass balustrade (preserves unobstructed sea view in Balcony POV!) */}
-                    <mesh position={[vol.balcony_u0! + 0.12, vol.y0 + 0.92, -vc]}>
-                      <boxGeometry args={[0.04, 0.78, dv - 0.16]} />
-                      <meshPhysicalMaterial
-                        color="#9cc6dc"
-                        roughness={0.06}
-                        metalness={0.12}
-                        transparent
-                        opacity={0.34}
-                        depthWrite={false}
-                        clippingPlanes={clippingPlanes}
-                      />
-                    </mesh>
-                    {/* Slim dark aluminum top handrail */}
-                    <mesh position={[vol.balcony_u0! + 0.12, vol.y0 + 1.32, -vc]}>
-                      <boxGeometry args={[0.08, 0.06, dv]} />
-                      <meshStandardMaterial color={frameColor} roughness={0.35} metalness={0.7} clippingPlanes={clippingPlanes} />
-                    </mesh>
-                    {/* Built-in Mediterranean limestone planter box with shrubs along outer terrace rim */}
-                    <mesh position={[vol.balcony_u0! + 0.42, vol.y0 + 0.46, -vc]} castShadow receiveShadow>
-                      <boxGeometry args={[0.42, 0.36, dv * 0.72]} />
-                      <meshStandardMaterial color="#d8cfbe" roughness={0.88} clippingPlanes={clippingPlanes} />
-                    </mesh>
-                    <mesh position={[vol.balcony_u0! + 0.42, vol.y0 + 0.72, -vc]} castShadow>
-                      <boxGeometry args={[0.38, 0.24, dv * 0.68]} />
-                      <meshStandardMaterial color="#588142" roughness={0.94} clippingPlanes={clippingPlanes} />
-                    </mesh>
-                  </>
-                )}
-
-                {/* Side privacy wing returns */}
-                <mesh position={[bUc, vol.y0 + 0.68, -(vol.v1 - 0.1)]}>
-                  <boxGeometry args={[bDu, 0.95, 0.2]} />
-                  <meshStandardMaterial color={slabColor} roughness={0.76} clippingPlanes={clippingPlanes} />
-                </mesh>
-                <mesh position={[bUc, vol.y0 + 0.68, -(vol.v0 + 0.1)]}>
-                  <boxGeometry args={[bDu, 0.95, 0.2]} />
-                  <meshStandardMaterial color={slabColor} roughness={0.76} clippingPlanes={clippingPlanes} />
-                </mesh>
-
-                {/* Slatted Uniform Aluminum Pergola (Takanon §4.1.2.ב.ט — casts real striped shadows!) */}
-                {!isZoning && vol.has_pergola && (
-                  <group>
-                    {/* Outer perimeter beams */}
-                    <mesh position={[vol.u0 - bDu * 0.72, y1 - 0.1, -vc]} castShadow>
-                      <boxGeometry args={[0.14, 0.16, dv * 0.86]} />
-                      <meshStandardMaterial color={frameColor} roughness={0.4} metalness={0.62} clippingPlanes={clippingPlanes} />
-                    </mesh>
-                    {[-0.43, 0.43].map((sf) => (
-                      <mesh key={sf} position={[vol.u0 - bDu * 0.36, y1 - 0.1, -(vc + sf * dv)]} castShadow>
-                        <boxGeometry args={[bDu * 0.74, 0.16, 0.14]} />
-                        <meshStandardMaterial color={frameColor} roughness={0.4} metalness={0.62} clippingPlanes={clippingPlanes} />
-                      </mesh>
-                    ))}
-                    {/* 5 spaced aluminum louver slats */}
-                    {[0.14, 0.28, 0.42, 0.56, 0.68].map((lf) => (
-                      <mesh key={lf} position={[vol.u0 - bDu * lf, y1 - 0.08, -vc]} castShadow>
-                        <boxGeometry args={[0.1, 0.1, dv * 0.84]} />
-                        <meshStandardMaterial color="#475569" roughness={0.45} metalness={0.55} clippingPlanes={clippingPlanes} />
-                      </mesh>
-                    ))}
-                  </group>
-                )}
-              </group>
-            )}
-          </group>
+          <mesh
+            key={s.slotId}
+            name={`apt-${s.slotId}`}
+            geometry={UNIT_BOX}
+            material={mat}
+            position={s.box.pos}
+            rotation={[0, s.box.rotY, 0]}
+            scale={s.box.scale}
+            castShadow
+            receiveShadow
+            onPointerDown={handlePointerDown}
+            onClick={(e) => handleSelectSlot(e, s.plotId, s.slotId)}
+            onPointerOver={(e) => {
+              e.stopPropagation();
+              setHoveredApt(s.slotId);
+              document.body.style.cursor = 'pointer';
+            }}
+            onPointerOut={() => {
+              setHoveredApt(null);
+              document.body.style.cursor = 'auto';
+            }}
+          />
         );
       })}
     </group>
   );
 }
 
-export function Project1961Buildings({ data, clippingPlanes }: Project1961BuildingsProps) {
-  const show1961 = useAppStore((s) => s.layers.p1961);
+export function Project1961Buildings({
+  data,
+  variant = '1961',
+  clippingPlanes,
+}: Project1961BuildingsProps) {
+  const showLayer = useAppStore((s) => (variant === '1960' ? s.layers.p1960 : s.layers.p1961));
   const textures = useArchTextures();
-  if (!show1961) return null;
+  if (!showLayer) return null;
 
   return (
-    <group name="project-1961-buildings">
-      {data.plots.map((plot) =>
-        plot.buildings.map((bldg) => (
-          <Building1961Group
-            key={`${data.total_units}-${plot.plot}-${bldg.id}`}
-            plot={plot}
-            bldg={bldg}
-            textures={textures}
-            clippingPlanes={clippingPlanes}
-          />
-        ))
-      )}
-    </group>
+    <ProjectBuildingsInner
+      key={`${variant}-${data.total_units}`}
+      data={data}
+      variant={variant}
+      textures={textures}
+      clippingPlanes={clippingPlanes}
+    />
   );
 }

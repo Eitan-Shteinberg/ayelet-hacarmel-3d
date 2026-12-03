@@ -5,16 +5,18 @@ import type {
   Language,
   LayerVisibility,
   PlanMode,
+  ProjectId,
   SeasonId,
   SidebarTab,
   SightlineResult,
   TerrainMode,
   VisualStyle,
 } from '../types';
-import { decodeUrlState } from '../lib/geo';
+import { decodeUrlState, inferProjectForPlot } from '../lib/geo';
 
 interface AppState {
   lang: Language;
+  activeProject: ProjectId;
   selectedPlot: string | null;
   selectedBuildingCode: string | null;
   selectedAptId: string | null;
@@ -42,6 +44,7 @@ interface AppState {
 
   setLang: (lang: Language) => void;
   toggleLang: () => void;
+  setActiveProject: (project: ProjectId) => void;
   selectPlot: (plot: string | null, defaultAptId?: string | null) => void;
   selectBuildingCode: (code: string | null) => void;
   selectApt: (aptId: string | null, flyToBalcony?: boolean) => void;
@@ -71,6 +74,7 @@ const initialUrl = typeof window !== 'undefined' ? decodeUrlState(window.locatio
 
 export const useAppStore = create<AppState>((set) => ({
   lang: initialUrl.lang ?? 'he',
+  activeProject: initialUrl.project ?? inferProjectForPlot(initialUrl.plot),
   selectedPlot: initialUrl.plot ?? null,
   selectedBuildingCode: null,
   selectedAptId: initialUrl.apt ?? null,
@@ -108,8 +112,21 @@ export const useAppStore = create<AppState>((set) => ({
 
   setLang: (lang) => set({ lang }),
   toggleLang: () => set((s) => ({ lang: s.lang === 'he' ? 'en' : 'he' })),
+  setActiveProject: (activeProject) =>
+    set((s) => {
+      const keepSelection = s.selectedPlot !== null && inferProjectForPlot(s.selectedPlot) === activeProject;
+      return {
+        activeProject,
+        selectedPlot: keepSelection ? s.selectedPlot : null,
+        selectedBuildingCode: keepSelection ? s.selectedBuildingCode : null,
+        selectedAptId: keepSelection ? s.selectedAptId : null,
+        sightline: keepSelection ? s.sightline : null,
+        cameraPreset: !keepSelection && s.cameraPreset.startsWith('balcony') ? 'west_uphill' : s.cameraPreset,
+      };
+    }),
   selectPlot: (plot, defaultAptId = null) =>
     set((s) => ({
+      activeProject: plot ? inferProjectForPlot(plot) : s.activeProject,
       selectedPlot: plot,
       selectedBuildingCode: null,
       selectedAptId: defaultAptId,

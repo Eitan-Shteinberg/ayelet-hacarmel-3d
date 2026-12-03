@@ -46,7 +46,7 @@ export function TopBar({ isMobile, onCopyShareUrl }: TopBarProps) {
             <Mountain className="w-3.5 h-3.5 text-white" />
           </div>
           <h1 className="text-xs sm:text-sm font-bold text-white leading-none whitespace-nowrap">
-            {lang === 'he' ? 'איילת הכרמל • 1961' : 'Ayelet HaCarmel • 1961'}
+            {lang === 'he' ? 'איילת הכרמל • 1961 / 1960' : 'Ayelet HaCarmel • 1961 / 1960'}
           </h1>
         </div>
 

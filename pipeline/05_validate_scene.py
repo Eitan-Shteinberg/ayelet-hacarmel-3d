@@ -24,6 +24,7 @@ def main() -> int:
 
     meta = json.loads((OUT_DATA / "scene-metadata.json").read_text(encoding="utf-8"))
     p1961 = json.loads((OUT_DATA / "project1961-architecture.json").read_text(encoding="utf-8"))
+    p1960 = json.loads((OUT_DATA / "project1960-architecture.json").read_text(encoding="utf-8"))
     osm = json.loads((OUT_DATA / "osm-buildings.json").read_text(encoding="utf-8"))
     trees = json.loads((OUT_DATA / "carmel-trees.json").read_text(encoding="utf-8"))
     grids = dict(np.load(WORK / "terrain-grids.npz"))
@@ -93,16 +94,26 @@ def main() -> int:
             errors.append(f"[{tag}] total slots {apts_total} != {expected_total}")
         return found, apts_total, sqm_total
 
-    found_1961, total_apts, total_1961_sqm = validate_p1961_variant("BASE_2019", p1961["plots"], expected_base, 90)
-    _, sheves_apts, _ = validate_p1961_variant("SHEVES_2026", p1961["sheves_scenario"]["plots"], expected_sheves, 107)
+    found_1961, total_apts, total_1961_sqm = validate_p1961_variant("1961_BASE_2019", p1961["plots"], expected_base, 90)
+    _, sheves_apts, _ = validate_p1961_variant("1961_SHEVES_2026", p1961["sheves_scenario"]["plots"], expected_sheves, 107)
     if total_1961_sqm != 24960:
         errors.append(f"Total Project 1961 statutory sqm: {total_1961_sqm} != 24960")
 
-    # 2. Validate Project 1960 context
+    # 2. Validate BOTH Base 2019 (160u / 8fl) and Certified SI 5281 (190u / 9fl) Project 1960 interactive datasets!
+    expected_1960_base = {str(n): (32 if n == 33 else 16) for n in range(29, 38)}
+    expected_1960_si = {str(n): (38 if n == 33 else 19) for n in range(29, 38)}
+    found_1960, base_1960_apts, total_1960_sqm = validate_p1961_variant("1960_BASE_2019", p1960["plots"], expected_1960_base, 160)
+    _, si_1960_apts, _ = validate_p1961_variant("1960_SI5281_2026", p1960["sheves_scenario"]["plots"], expected_1960_si, 190)
+    if total_1960_sqm != 45550:
+        errors.append(f"Total Project 1960 statutory sqm: {total_1960_sqm} != 45550")
+    for p in p1960["sheves_scenario"]["plots"]:
+        for b in p["buildings"]:
+            if b["floors"] != 9:
+                errors.append(f"[1960_SI5281] Plot {p['plot']} bldg {b['code']}: floors={b['floors']} != certified 9")
+
     p1960_plots = {c["plot"]: c["units"] for c in meta["context_buildings"] if c["group"] == "lottery_1960"}
-    expected_1960 = {str(n): (32 if n == 33 else 16) for n in range(29, 38)}
-    if p1960_plots != expected_1960:
-        errors.append(f"Project 1960 context mismatch: got {p1960_plots}, expected {expected_1960}")
+    if p1960_plots != expected_1960_base:
+        errors.append(f"Project 1960 metadata summary mismatch: got {p1960_plots}, expected {expected_1960_base}")
 
     # 3. Validate georeferencing residuals (< 1.0 m)
     for sheet_key in ("sheet_1", "sheet_2"):
@@ -136,7 +147,7 @@ def main() -> int:
 
     print("\n=== VALIDATION SUMMARY ===")
     print(f"  Project 1961: {len(found_1961)} plots, Base={total_apts}u / Sheves+19%={sheves_apts}u, {total_1961_sqm:,} m2 statutory rights")
-    print(f"  Project 1960: {len(p1960_plots)} plots, {sum(p1960_plots.values())} units")
+    print(f"  Project 1960: {len(found_1960)} plots, Base={base_1960_apts}u (8fl) / SI 5281={si_1960_apts}u (9fl), {total_1960_sqm:,} m2 statutory rights")
     print(f"  Context: {len(osm)} existing Tirat Carmel OSM buildings, {len(trees)} Carmel trees")
     print(f"  Georef RMS: sheet1=({meta['georeferencing']['sheet_1']['rms_e_m']}m, {meta['georeferencing']['sheet_1']['rms_n_m']}m), "
           f"sheet2=({meta['georeferencing']['sheet_2']['rms_e_m']}m, {meta['georeferencing']['sheet_2']['rms_n_m']}m)")

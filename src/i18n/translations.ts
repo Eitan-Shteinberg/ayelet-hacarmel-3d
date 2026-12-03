@@ -2,8 +2,8 @@ import type { Language } from '../types';
 
 export const TRANSLATIONS = {
   he: {
-    appTitle: 'איילת הכרמל • הגרלה 1961',
-    appSubtitle: 'טירת כרמל • מתחם 71087 • תב״ע 355-0578310',
+    appTitle: 'איילת הכרמל • 1961 / 1960',
+    appSubtitle: 'טירת כרמל • מתחמים 71087 ו־71088 • תב״ע 355-0578310',
     langSwitch: 'EN',
     sourcesBtn: 'מקורות ואמינות',
     resetNorth: 'איפוס צפון',
@@ -50,6 +50,8 @@ export const TRANSLATIONS = {
     aptDetailsHeading: 'פרטי משבצת דירה משוערת',
     aptCaveat:
       'היתר הבנייה של 1961 נמצא בסטטוס "הוגשה בקשה" וטרם פורסמו תכניות דירה סופיות של ספייס/לאטי. המיקומים, הגבהים והחדרים מבוססים על תב״ע 355-0578310 ונספחי הבינוי 2019 בלבד.',
+    aptCaveat1960:
+      'פרויקט 1960 קיבל החלטת ועדה ואישור תקן 5281 מקדמי (מזהה 5745, 16/02/2026) ל־190 יח״ד ב־9 קומות (42,434 מ״ר). החלוקה הפנימית למגרשים (19 יח״ד לבניין, 38 במגרש 33) והחדרים מוערכים על בסיס דגם O16-UP.',
     floorElevation: 'גובה רצפה משוער',
     eyeElevation: 'גובה עיניים במרפסת',
     relStreet: 'ביחס לרחוב',
@@ -89,11 +91,17 @@ export const TRANSLATIONS = {
     buildingStyleHeading: 'סגנון תצוגת מבנים',
     styleConcept: 'קונספט אדריכלי 2019',
     styleZoning: 'מעטפות תב״ע סכמטיות',
-    planScenarioHeading: 'תרחיש יח״ד (פרויקט 1961)',
+    planScenarioHeading: 'תרחיש יח״ד (1961 + 1960)',
     planBase2019: 'תב״ע 2019 (90)',
     planSheves2026: 'שבס +19% (~107)',
+    planBase1960: 'תב״ע 2019 (160)',
+    planSi5281_1960: 'תקן 5281 (190 • 9 ק׳)',
+    planBothBase: 'תב״ע 2019 (90 / 160)',
+    planBothExpanded: 'שבס + תקן 5281 (~107 / 190)',
     planShevesNote:
       'תרחיש שבס משוער (+17 יח״ד בתוך מכסת הקומות והגובה) לפי היתרי תקן 5281 ב־1960 (190/160) ובשי־חי (70/54) — טרם אושר ב־1961.',
+    plan1960CertifiedNote:
+      'מאומת בתקן 5281 (מזהה 5745, 16/02/2026): 190 יח״ד (+30 / +19%), 9 קומות, 42,434 מ״ר. חלוקת הדירות לבניין (19/בניין) מוערכת.',
     satelliteToggle: 'הלבשת תצלום אוויר (Esri)',
     satelliteNote: 'דורש חיבור אינטרנט; © Esri World Imagery.',
     visibilityHeading: 'שכבות תלת־ממדיות',
@@ -137,8 +145,8 @@ export const TRANSLATIONS = {
     linkCopied: 'הקישור הועתק!',
   },
   en: {
-    appTitle: 'Ayelet HaCarmel • Project 1961',
-    appSubtitle: 'Tirat Carmel • Complex 71087 • Plan 355-0578310',
+    appTitle: 'Ayelet HaCarmel • 1961 / 1960',
+    appSubtitle: 'Tirat Carmel • Complexes 71087 & 71088 • Plan 355-0578310',
     langSwitch: 'עב',
     sourcesBtn: 'Sources & Accuracy',
     resetNorth: 'Reset North',
@@ -185,6 +193,8 @@ export const TRANSLATIONS = {
     aptDetailsHeading: 'Estimated Apartment Slot',
     aptCaveat:
       'Project 1961 permit status is still "Application Filed" (הוגשה בקשה); final Space/Lati floorplans are not yet published. Floor stacks, elevations, and room bands are derived from Plan 355-0578310 and the 2019 appendices.',
+    aptCaveat1960:
+      'Project 1960 holds a Committee Decision & SI 5281 preliminary cert (pid=5745, 16/02/2026) for 190 units in 9 floors (42,434 m²). Uniform per-building split (19/bldg, 38 on Plot 33) and room bands are scenario estimates based on O16-UP.',
     floorElevation: 'Est. Floor Elevation',
     eyeElevation: 'Balcony Eye Level',
     relStreet: 'Relative to Street',
@@ -224,11 +234,17 @@ export const TRANSLATIONS = {
     buildingStyleHeading: 'Building Visual Mode',
     styleConcept: '2019 Architectural Concept',
     styleZoning: 'Schematic Zoning Envelopes',
-    planScenarioHeading: 'Project 1961 Unit Scenario',
+    planScenarioHeading: 'Unit Scenario (1961 + 1960)',
     planBase2019: '2019 Base (90)',
     planSheves2026: 'Sheves +19% (~107)',
+    planBase1960: '2019 Base (160)',
+    planSi5281_1960: 'SI 5281 (190 • 9 fl)',
+    planBothBase: '2019 Base (90 / 160)',
+    planBothExpanded: 'Sheves + SI 5281 (~107 / 190)',
     planShevesNote:
       'Projected Sheves relief (+17 units within 2019 floor & height caps) mirroring SI 5281 permits in 1960 (190/160) & Shay-Hai (70/54) — pending in 1961.',
+    plan1960CertifiedNote:
+      'Verified in SI 5281 Registry (pid=5745, 16/02/2026): 190 units (+30 / +19%), 9 floors, 42,434 m². Per-building split (19/bldg) & room mix estimated.',
     satelliteToggle: 'Satellite Imagery Overlay (Esri)',
     satelliteNote: 'Requires internet; © Esri World Imagery.',
     visibilityHeading: '3D Scene Layers',

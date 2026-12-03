@@ -20,6 +20,8 @@ import { t } from '../i18n/translations';
 interface SceneCanvasProps {
   meta: SceneMetadata;
   p1961: Project1961Data;
+  p1960: Project1961Data;
+  combinedProjects: Project1961Data;
   osmBuildings: OsmBuildingInstance[];
   trees: TreeTuple[];
   isMobile: boolean;
@@ -85,7 +87,15 @@ function SectionPlaneMarker({ z3js, visible }: { z3js: number; visible: boolean 
   );
 }
 
-export function SceneCanvas({ meta, p1961, osmBuildings, trees, isMobile }: SceneCanvasProps) {
+export function SceneCanvas({
+  meta,
+  p1961,
+  p1960,
+  combinedProjects,
+  osmBuildings,
+  trees,
+  isMobile,
+}: SceneCanvasProps) {
   const season = useAppStore((s) => s.season);
   const sunHour = useAppStore((s) => s.sunHour);
   const sectionEnabled = useAppStore((s) => s.sectionEnabled);
@@ -214,7 +224,8 @@ export function SceneCanvas({ meta, p1961, osmBuildings, trees, isMobile }: Scen
         shadow-normalBias={0.08}
       />
 
-      <Project1961Buildings data={p1961} clippingPlanes={clippingPlanes} />
+      <Project1961Buildings data={p1961} variant="1961" clippingPlanes={clippingPlanes} />
+      <Project1961Buildings data={p1960} variant="1960" clippingPlanes={clippingPlanes} />
       <TerrainLayer
         clippingPlanes={clippingPlanes}
         sunDirection={solar.direction}
@@ -227,10 +238,10 @@ export function SceneCanvas({ meta, p1961, osmBuildings, trees, isMobile }: Scen
         badges={meta.plot_badges}
         clippingPlanes={clippingPlanes}
       />
-      <SightlineAnalyzer p1961={p1961} osmCount={osmBuildings.length} />
+      <SightlineAnalyzer p1961={combinedProjects} osmCount={osmBuildings.length} />
 
       <SectionPlaneMarker z3js={sectionZ} visible={sectionEnabled} />
-      <CameraRig meta={meta} p1961={p1961} />
+      <CameraRig meta={meta} p1961={combinedProjects} />
     </Canvas>
   );
 }

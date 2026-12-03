@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-03T05:57:20.858257+00:00",
+  "generated_utc": "2026-12-03T16:11:45.958610+00:00",
   "site": {
     "name_he": "איילת הכרמל, טירת כרמל",
     "name_en": "Ayelet HaCarmel, Tirat Carmel",
@@ -94,7 +94,6 @@
     "terrain-regional.glb": 1141.7,
     "roundabouts.glb": 12.4,
     "terrain-regional.webp": 76.2,
-    "buildings-1960.glb": 192.6,
     "buildings-planned-other.glb": 297.6,
     "buildings-public.glb": 65.3,
     "retaining-walls.glb": 12.7
@@ -270,17 +269,6 @@
       ]
     },
     {
-      "plot": "30",
-      "group": "lottery_1960",
-      "units": 16,
-      "prototype": "O16-UP",
-      "pos_3js": [
-        61.27,
-        145.9,
-        -21.02
-      ]
-    },
-    {
       "plot": "28",
       "group": "shay_hai_2477",
       "units": 16,
@@ -366,94 +354,6 @@
         -23.29,
         131.1,
         -578.25
-      ]
-    },
-    {
-      "plot": "29",
-      "group": "lottery_1960",
-      "units": 16,
-      "prototype": "O16-UP",
-      "pos_3js": [
-        62.64,
-        150.1,
-        -62.01
-      ]
-    },
-    {
-      "plot": "31",
-      "group": "lottery_1960",
-      "units": 16,
-      "prototype": "O16-UP",
-      "pos_3js": [
-        59.89,
-        142.1,
-        19.92
-      ]
-    },
-    {
-      "plot": "32",
-      "group": "lottery_1960",
-      "units": 16,
-      "prototype": "O16-UP",
-      "pos_3js": [
-        57.24,
-        141.8,
-        82.92
-      ]
-    },
-    {
-      "plot": "33",
-      "group": "lottery_1960",
-      "units": 32,
-      "prototype": "O16-UP",
-      "pos_3js": [
-        52.08,
-        139.3,
-        145.46
-      ]
-    },
-    {
-      "plot": "34",
-      "group": "lottery_1960",
-      "units": 16,
-      "prototype": "O16-UP",
-      "pos_3js": [
-        42.8,
-        135.8,
-        205.73
-      ]
-    },
-    {
-      "plot": "35",
-      "group": "lottery_1960",
-      "units": 16,
-      "prototype": "O16-UP",
-      "pos_3js": [
-        38.27,
-        135.0,
-        246.52
-      ]
-    },
-    {
-      "plot": "36",
-      "group": "lottery_1960",
-      "units": 16,
-      "prototype": "O16-UP",
-      "pos_3js": [
-        34.83,
-        134.8,
-        287.54
-      ]
-    },
-    {
-      "plot": "37",
-      "group": "lottery_1960",
-      "units": 16,
-      "prototype": "O16-UP",
-      "pos_3js": [
-        35.46,
-        131.5,
-        329.18
       ]
     },
     {
@@ -598,6 +498,105 @@
         108.7,
         15.11
       ]
+    },
+    {
+      "plot": "29",
+      "group": "lottery_1960",
+      "units": 16,
+      "prototype": "O16-UP",
+      "pos_3js": [
+        62.64,
+        150.1,
+        -62.01
+      ]
+    },
+    {
+      "plot": "30",
+      "group": "lottery_1960",
+      "units": 16,
+      "prototype": "O16-UP",
+      "pos_3js": [
+        61.27,
+        145.9,
+        -21.02
+      ]
+    },
+    {
+      "plot": "31",
+      "group": "lottery_1960",
+      "units": 16,
+      "prototype": "O16-UP",
+      "pos_3js": [
+        59.89,
+        142.0,
+        19.92
+      ]
+    },
+    {
+      "plot": "32",
+      "group": "lottery_1960",
+      "units": 16,
+      "prototype": "O16-UP",
+      "pos_3js": [
+        57.24,
+        141.7,
+        82.92
+      ]
+    },
+    {
+      "plot": "33",
+      "group": "lottery_1960",
+      "units": 32,
+      "prototype": "O16-UP",
+      "pos_3js": [
+        52.08,
+        142.8,
+        145.46
+      ]
+    },
+    {
+      "plot": "34",
+      "group": "lottery_1960",
+      "units": 16,
+      "prototype": "O16-UP",
+      "pos_3js": [
+        42.8,
+        135.7,
+        205.73
+      ]
+    },
+    {
+      "plot": "35",
+      "group": "lottery_1960",
+      "units": 16,
+      "prototype": "O16-UP",
+      "pos_3js": [
+        38.27,
+        135.0,
+        246.52
+      ]
+    },
+    {
+      "plot": "36",
+      "group": "lottery_1960",
+      "units": 16,
+      "prototype": "O16-UP",
+      "pos_3js": [
+        34.83,
+        134.8,
+        287.54
+      ]
+    },
+    {
+      "plot": "37",
+      "group": "lottery_1960",
+      "units": 16,
+      "prototype": "O16-UP",
+      "pos_3js": [
+        35.46,
+        131.5,
+        329.18
+      ]
     }
   ],
   "context_buildings": [
@@ -617,23 +616,6 @@
       ],
       "ground_z_m": 130.26,
       "roof_peak_asl_m": 152.83
-    },
-    {
-      "plot": "30",
-      "group": "lottery_1960",
-      "mavat_name": "מגורים ג'",
-      "prototype": "O16-UP",
-      "units": 16,
-      "max_floors": 9,
-      "max_height_m": 34,
-      "area_m2": 2009.0,
-      "centroid_3js": [
-        61.27,
-        142.92,
-        -21.02
-      ],
-      "ground_z_m": 119.6,
-      "roof_peak_asl_m": 142.92
     },
     {
       "plot": "28",
@@ -770,142 +752,6 @@
       ],
       "ground_z_m": 110.84,
       "roof_peak_asl_m": 128.08
-    },
-    {
-      "plot": "29",
-      "group": "lottery_1960",
-      "mavat_name": "מגורים ג'",
-      "prototype": "O16-UP",
-      "units": 16,
-      "max_floors": 9,
-      "max_height_m": 34,
-      "area_m2": 2010.3,
-      "centroid_3js": [
-        62.64,
-        147.11,
-        -62.01
-      ],
-      "ground_z_m": 124.14,
-      "roof_peak_asl_m": 147.11
-    },
-    {
-      "plot": "31",
-      "group": "lottery_1960",
-      "mavat_name": "מגורים ג'",
-      "prototype": "O16-UP",
-      "units": 16,
-      "max_floors": 9,
-      "max_height_m": 34,
-      "area_m2": 2005.7,
-      "centroid_3js": [
-        59.89,
-        139.06,
-        19.92
-      ],
-      "ground_z_m": 114.78,
-      "roof_peak_asl_m": 139.06
-    },
-    {
-      "plot": "32",
-      "group": "lottery_1960",
-      "mavat_name": "מגורים ג'",
-      "prototype": "O16-UP",
-      "units": 16,
-      "max_floors": 9,
-      "max_height_m": 34,
-      "area_m2": 2073.3,
-      "centroid_3js": [
-        57.24,
-        138.76,
-        82.92
-      ],
-      "ground_z_m": 113.77,
-      "roof_peak_asl_m": 138.76
-    },
-    {
-      "plot": "33",
-      "group": "lottery_1960",
-      "mavat_name": "מגורים ג'",
-      "prototype": "O16-UP",
-      "units": 32,
-      "max_floors": 9,
-      "max_height_m": 34,
-      "area_m2": 3999.8,
-      "centroid_3js": [
-        52.08,
-        136.27,
-        145.46
-      ],
-      "ground_z_m": 115.28,
-      "roof_peak_asl_m": 136.27
-    },
-    {
-      "plot": "34",
-      "group": "lottery_1960",
-      "mavat_name": "מגורים ג'",
-      "prototype": "O16-UP",
-      "units": 16,
-      "max_floors": 9,
-      "max_height_m": 34,
-      "area_m2": 2007.0,
-      "centroid_3js": [
-        42.8,
-        132.75,
-        205.73
-      ],
-      "ground_z_m": 110.29,
-      "roof_peak_asl_m": 132.75
-    },
-    {
-      "plot": "35",
-      "group": "lottery_1960",
-      "mavat_name": "מגורים ג'",
-      "prototype": "O16-UP",
-      "units": 16,
-      "max_floors": 9,
-      "max_height_m": 34,
-      "area_m2": 2013.6,
-      "centroid_3js": [
-        38.27,
-        132.03,
-        246.52
-      ],
-      "ground_z_m": 108.94,
-      "roof_peak_asl_m": 132.03
-    },
-    {
-      "plot": "36",
-      "group": "lottery_1960",
-      "mavat_name": "מגורים ג'",
-      "prototype": "O16-UP",
-      "units": 16,
-      "max_floors": 9,
-      "max_height_m": 34,
-      "area_m2": 2036.9,
-      "centroid_3js": [
-        34.83,
-        131.84,
-        287.54
-      ],
-      "ground_z_m": 108.27,
-      "roof_peak_asl_m": 131.84
-    },
-    {
-      "plot": "37",
-      "group": "lottery_1960",
-      "mavat_name": "מגורים ג'",
-      "prototype": "O16-UP",
-      "units": 16,
-      "max_floors": 9,
-      "max_height_m": 34,
-      "area_m2": 2053.1,
-      "centroid_3js": [
-        35.46,
-        128.54,
-        329.18
-      ],
-      "ground_z_m": 103.99,
-      "roof_peak_asl_m": 128.54
     },
     {
       "plot": "24",
@@ -1127,6 +973,159 @@
       ],
       "ground_z_m": 85.06,
       "roof_peak_asl_m": 105.7
+    },
+    {
+      "plot": "29",
+      "group": "lottery_1960",
+      "mavat_name": "מגורים ג'",
+      "prototype": "O16-UP",
+      "units": 16,
+      "max_floors": 9,
+      "max_height_m": 34,
+      "area_m2": 2010.3,
+      "centroid_3js": [
+        62.64,
+        124.14,
+        -62.01
+      ],
+      "ground_z_m": 124.14,
+      "roof_peak_asl_m": 147.06
+    },
+    {
+      "plot": "30",
+      "group": "lottery_1960",
+      "mavat_name": "מגורים ג'",
+      "prototype": "O16-UP",
+      "units": 16,
+      "max_floors": 9,
+      "max_height_m": 34,
+      "area_m2": 2009.0,
+      "centroid_3js": [
+        61.27,
+        119.6,
+        -21.02
+      ],
+      "ground_z_m": 119.6,
+      "roof_peak_asl_m": 142.87
+    },
+    {
+      "plot": "31",
+      "group": "lottery_1960",
+      "mavat_name": "מגורים ג'",
+      "prototype": "O16-UP",
+      "units": 16,
+      "max_floors": 9,
+      "max_height_m": 34,
+      "area_m2": 2005.7,
+      "centroid_3js": [
+        59.89,
+        114.78,
+        19.92
+      ],
+      "ground_z_m": 114.78,
+      "roof_peak_asl_m": 139.01
+    },
+    {
+      "plot": "32",
+      "group": "lottery_1960",
+      "mavat_name": "מגורים ג'",
+      "prototype": "O16-UP",
+      "units": 16,
+      "max_floors": 9,
+      "max_height_m": 34,
+      "area_m2": 2073.3,
+      "centroid_3js": [
+        57.24,
+        113.77,
+        82.92
+      ],
+      "ground_z_m": 113.77,
+      "roof_peak_asl_m": 138.71
+    },
+    {
+      "plot": "33",
+      "group": "lottery_1960",
+      "mavat_name": "מגורים ג'",
+      "prototype": "O16-UP",
+      "units": 32,
+      "max_floors": 9,
+      "max_height_m": 34,
+      "area_m2": 3999.8,
+      "centroid_3js": [
+        52.08,
+        115.28,
+        145.46
+      ],
+      "ground_z_m": 115.28,
+      "roof_peak_asl_m": 139.79
+    },
+    {
+      "plot": "34",
+      "group": "lottery_1960",
+      "mavat_name": "מגורים ג'",
+      "prototype": "O16-UP",
+      "units": 16,
+      "max_floors": 9,
+      "max_height_m": 34,
+      "area_m2": 2007.0,
+      "centroid_3js": [
+        42.8,
+        110.29,
+        205.73
+      ],
+      "ground_z_m": 110.29,
+      "roof_peak_asl_m": 132.7
+    },
+    {
+      "plot": "35",
+      "group": "lottery_1960",
+      "mavat_name": "מגורים ג'",
+      "prototype": "O16-UP",
+      "units": 16,
+      "max_floors": 9,
+      "max_height_m": 34,
+      "area_m2": 2013.6,
+      "centroid_3js": [
+        38.27,
+        108.94,
+        246.52
+      ],
+      "ground_z_m": 108.94,
+      "roof_peak_asl_m": 131.98
+    },
+    {
+      "plot": "36",
+      "group": "lottery_1960",
+      "mavat_name": "מגורים ג'",
+      "prototype": "O16-UP",
+      "units": 16,
+      "max_floors": 9,
+      "max_height_m": 34,
+      "area_m2": 2036.9,
+      "centroid_3js": [
+        34.83,
+        108.27,
+        287.54
+      ],
+      "ground_z_m": 108.27,
+      "roof_peak_asl_m": 131.79
+    },
+    {
+      "plot": "37",
+      "group": "lottery_1960",
+      "mavat_name": "מגורים ג'",
+      "prototype": "O16-UP",
+      "units": 16,
+      "max_floors": 9,
+      "max_height_m": 34,
+      "area_m2": 2053.1,
+      "centroid_3js": [
+        35.46,
+        103.99,
+        329.18
+      ],
+      "ground_z_m": 103.99,
+      "roof_peak_asl_m": 128.49
     }
   ],
   "sections": [

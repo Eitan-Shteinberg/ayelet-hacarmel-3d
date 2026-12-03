@@ -3,6 +3,7 @@ import type {
   Language,
   PlanMode,
   Project1961Data,
+  ProjectId,
   SeasonId,
   TerrainMode,
   VisualStyle,
@@ -24,6 +25,7 @@ export function itmToThree(E: number, N: number, Z: number): [number, number, nu
 
 export interface ShareableUrlState {
   lang?: Language;
+  project?: ProjectId;
   plot?: string | null;
   apt?: string | null;
   view?: CameraPresetId;
@@ -32,6 +34,14 @@ export interface ShareableUrlState {
   plan?: PlanMode;
   season?: SeasonId;
   hour?: number;
+}
+
+export const VALID_1961_PLOTS = new Set(['1', '3', '4', '5', '6', '7', '8', '16']);
+export const VALID_1960_PLOTS = new Set(['29', '30', '31', '32', '33', '34', '35', '36', '37']);
+export const VALID_INTERACTIVE_PLOTS = new Set([...VALID_1961_PLOTS, ...VALID_1960_PLOTS]);
+
+export function inferProjectForPlot(plot: string | null | undefined): ProjectId {
+  return plot && VALID_1960_PLOTS.has(plot) ? '1960' : '1961';
 }
 
 export function resolveActiveProject1961(data: Project1961Data, mode: PlanMode): Project1961Data {
@@ -62,8 +72,13 @@ export function decodeUrlState(search: string): ShareableUrlState {
   const out: ShareableUrlState = {};
   const lang = params.get('lang');
   if (lang === 'he' || lang === 'en') out.lang = lang;
+  const project = params.get('project');
+  if (project === '1961' || project === '1960') out.project = project;
   const plot = params.get('plot');
-  if (plot && ['1', '3', '4', '5', '6', '7', '8', '16'].includes(plot)) out.plot = plot;
+  if (plot && VALID_INTERACTIVE_PLOTS.has(plot)) {
+    out.plot = plot;
+    if (!out.project) out.project = inferProjectForPlot(plot);
+  }
   const apt = params.get('apt');
   if (apt) out.apt = apt;
   const view = params.get('view') as CameraPresetId | null;
@@ -88,6 +103,7 @@ export function decodeUrlState(search: string): ShareableUrlState {
 export function encodeUrlState(state: ShareableUrlState): string {
   const params = new URLSearchParams();
   if (state.lang) params.set('lang', state.lang);
+  if (state.project && state.project !== '1961') params.set('project', state.project);
   if (state.plot) params.set('plot', state.plot);
   if (state.apt) params.set('apt', state.apt);
   if (state.view && state.view !== 'overview') params.set('view', state.view);
