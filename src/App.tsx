@@ -8,7 +8,7 @@ import type {
 } from './types';
 import { useAppStore } from './store/useAppStore';
 import { t } from './i18n/translations';
-import { resolveActiveProject1961 } from './lib/geo';
+import { ESRI_WORLD_IMAGERY, resolveActiveProject1961 } from './lib/geo';
 import { shareQuery, useSceneClock } from './lib/sceneClock';
 import { SceneCanvas } from './scene/SceneCanvas';
 import { TopBar } from './components/TopBar';
@@ -42,6 +42,7 @@ export function App() {
   useSceneClock();
   const lang = useAppStore((s) => s.lang);
   const planMode = useAppStore((s) => s.planMode);
+  const aerialVisible = useAppStore(s => s.aerialVisible && s.satelliteOverlay && s.visualStyle === 'concept');
 
   const [meta, setMeta] = useState<SceneMetadata | null>(null);
   const [p1961, setP1961] = useState<Project1961Data | null>(null);
@@ -186,6 +187,11 @@ export function App() {
           badgeElMapRef={badgeElMapRef}
           isMobile={isMobile}
         />
+        {aerialVisible && <div className="absolute start-2 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-10">
+          <a href={ESRI_WORLD_IMAGERY} target="_blank" rel="noreferrer" dir="ltr" className="glass-panel px-1.5 rounded text-[10px] text-slate-200">
+            © Esri World Imagery · Vantor
+          </a>
+        </div>}
       </main>
 
       {/* Crisp Zero-Portal Screen-Space 3D Plot Badges (z-10, never overlaps drawers/modals!) */}

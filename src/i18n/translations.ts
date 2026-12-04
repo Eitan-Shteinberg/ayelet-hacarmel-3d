@@ -112,7 +112,9 @@ export const TRANSLATIONS = {
     plan1960FilingNote:
       'ברישום מקדמי לתקן 5281 (5745): 190 יח״ד, 9 קומות ו־42,434 מ״ר לכל הפרויקט. לא היתר בנייה. החלוקה למגרשים, לבניינים ולדירות להמחשה.',
     satelliteToggle: 'הלבשת תצלום אוויר (Esri)',
-    satelliteNote: 'תצוגת הקרקע המקומית מבוססת על Sentinel-2 משנת 2021. תצלום Esri דורש חיבור לאינטרנט; © Esri World Imagery.',
+    satelliteNote: 'באתר: פברואר 2025 · שכבת 60 ס״מ · © Esri World Imagery. ללא חיבור מוצגת קרקע מקומית לפי Sentinel-2.',
+    aerialSource: 'בנקודת האתר מזוהה תצלום Vantor מ־20 בפברואר 2025. שם השכבה הוא High Resolution 60cm Imagery; רזולוציית המקור הרשומה היא 0.34 מ׳. השירות חי, והתאריך והחדות יכולים להשתנות באזור.',
+    aerialZoning: 'במצב תכנון מוצגים ייעודי הקרקע וקווי הגובה. העדפת התצלום נשמרת למצב קונספט.',
     aerialProposed: 'תצלום אוויר עם כבישים, מעברי חצייה וחניות מוצעים. דגימה מקרוב: 0.30 מ׳ לפיקסל; חדות המקור משתנה.',
     aerialExisting: 'תצלום אוויר ללא שכבת כבישים מוצעים.',
     aerialLoading: 'בטעינה. עד שהתצלום והשכבות מוכנים מוצגת הקרקע המקומית.',
@@ -269,7 +271,9 @@ export const TRANSLATIONS = {
     plan1960FilingNote:
       'Preliminary SI 5281 record 5745 reports 190 units, 9 floors and 42,434 m² for the project. Not a building permit. Allocations to plots, buildings and floors are illustrative.',
     satelliteToggle: 'Satellite Imagery Overlay (Esri)',
-    satelliteNote: 'Offline ground uses 2021 Sentinel-2 imagery. The Esri overlay requires internet; © Esri World Imagery.',
+    satelliteNote: 'At the site: Feb 2025 · 60 cm imagery layer · © Esri World Imagery. Offline ground uses Sentinel-2.',
+    aerialSource: 'At the site point, Esri identifies a Vantor image dated 20 February 2025. “High Resolution 60cm Imagery” is the layer name; the source record reports 0.34 m resolution. The live mosaic can change, and dates and detail vary across the region.',
+    aerialZoning: 'Zoning shows parcel colors and contours. Your aerial preference is kept for concept mode.',
     aerialProposed: 'Aerial imagery with proposed streets, crossings and parking. Close-up sampling: 0.30 m/pixel; native imagery detail varies.',
     aerialExisting: 'Aerial imagery only, without proposed streets.',
     aerialLoading: 'Loading imagery. Offline ground remains visible until the required maps are ready.',

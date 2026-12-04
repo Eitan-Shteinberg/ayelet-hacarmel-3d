@@ -6,7 +6,8 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { Project1961Data, SceneMetadata } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { adjacentBalconySlot } from '../lib/balcony';
-import { ALTITUDE_HOLD_MS, ALTITUDE_SPEED_MPS, ALTITUDE_STEP_M, constrainFreeCamera, TerrainElevationIndex } from '../lib/terrainCollision';
+import { ALTITUDE_SPEED_MPS, ALTITUDE_STEP_M, constrainFreeCamera, TerrainElevationIndex } from '../lib/terrainCollision';
+import { isNavigationAction, NAV_BINDINGS, NAV_HOLD_MS } from '../lib/navigation';
 import { useOccluderRoots } from './Occluders';
 
 interface CameraRigProps {
@@ -21,6 +22,16 @@ const MOVE = new THREE.Vector3();
 const OFFSET = new THREE.Vector3();
 const SAFE_POS = new THREE.Vector3();
 const SAFE_TARGET = new THREE.Vector3();
+type Steps = Record<(typeof NAV_BINDINGS)[keyof typeof NAV_BINDINGS]['axis'], number>;
+const clearSteps = (s: Steps) => { s.forward = s.strafe = s.yaw = s.lift = 0; };
+const glideSpeed = (range: number) => THREE.MathUtils.clamp(range * 0.55, 32, 340);
+const TURN_SPEED = 1.15;
+function takeStep(s: Steps, axis: keyof Steps, alpha: number) {
+  const remaining = s[axis];
+  const step = Math.abs(remaining) < 0.0001 ? remaining : remaining * alpha;
+  s[axis] -= step;
+  return step;
+}
 
 export function CameraRig({ meta, p1961 }: CameraRigProps) {
   const controlsRef = useRef<OrbitControlsImpl>(null);
@@ -45,8 +56,8 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
   const desiredPos = useRef(new THREE.Vector3(-340, 185, 145));
   const desiredTarget = useRef(new THREE.Vector3(15, 98, 75));
   const animating = useRef(false);
-  const stepRemaining = useRef(0);
-  const lastActionSeq = useRef(0);
+  const steps = useRef<Steps>({ forward: 0, strafe: 0, yaw: 0, lift: 0 });
+  const lastAction = useRef<typeof cameraAction>(null);
   const lastFocusSeq = useRef(0);
   const initialized = useRef(false);
   const keysDown = useRef<Set<string>>(new Set());
@@ -60,7 +71,7 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
   ) => {
     desiredPos.current.set(...pos);
     desiredTarget.current.set(...target);
-    stepRemaining.current = 0;
+    clearSteps(steps.current);
     const ctrl = controlsRef.current;
     if (immediate && ctrl) {
       camera.position.copy(desiredPos.current);
@@ -158,16 +169,19 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
 
   // HUD Compass / Zoom +/- / Reset actions
   useEffect(() => {
-    if (!cameraAction || cameraAction.seq === lastActionSeq.current) return;
-    lastActionSeq.current = cameraAction.seq;
+    if (cameraAction === lastAction.current) return;
+    lastAction.current = cameraAction;
+    if (!cameraAction) { clearSteps(steps.current); return; }
     const ctrl = controlsRef.current;
     if (!ctrl) return;
     const isBalcony = cameraPreset.startsWith('balcony');
 
     if (isBalcony) return;
-    if (cameraAction.type === 'altitudeUp' || cameraAction.type === 'altitudeDown') {
+    if (isNavigationAction(cameraAction.type)) {
       animating.current = false;
-      stepRemaining.current += cameraAction.type === 'altitudeUp' ? ALTITUDE_STEP_M : -ALTITUDE_STEP_M;
+      const { axis, sign } = NAV_BINDINGS[cameraAction.type];
+      const size = axis === 'lift' ? ALTITUDE_STEP_M : 0.22 * (axis === 'yaw' ? TURN_SPEED : glideSpeed(camera.position.distanceTo(ctrl.target)));
+      steps.current[axis] += sign * size;
     } else if (cameraAction.type === 'zoomIn' || cameraAction.type === 'zoomOut') {
       OFFSET.copy(camera.position).sub(ctrl.target);
       const factor = cameraAction.type === 'zoomIn' ? 0.72 : 1.38;
@@ -225,7 +239,7 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
         altitudePressedAt.current[code] = performance.now();
         keysDown.current.add(code);
         animating.current = false;
-        stepRemaining.current = 0;
+        steps.current.lift = 0;
         return;
       }
       if (code === 'Escape') {
@@ -271,17 +285,17 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
     const onKeyUp = (e: KeyboardEvent) => {
       const code = e.code;
       if (!keysDown.current.delete(code)) return;
-      if ((code === 'KeyR' || code === 'KeyF') && performance.now()-altitudePressedAt.current[code] < ALTITUDE_HOLD_MS) {
+      if ((code === 'KeyR' || code === 'KeyF') && performance.now()-altitudePressedAt.current[code] < NAV_HOLD_MS) {
         const s = useAppStore.getState();
         if (!s.cameraPreset.startsWith('balcony') && !s.chooserOpen && !s.provenanceOpen) {
-          stepRemaining.current += code === 'KeyR' ? ALTITUDE_STEP_M : -ALTITUDE_STEP_M;
+          steps.current.lift += code === 'KeyR' ? ALTITUDE_STEP_M : -ALTITUDE_STEP_M;
         }
       }
     };
     const onBlur = () => {
       keysDown.current.clear();
-      stepRemaining.current = 0;
-      useAppStore.getState().setAltitudeHold(0);
+      clearSteps(steps.current);
+      useAppStore.getState().stopPadMotion();
     };
     const onVisibilityChange = () => { if (document.hidden) onBlur(); };
 
@@ -304,7 +318,7 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
     if (!ctrl) return;
     const onStart = () => {
       animating.current = false;
-      stepRemaining.current = 0;
+      clearSteps(steps.current);
     };
     ctrl.addEventListener('start', onStart);
     return () => {
@@ -321,11 +335,14 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
     const keys = keysDown.current;
     const state = useAppStore.getState();
     const now = performance.now();
-    const upHeld = keys.has('KeyR') && now-altitudePressedAt.current.KeyR >= ALTITUDE_HOLD_MS;
-    const downHeld = keys.has('KeyF') && now-altitudePressedAt.current.KeyF >= ALTITUDE_HOLD_MS;
-    const lift = isBalcony || state.chooserOpen || state.provenanceOpen ? 0
-      : Math.sign(state.altitudeHold + Number(upHeld) - Number(downHeld));
-    if (wasTerrainReady.current && !terrain.ready && !isBalcony && !animating.current && !keys.size && !lift && !stepRemaining.current) {
+    const pad = state.navigationHeld;
+    const s = steps.current;
+    const hasStep = s.forward !== 0 || s.strafe !== 0 || s.yaw !== 0 || s.lift !== 0;
+    const upHeld = keys.has('KeyR') && now-altitudePressedAt.current.KeyR >= NAV_HOLD_MS;
+    const downHeld = keys.has('KeyF') && now-altitudePressedAt.current.KeyF >= NAV_HOLD_MS;
+    const lift = isBalcony || state.chooserOpen || state.provenanceOpen ? 0 :
+      Number(upHeld || pad.has('altitudeUp')) - Number(downHeld || pad.has('altitudeDown'));
+    if (wasTerrainReady.current && !terrain.ready && !isBalcony && !animating.current && !keys.size && !pad.size && !hasStep) {
       // When a surface switch suspends, do not permanently replace a low
       // user-selected view with the temporary all-terrain loading ceiling.
       desiredPos.current.copy(camera.position);
@@ -333,7 +350,8 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
       animating.current = true;
     }
     wasTerrainReady.current = terrain.ready;
-    if (lift) { animating.current = false; stepRemaining.current = 0; }
+    if (lift || pad.size) animating.current = false;
+    if (lift) s.lift = 0;
 
     // 1) Smooth preset flight
     if (animating.current) {
@@ -353,14 +371,17 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
       }
     }
 
-    // 2) Continuous silky keyboard movement (WASD / Arrows / Q-E rotate / +- zoom)
-    if (keys.size > 0) {
+    // Pad and physical keys share the same horizontal heading, orbit and final clearance guard.
+    const ease = 1 - Math.exp(-9 * dt);
+    if (keys.size || pad.size || hasStep) {
       const fast = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 2.4 : 1.0;
 
       // Q / E rotates yaw cleanly in BOTH normal orbit AND Balcony POV!
-      const rotDir = (keys.has('KeyQ') ? 1 : 0) - (keys.has('KeyE') ? 1 : 0);
-      if (rotDir !== 0) {
-        const yawAngle = rotDir * 1.15 * fast * dt;
+      const rotDir = Number(keys.has('KeyQ') || (!isBalcony && pad.has('rotateLeft'))) -
+        Number(keys.has('KeyE') || (!isBalcony && pad.has('rotateRight')));
+      if (rotDir) s.yaw = 0;
+      const yawAngle = rotDir * TURN_SPEED * fast * dt + (isBalcony ? 0 : takeStep(s, 'yaw', ease));
+      if (yawAngle !== 0) {
         if (isBalcony) {
           // Turn gaze around eye position on balcony
           OFFSET.copy(ctrl.target).sub(camera.position).applyAxisAngle(UP, yawAngle);
@@ -374,26 +395,24 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
 
       if (!isBalcony) {
         // Horizontal ground-plane glide along current camera facing direction!
-        camera.getWorldDirection(FORWARD);
+        FORWARD.subVectors(ctrl.target, camera.position);
         FORWARD.y = 0;
         if (FORWARD.lengthSq() > 1e-5) FORWARD.normalize();
         else FORWARD.set(0, 0, -1);
         RIGHT.crossVectors(FORWARD, UP).normalize();
 
-        const fwdInput = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-        const sideInput = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
-
-        if (fwdInput !== 0 || sideInput !== 0) {
-          const dist = Math.max(35, camera.position.distanceTo(ctrl.target));
-          const speed = Math.min(340, Math.max(32, dist * 0.55)) * fast * dt;
-          MOVE.set(0, 0, 0)
-            .addScaledVector(FORWARD, fwdInput)
-            .addScaledVector(RIGHT, sideInput);
-          if (MOVE.lengthSq() > 0) {
-            MOVE.normalize().multiplyScalar(speed);
-            camera.position.add(MOVE);
-            ctrl.target.add(MOVE);
-          }
+        const fwd = Number(keys.has('KeyW') || keys.has('ArrowUp') || pad.has('forward')) -
+          Number(keys.has('KeyS') || keys.has('ArrowDown') || pad.has('back'));
+        const side = Number(keys.has('KeyD') || keys.has('ArrowRight') || pad.has('right')) -
+          Number(keys.has('KeyA') || keys.has('ArrowLeft') || pad.has('left'));
+        if (fwd || side || s.forward || s.strafe) {
+          if (fwd) s.forward = 0;
+          if (side) s.strafe = 0;
+          const stride = glideSpeed(camera.position.distanceTo(ctrl.target)) * fast * dt / (fwd && side ? Math.SQRT2 : 1);
+          MOVE.copy(FORWARD).multiplyScalar(fwd * stride + takeStep(s, 'forward', ease))
+            .addScaledVector(RIGHT, side * stride + takeStep(s, 'strafe', ease));
+          camera.position.add(MOVE);
+          ctrl.target.add(MOVE);
         }
 
         // Smooth keyboard zoom (+ / -)
@@ -412,12 +431,10 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
     // Damping, cursor zoom and polar limits can all change the final eye.
     ctrl.update();
     if (!isBalcony) {
-      const remaining = stepRemaining.current;
-      const step = Math.abs(remaining) < 0.04 ? remaining : remaining * (1-Math.exp(-9*dt));
-      const deltaY = lift ? lift * ALTITUDE_SPEED_MPS * dt : step;
+      const deltaY = lift * ALTITUDE_SPEED_MPS * dt + takeStep(s, 'lift', ease);
       const gazeY = ctrl.target.y-camera.position.y;
       const applied = constrainFreeCamera(terrain, camera.position, ctrl.target, deltaY, isSection, nearRadius);
-      stepRemaining.current = Math.abs(applied-deltaY) > 1e-6 ? 0 : remaining-step;
+      if (Math.abs(applied-deltaY) > 1e-6) s.lift = 0;
       // Normally translation preserves the gaze. At the ceiling the pivot may
       // need an independent correction; update the orientation before rendering.
       if (Math.abs(ctrl.target.y-camera.position.y-gazeY) > 1e-8) camera.lookAt(ctrl.target);

@@ -7,18 +7,21 @@ import {
   ITM_ORIGIN,
   imageryExport,
   AERIAL_PIXELS_PER_METRE,
+  groundPresentation,
+  regionalPixelsPerMetre,
   detailWindow,
   itmToThree,
   resolveActiveProject1961,
   threeToItm,
 } from './geo';
 import { computeSolarPosition, formatHour } from './solar';
-import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Mesh, OrthographicCamera, Vector3 } from 'three';
-import { setTerrainNormals } from '../scene/terrainMaps';
+import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Mesh, OrthographicCamera, Texture, Vector3 } from 'three';
+import { setTerrainNormals, terrainMaps } from '../scene/terrainMaps';
 import { fitSunShadow, shadowReceivers } from './shadow';
 import { nearshoreTarget, requiredOccluders, type Coast } from './coast';
 import { analyzeSightline } from './sightline';
 import { TRANSLATIONS } from '../i18n/translations';
+import { useAppStore } from '../store/useAppStore';
 import type { LayerVisibility, Project1961Data, SceneMetadata } from '../types';
 
 describe('EPSG:2039 <-> Three.js coordinate transforms', () => {
@@ -38,21 +41,54 @@ describe('EPSG:2039 <-> Three.js coordinate transforms', () => {
 
   it('requests aerial imagery without Esri padding either mesh extent', () => {
     const meta: SceneMetadata = JSON.parse(readFileSync(resolve('public', 'data', 'scene-metadata.json'), 'utf8'));
-    for (const [bounds, scale] of [[meta.terrain.site_bounds_local, AERIAL_PIXELS_PER_METRE], [meta.terrain.regional_bounds_local, 8/30]] as const) {
-      const params = new URL(imageryExport(bounds, scale)).searchParams;
+    const { site_bounds_local: site, regional_bounds_local: region } = meta.terrain;
+    for (const [bounds, scale, limit, expectedSize] of [
+      [site, AERIAL_PIXELS_PER_METRE, 8192, [1930, 3200]],
+      [site, AERIAL_PIXELS_PER_METRE, 2048, [1158, 1920]],
+      [region, regionalPixelsPerMetre(false), 4096, [2928, 2368]],
+      [region, regionalPixelsPerMetre(true), 2048, [2013, 1628]],
+    ] as const) {
+      const params = new URL(imageryExport(bounds, scale, limit)).searchParams;
       const [x0, n0, x1, n1] = params.get('bbox')!.split(',').map(Number);
       const [w, h] = params.get('size')!.split(',').map(Number);
+      expect([w, h]).toEqual(expectedSize);
+      expect(Math.max(w, h)).toBeLessThanOrEqual(Math.min(limit,4096));
       expect((x1-x0)*h).toBe((n1-n0)*w);
       expect(itmToThree(x0, n1, 0)).toEqual([bounds[0], 0, -bounds[3]]);
     }
+  });
+
+  it('opens on aerial concept imagery, never photographs zoning parcels, and shares the offline preference', () => {
+    const { satelliteOverlay, terrainMode, visualStyle } = useAppStore.getInitialState();
+    expect(satelliteOverlay).toBe(true);
+    expect(groundPresentation(terrainMode, visualStyle, satelliteOverlay)).toMatchObject({
+      aerial: true, roads: true, siteBase: 'ground-proposed.webp',
+    });
+    for (const mode of ['existing', 'proposed'] as const) {
+      expect(groundPresentation(mode, 'zoning', true)).toMatchObject({ aerial: false, roads: false, siteBase: `terrain-site-${mode}.webp` });
+      expect(groundPresentation(mode, 'concept', false)).toMatchObject({ aerial: false, roads: false, siteBase: `ground-${mode}.webp` });
+    }
+    expect(groundPresentation('existing', 'concept', true)).toMatchObject({ aerial: true, roads: false });
+    expect(decodeUrlState(encodeUrlState({ satelliteOverlay: false, style: 'zoning' }))).toEqual({ satelliteOverlay: false, style: 'zoning' });
+    expect(encodeUrlState({ satelliteOverlay: true })).toBe('');
+    expect(decodeUrlState('?sat=maybe')).not.toHaveProperty('satelliteOverlay');
+  });
+
+  it('keeps the baked surface while either required texture is missing; existing ground never draws proposed roads', () => {
+    const baked = new Texture(), photo = new Texture(), roads = new Texture(), detail = new Texture();
+    const offline = { color: baked, roads: null, detail: null };
+    expect(terrainMaps(baked,null,true,roads,detail)).toEqual(offline);
+    expect(terrainMaps(baked,photo,true,null,detail)).toEqual(offline);
+    expect(terrainMaps(baked,photo,true,roads,detail)).toEqual({ color: photo, roads, detail });
+    expect(terrainMaps(baked,photo,false,null,null)).toEqual({ color: photo, roads: null, detail: null });
   });
 
   it('uses a bounded sub-metre regional detail window only when inspecting nearby ground', () => {
     const meta: SceneMetadata = JSON.parse(readFileSync(resolve('public', 'data', 'scene-metadata.json'), 'utf8'));
     const { site_bounds_local: site, regional_bounds_local: region } = meta.terrain;
     expect(detailWindow(0, 0, 80, site, region)).toBeNull();
-    expect(detailWindow(-1400, 0, 1500, site, region)).toBeNull();
-    const tile = detailWindow(-1400, 0, 150, site, region)!;
+    expect(detailWindow(-1400, 0, 801, site, region)).toBeNull();
+    const tile = detailWindow(-1400, 0, 800, site, region)!;
     expect(tile).toEqual(detailWindow(-1398, 2, 145, site, region));
     expect(new URL(imageryExport(tile, AERIAL_PIXELS_PER_METRE)).searchParams.get('size')).toBe('1600,1600');
     expect(detailWindow(region[2]-1, region[3]-1, 200, site, region)!.slice(2)).toEqual(region.slice(2));

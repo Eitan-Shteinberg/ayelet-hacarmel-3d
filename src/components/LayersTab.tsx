@@ -142,14 +142,15 @@ export function LayersTab() {
           </span>
           <input
             type="checkbox"
-            checked={satelliteOverlay}
+            checked={visualStyle !== 'zoning' && satelliteOverlay}
+            disabled={visualStyle === 'zoning'}
             onChange={(e) => setSatelliteOverlay(e.target.checked)}
             className="w-4 h-4 accent-sky-500 cursor-pointer"
           />
         </label>
         <p className="text-[10px] text-slate-400 mt-1">{t(lang, 'satelliteNote')}</p>
-        {satelliteOverlay && <p role="status" className="text-[10px] mt-1 text-slate-300">
-          {t(lang, aerialStatus === 'fallback' ? 'aerialFallback' : aerialStatus === 'loading' ? 'aerialLoading'
+        {(visualStyle === 'zoning' || satelliteOverlay) && <p role="status" className="text-[10px] mt-1 text-slate-300">
+          {t(lang, visualStyle === 'zoning' ? 'aerialZoning' : aerialStatus === 'fallback' ? 'aerialFallback' : aerialStatus === 'loading' ? 'aerialLoading'
             : terrainMode === 'proposed' ? 'aerialProposed' : 'aerialExisting')}
         </p>}
       </div>

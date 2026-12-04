@@ -4,6 +4,7 @@ import type { SceneMetadata } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { PERMIT_INQUIRY_TEMPLATE_HE, t } from '../i18n/translations';
 import { ConfidenceBadge } from './ConfidenceBadge';
+import { ESRI_WORLD_IMAGERY } from '../lib/geo';
 
 interface ProvenanceModalProps {
   meta: SceneMetadata;
@@ -164,6 +165,13 @@ export function ProvenanceModal({ meta }: ProvenanceModalProps) {
 
           {/* Per-Layer Provenance Table */}
           <div className="space-y-2">
+            <div className="rounded-xl bg-slate-900/70 border border-slate-800 p-3 space-y-1.5">
+              <span className="font-semibold text-white">{t(lang, 'satelliteToggle')}</span>
+              <p className="text-slate-300 leading-snug">{t(lang, 'aerialSource')}</p>
+              <a href={ESRI_WORLD_IMAGERY} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-sky-400 hover:underline">
+                © Esri World Imagery · Vantor <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
             {meta.provenance.map((row, idx) => (
               <div
                 key={idx}

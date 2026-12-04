@@ -1,13 +1,13 @@
 import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useGLTF } from '@react-three/drei';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useAppStore } from '../store/useAppStore';
 import { MediterraneanSea } from './MediterraneanSea';
 import { GlbErrorBoundary } from './GlbErrorBoundary';
 import { useOccluder } from './Occluders';
-import { AERIAL_PIXELS_PER_METRE, detailWindow, imageryExport, type BoundsEN } from '../lib/geo';
-import { setTerrainNormals, terrainSurface } from './terrainMaps';
+import { AERIAL_PIXELS_PER_METRE, detailWindow, groundPresentation, imageryExport, regionalPixelsPerMetre, type BoundsEN } from '../lib/geo';
+import { setTerrainNormals, terrainMaps, terrainSurface } from './terrainMaps';
 import type { SceneMetadata } from '../types';
 import type { SolarPosition3D } from '../lib/solar';
 
@@ -17,6 +17,7 @@ interface TerrainLayerProps {
   terrain: SceneMetadata['terrain'];
   clippingPlanes: THREE.Plane[];
   solar: SolarPosition3D;
+  isMobile: boolean;
 }
 
 function useExternalTexture(url: string | null, relief = false) {
@@ -83,18 +84,19 @@ function useDetailWindow(enabled: boolean, site: BoundsEN, region: BoundsEN) {
 
 function TexturedTerrainMesh({
   glbUrl,
-  texUrl,
+  baseTex,
   satelliteTex,
   bumpTex,
-  roadTex, terrain, detailTex = null, detailBounds = null,
+  roadTex, needsRoads, terrain, detailTex = null, detailBounds = null,
   name,
   clippingPlanes,
 }: {
   glbUrl: string;
-  texUrl: string;
+  baseTex: THREE.Texture | null;
   satelliteTex: THREE.Texture | null;
   bumpTex: THREE.Texture | null;
   roadTex: THREE.Texture | null;
+  needsRoads: boolean;
   terrain: SceneMetadata['terrain'];
   detailTex?: THREE.Texture | null;
   detailBounds?: BoundsEN | null;
@@ -103,8 +105,7 @@ function TexturedTerrainMesh({
 }) {
   const gltf = useGLTF(glbUrl);
   const occluder = useOccluder(name);
-  const baseTex = useExternalTexture(texUrl);
-  const activeTex = satelliteTex ?? baseTex?.texture ?? null;
+  const { color, roads, detail } = terrainMaps(baseTex, satelliteTex, needsRoads, roadTex, detailTex);
   const surface = useMemo(terrainSurface, []);
 
   const clonedScene = useMemo(() => {
@@ -123,14 +124,15 @@ function TexturedTerrainMesh({
   }, [gltf.scene, name, surface, terrain]);
 
   useLayoutEffect(() => {
-    surface.material.map = activeTex;
+    surface.material.map = color;
+    surface.material.color.setHex(color ? 0xffffff : 0xac9e84);
     surface.material.bumpMap = bumpTex;
     surface.material.clippingPlanes = clippingPlanes;
     surface.material.needsUpdate = true;
-  }, [surface, activeTex, bumpTex, clippingPlanes]);
+  }, [surface, color, bumpTex, clippingPlanes]);
   useLayoutEffect(() => {
-    surface.setOverlays(roadTex, terrain.roads_overlay.bounds_local, detailTex, detailBounds, !satelliteTex);
-  }, [surface, roadTex, terrain, detailTex, detailBounds, satelliteTex]);
+    surface.setOverlays(roads, terrain.roads_overlay.bounds_local, detail, detailBounds, color === baseTex);
+  }, [surface, roads, terrain, detail, detailBounds, color, baseTex]);
   useEffect(() => () => surface.material.dispose(), [surface]);
 
   const flyToPoint = useAppStore((s) => s.flyToPoint);
@@ -182,22 +184,29 @@ function RoundaboutsMesh({ clippingPlanes }: { clippingPlanes: THREE.Plane[] }) 
   return <primitive ref={occluder} object={cloned} />;
 }
 
-const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes }: Omit<TerrainLayerProps, 'solar'>) {
+const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isMobile }: Omit<TerrainLayerProps, 'solar'>) {
   const terrainMode = useAppStore((s) => s.terrainMode);
   const satelliteOverlay = useAppStore((s) => s.satelliteOverlay);
-  const zoning = useAppStore(s => s.visualStyle === 'zoning');
+  const style = useAppStore(s => s.visualStyle);
+  const { aerial, roads: needsRoads, siteBase, regionalBase } = groundPresentation(terrainMode, style, satelliteOverlay);
+  const maxSize = useThree(s => s.gl.capabilities.maxTextureSize);
+  // Keep the decoded local maps resident independently of the remote request.
+  // Neither imagery source gates mounting the collision and sightline meshes.
+  const siteGround = useExternalTexture(`${BASE}data/${siteBase}`);
+  const regionalGround = useExternalTexture(`${BASE}data/${regionalBase}`);
   const setAerialStatus = useAppStore(s => s.setAerialStatus);
-  const relief = useExternalTexture(zoning ? null : `${BASE}data/textures/terrain-detail-bump.webp`, true)?.texture ?? null;
-  const needsRoads = satelliteOverlay && terrainMode === 'proposed';
+  const relief = useExternalTexture(style === 'zoning' ? null : `${BASE}data/textures/terrain-detail-bump.webp`, true)?.texture ?? null;
   const roads = useExternalTexture(needsRoads ? `${BASE}data/roads-overlay.webp` : null);
-  const site = useExternalTexture(satelliteOverlay ? imageryExport(terrain.site_bounds_local, AERIAL_PIXELS_PER_METRE) : null);
-  const region = useExternalTexture(satelliteOverlay ? imageryExport(terrain.regional_bounds_local, 8 / 30) : null);
-  const tile = useDetailWindow(satelliteOverlay, terrain.site_bounds_local, terrain.regional_bounds_local);
-  const detail = useExternalTexture(tile ? imageryExport(tile, AERIAL_PIXELS_PER_METRE) : null);
-  const canShowAerial = satelliteOverlay && (!needsRoads || !!roads?.texture);
+  const site = useExternalTexture(aerial ? imageryExport(terrain.site_bounds_local, AERIAL_PIXELS_PER_METRE, maxSize) : null);
+  const region = useExternalTexture(aerial ? imageryExport(terrain.regional_bounds_local, regionalPixelsPerMetre(isMobile), maxSize) : null);
+  const tile = useDetailWindow(aerial, terrain.site_bounds_local, terrain.regional_bounds_local);
+  const detail = useExternalTexture(tile ? imageryExport(tile, AERIAL_PIXELS_PER_METRE, maxSize) : null);
+  const canShowAerial = aerial && (!needsRoads || !!roads?.texture);
+  const aerialVisible = canShowAerial && !!(site?.texture || region?.texture);
   const status = site?.failed || region?.failed || roads?.failed || detail?.failed ? 'fallback'
     : canShowAerial && site?.texture && region?.texture ? 'ready' : 'loading';
-  useEffect(() => { if (satelliteOverlay) setAerialStatus(status); }, [satelliteOverlay, status, setAerialStatus]);
+  useEffect(() => { setAerialStatus(status, aerialVisible); }, [status, aerialVisible, setAerialStatus]);
+  useEffect(() => () => setAerialStatus('loading', false), [setAerialStatus]);
 
   return (
     <>
@@ -207,9 +216,10 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes }: O
             key={terrainMode}
             name={`site-${terrainMode}`}
             glbUrl={`${BASE}data/terrain-site-${terrainMode}.glb`}
-            texUrl={`${BASE}data/${zoning ? 'terrain-site' : 'ground'}-${terrainMode}.webp`}
-            satelliteTex={canShowAerial ? site?.texture ?? null : null}
-            roadTex={canShowAerial && site?.texture ? roads?.texture ?? null : null}
+            baseTex={siteGround?.texture ?? null}
+            satelliteTex={site?.texture ?? null}
+            needsRoads={needsRoads}
+            roadTex={roads?.texture ?? null}
             terrain={terrain}
             bumpTex={relief}
             clippingPlanes={clippingPlanes}
@@ -230,11 +240,12 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes }: O
           <TexturedTerrainMesh
             name="terrain-regional"
             glbUrl={`${BASE}data/terrain-regional.glb`}
-            texUrl={`${BASE}data/terrain-regional${terrainMode === 'proposed' ? '-proposed' : ''}.webp`}
-            satelliteTex={canShowAerial ? region?.texture ?? null : null}
-            roadTex={canShowAerial && region?.texture ? roads?.texture ?? null : null}
+            baseTex={regionalGround?.texture ?? null}
+            satelliteTex={region?.texture ?? null}
+            needsRoads={needsRoads}
+            roadTex={roads?.texture ?? null}
             terrain={terrain}
-            detailTex={canShowAerial && region?.texture ? detail?.texture ?? null : null}
+            detailTex={detail?.texture ?? null}
             detailBounds={tile}
             bumpTex={relief}
             clippingPlanes={clippingPlanes}
@@ -246,10 +257,10 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes }: O
   );
 });
 
-export function TerrainLayer({ terrain, clippingPlanes, solar }: TerrainLayerProps) {
+export function TerrainLayer({ terrain, clippingPlanes, solar, isMobile }: TerrainLayerProps) {
   return (
     <group name="terrain-root">
-      <TerrainGround terrain={terrain} clippingPlanes={clippingPlanes} />
+      <TerrainGround terrain={terrain} clippingPlanes={clippingPlanes} isMobile={isMobile} />
       <MediterraneanSea coast={terrain.coastline_local_en} regionalWest={terrain.regional_bounds_local[0]} solar={solar} />
     </group>
   );

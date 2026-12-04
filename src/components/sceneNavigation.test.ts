@@ -31,39 +31,90 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it('steps on a click and glides only while a desktop altitude button is held', () => {
+const drawHud = (isMobile: boolean) => act(() => root.render(h(NavigationHud, { isMobile })));
+const padButton = (key: string) => host.querySelector<HTMLButtonElement>(`[aria-keyshortcuts="${key}"]`)!;
+const padToggle = () => host.querySelector<HTMLButtonElement>('button[aria-label="Navigation pad"]')!;
+function pointer(button: HTMLElement, type: string, id = 1, x = 0) {
+  const e = new MouseEvent(type, { bubbles: true, button: 0, detail: 1, clientX: x });
+  Object.defineProperties(e, { pointerId: { value: id }, isPrimary: { value: id === 1 }, pointerType: { value: 'touch' } });
+  act(() => { button.dispatchEvent(e); });
+}
+
+it.each([false, true])('exposes eight physically ordered, tappable controls (mobile=%s)', isMobile => {
   vi.useFakeTimers();
-  const draw = (isMobile: boolean) => act(() => root.render(h(NavigationHud, { isMobile })));
-  draw(false);
-  const up = host.querySelector<HTMLButtonElement>('[aria-keyshortcuts="R"]')!;
-  const down = host.querySelector<HTMLButtonElement>('[aria-keyshortcuts="F"]')!;
-  const pointer = (button: HTMLElement, type: string) => {
-    const e = new MouseEvent(type, { bubbles: true, button: 0, detail: 1 });
-    Object.defineProperties(e, { pointerId: { value: 1 }, isPrimary: { value: true } });
-    act(() => { button.dispatchEvent(e); });
-  };
-  pointer(up, 'pointerdown'); pointer(up, 'pointerup'); pointer(up, 'click');
-  expect(useAppStore.getState().cameraAction?.type).toBe('altitudeUp');
-  const seq = useAppStore.getState().cameraAction?.seq;
-  pointer(down, 'pointerdown');
-  act(() => vi.advanceTimersByTime(250));
-  expect(useAppStore.getState().altitudeHold).toBe(-1);
-  pointer(down, 'pointerup'); pointer(down, 'click');
-  expect(useAppStore.getState().altitudeHold).toBe(0);
-  expect(useAppStore.getState().cameraAction?.seq).toBe(seq);
-  for (const cancel of ['pointercancel', 'pointerout', 'lostpointercapture']) {
-    pointer(up, 'pointerdown'); pointer(up, cancel);
-    act(() => vi.advanceTimersByTime(400));
-    expect(useAppStore.getState().altitudeHold).toBe(0);
+  drawHud(isMobile);
+  expect(padToggle().getAttribute('aria-expanded')).toBe(String(!isMobile));
+  if (isMobile) act(() => padToggle().click());
+  act(() => useAppStore.setState({ lang: 'he' }));
+  const pad = host.querySelector('#camera-navigation-pad')!;
+  expect(pad.getAttribute('dir')).toBe('ltr');
+  const buttons = Array.from(pad.querySelectorAll('button'));
+  expect(buttons.map(b => b.getAttribute('aria-keyshortcuts'))).toEqual(['Q','W','E','R','A','S','D','F']);
+  const actions = ['rotateLeft','forward','rotateRight','altitudeUp','left','back','right','altitudeDown'];
+  for (const [i,b] of buttons.entries()) {
+    pointer(b, 'pointerdown'); act(() => vi.advanceTimersByTime(199));
+    expect(useAppStore.getState().navigationHeld.size).toBe(0);
+    pointer(b, 'pointerup'); pointer(b, 'click');
+    expect(useAppStore.getState().cameraAction).toEqual({ type: actions[i], seq: i+1 });
+    pointer(b, 'pointerdown'); act(() => vi.advanceTimersByTime(200));
+    expect([...useAppStore.getState().navigationHeld]).toEqual([actions[i]]);
+    pointer(b, 'pointerup'); pointer(b, 'click');
+    expect(useAppStore.getState().cameraAction?.seq).toBe(i+1);
   }
-  pointer(down, 'pointerdown'); act(() => vi.advanceTimersByTime(300));
-  draw(true); // Resizing or entering balcony POV unmounts and releases the hold.
-  expect(host.querySelector('[aria-keyshortcuts="F"]')).toBeNull();
-  expect(useAppStore.getState().altitudeHold).toBe(0);
-  draw(false);
-  act(() => useAppStore.setState({ lang: 'he', helpOpen: true }));
+  act(() => padButton('Q').click()); // Keyboard/assistive activation has no pointer sequence.
+  expect(useAppStore.getState().cameraAction).toEqual({ type: 'rotateLeft', seq: 9 });
   expect(host.querySelector('[aria-label="הגבהת גובה (R)"]')).not.toBeNull();
+  act(() => useAppStore.setState({ lang: 'en' }));
+  act(() => padToggle().click());
+  expect(host.querySelector('#camera-navigation-pad')).toBeNull();
+  expect(useAppStore.getState().cameraAction).toBeNull();
+});
+
+it('releases each thumb independently, including cancellations, focus loss and HUD changes', () => {
+  vi.useFakeTimers();
+  drawHud(false);
+  const forward = padButton('W'), down = padButton('F');
+  const wait = () => act(() => vi.advanceTimersByTime(250));
+  pointer(forward, 'pointerdown', 1); pointer(down, 'pointerdown', 2); wait();
+  expect([...useAppStore.getState().navigationHeld]).toEqual(['forward','altitudeDown']);
+  pointer(forward, 'pointerup', 2); // Not the pointer that owns this button.
+  pointer(down, 'pointermove', 2, 1000);
+  expect([...useAppStore.getState().navigationHeld]).toEqual(['forward']);
+  pointer(forward, 'pointerup', 1);
+  for (const cancel of ['pointercancel', 'pointerout', 'lostpointercapture']) {
+    for (const held of [false,true]) {
+      pointer(down, 'pointerdown'); if (held) wait();
+      pointer(down, cancel); pointer(down, 'pointerup'); pointer(down, 'click'); wait();
+      expect(useAppStore.getState().navigationHeld.size).toBe(0);
+      expect(useAppStore.getState().cameraAction).toBeNull();
+    }
+  }
+  for (const cancel of ['blur','visibilitychange']) {
+    pointer(forward, 'pointerdown'); wait();
+    if (cancel === 'visibilitychange') vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    act(() => { (cancel === 'blur' ? window : document).dispatchEvent(new Event(cancel)); });
+    expect(useAppStore.getState().navigationHeld.size).toBe(0);
+  }
+  pointer(down, 'pointerdown'); wait(); drawHud(true);
+  expect(padButton('F')).toBeNull();
+  expect(useAppStore.getState().navigationHeld.size).toBe(0);
+  drawHud(false);
+  act(() => useAppStore.setState({ helpOpen: true }));
+  expect(padButton('F')).toBeNull();
   expect(host.textContent).toContain('R / F');
+});
+
+it('keeps the mobile pad out of the inspector, drawers, dialogs and both balcony views', () => {
+  drawHud(true);
+  act(() => padToggle().click());
+  const saved = useAppStore.getState();
+  for (const hide of [{ selectedPlot: '16' }, { toolsOpen: true }, { chooserOpen: true }, { provenanceOpen: true },
+    { cameraPreset: 'balcony_west' }, { cameraPreset: 'balcony_east' }] as const) {
+    act(() => useAppStore.setState(hide));
+    expect(host.querySelector('button')).toBeNull();
+    act(() => useAppStore.setState(saved));
+    expect(padButton('R')).not.toBeNull();
+  }
 });
 
 it.each(['en', 'he'] as const)('exposes all three mobile views and traverses all 17 plot buttons in %s', (lang) => {

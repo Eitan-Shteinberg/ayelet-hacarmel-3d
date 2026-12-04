@@ -2,6 +2,13 @@ import * as THREE from 'three';
 import type { BoundsEN } from '../lib/geo';
 import type { SceneMetadata } from '../types';
 
+/** Never replace the bundled proposed paving with a bare photograph. */
+export function terrainMaps(baked: THREE.Texture | null, photo: THREE.Texture | null, needsRoads: boolean,
+  roads: THREE.Texture | null, detail: THREE.Texture | null) {
+  if (!photo || (needsRoads && !roads)) return { color: baked, roads: null, detail: null };
+  return { color: photo, roads: needsRoads ? roads : null, detail };
+}
+
 /** Independent tile loads must use the same normal on either side of the join. */
 export function setTerrainNormals(geometry: THREE.BufferGeometry, terrain: SceneMetadata['terrain']) {
   geometry.computeVertexNormals();

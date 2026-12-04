@@ -14,21 +14,40 @@ import { MIN_SOLAR_HOUR, MAX_SOLAR_HOUR } from './solar';
 export const ITM_ORIGIN = { E0: 198193.0, N0: 739794.0, Z0: 0.0 } as const;
 export type BoundsEN = [west: number, south: number, east: number, north: number];
 export const AERIAL_PIXELS_PER_METRE = 1 / 0.3;
+export const ESRI_WORLD_IMAGERY = 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer';
+export const regionalPixelsPerMetre = (mobile: boolean) => mobile ? 0.36 : 0.54;
+
+export function groundPresentation(mode: TerrainMode, style: VisualStyle, preference: boolean) {
+  const aerial = preference && style === 'concept';
+  return {
+    aerial, roads: aerial && mode === 'proposed',
+    siteBase: `${style === 'zoning' ? 'terrain-site' : 'ground'}-${mode}.webp`,
+    regionalBase: `terrain-regional${mode === 'proposed' ? '-proposed' : ''}.webp`,
+  };
+}
 
 /** Close-up regional imagery is one 480 m window, never a 300-megapixel region-wide export. */
 export function detailWindow(x: number, n: number, range: number, site: BoundsEN, region: BoundsEN): BoundsEN | null {
-  if (range > 650 || x < region[0] || x > region[2] || n < region[1] || n > region[3]) return null;
+  if (range > 800 || x < region[0] || x > region[2] || n < region[1] || n > region[3]) return null;
   if (x > site[0]+30 && x < site[2]-30 && n > site[1]+30 && n < site[3]-30) return null;
   const center = (a: number, min: number, max: number) => Math.max(min+240, Math.min(max-240, Math.round(a/240)*240));
   const cx = center(x, region[0], region[2]), cn = center(n, region[1], region[3]);
   return [cx-240, cn-240, cx+240, cn+240];
 }
 
-export function imageryExport([x0, n0, x1, n1]: [number, number, number, number], pixelsPerMetre: number) {
+export function imageryExport([x0, n0, x1, n1]: BoundsEN, pixelsPerMetre: number, maxTextureSize = 4096) {
   const { E0, N0 } = ITM_ORIGIN;
   const bbox = [E0 + x0, N0 + n0, E0 + x1, N0 + n1];
-  const size = [Math.round((x1 - x0) * pixelsPerMetre), Math.round((n1 - n0) * pixelsPerMetre)];
-  return `https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=${bbox}&bboxSR=2039&imageSR=2039&size=${size}&format=jpg&f=image`;
+  // Esri pads the extent if the image and bbox aspect ratios differ. Scale
+  // the reduced integer metre ratio as a pair, including on smaller GPUs.
+  const w = x1-x0, h = n1-n0;
+  if (![w,h].every(v => Number.isSafeInteger(v) && v > 0) || !(pixelsPerMetre > 0)) throw new RangeError('Invalid aerial extent or density');
+  let g = w, r = h;
+  while (r) [g, r] = [r, g % r];
+  const limit = Math.floor(Math.min(4096, maxTextureSize) / Math.max(w/g,h/g));
+  if (limit < 1) throw new RangeError('Aerial extent cannot fit the texture limit at its exact aspect ratio');
+  const k = Math.min(limit, Math.max(1, Math.round(pixelsPerMetre*g)));
+  return `${ESRI_WORLD_IMAGERY}/export?bbox=${bbox}&bboxSR=2039&imageSR=2039&size=${w/g*k},${h/g*k}&format=jpg&f=image`;
 }
 
 export function threeToItm(x: number, y: number, z: number): { E: number; N: number; Z: number } {
@@ -51,6 +70,7 @@ export interface ShareableUrlState {
   view?: CameraPresetId;
   terrain?: TerrainMode;
   style?: VisualStyle;
+  satelliteOverlay?: boolean;
   plan?: PlanMode;
   season?: SeasonId;
   hour?: number;
@@ -109,6 +129,8 @@ export function decodeUrlState(search: string): ShareableUrlState {
   if (terrain === 'proposed' || terrain === 'existing') out.terrain = terrain;
   const style = params.get('style');
   if (style === 'concept' || style === 'zoning') out.style = style;
+  const sat = params.get('sat');
+  if (sat === '0' || sat === '1') out.satelliteOverlay = sat === '1';
   const plan = params.get('plan');
   if (plan === 'sheves' || plan === 'sheves_2026') out.plan = 'sheves_2026';
   else if (plan === 'base' || plan === 'base_2019') out.plan = 'base_2019';
@@ -131,6 +153,7 @@ export function encodeUrlState(state: ShareableUrlState): string {
   if (state.view && state.view !== 'overview') params.set('view', state.view);
   if (state.terrain && state.terrain !== 'proposed') params.set('terrain', state.terrain);
   if (state.style && state.style !== 'concept') params.set('style', state.style);
+  if (state.satelliteOverlay === false) params.set('sat', '0');
   if (state.plan && state.plan !== 'base_2019') params.set('plan', 'sheves');
   if (state.season && state.season !== 'equinox') params.set('season', state.season);
   if (state.hour !== undefined && Math.abs(state.hour - 15.5) > 0.00005) {

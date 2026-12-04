@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { getSeasonSolarPresets, SUNSET_PLAYBACK_MS } from './solar';
-import { useSceneClock } from './sceneClock';
+import { shareQuery, useSceneClock } from './sceneClock';
 import { useAppStore } from '../store/useAppStore';
 
 function Clock() { useSceneClock(); return null; }
@@ -68,4 +68,20 @@ it('manual changes stop the sweep, and changing seasons keeps a selected sunset 
   get().setSunHour(15.75);
   get().advanceSunsetPlayback(1000);
   expect(get().sunHour).toBe(15.75);
+});
+
+it('keeps the address bar and copied link in sync with the saved imagery preference, even in zoning', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  useAppStore.setState({ chooserOpen: false });
+  const clock = createRoot(document.createElement('div'));
+  try {
+    act(() => clock.render(<Clock />));
+    const state = useAppStore.getState;
+    act(() => { state().setSatelliteOverlay(false); state().setVisualStyle('zoning'); });
+    expect(new URLSearchParams(location.search).get('sat')).toBe('0');
+    expect(shareQuery(state())).toBe(location.search);
+    act(() => { state().setVisualStyle('concept'); state().setSatelliteOverlay(true); });
+    expect(new URLSearchParams(location.search).has('sat')).toBe(false);
+    expect(shareQuery(state())).toBe(location.search);
+  } finally { act(() => clock.unmount()); }
 });

@@ -6,7 +6,8 @@ export type VisualStyle = 'concept' | 'zoning';
 export type PlanMode = 'base_2019' | 'sheves_2026';
 export type SeasonId = 'summer' | 'equinox' | 'winter';
 export type SidebarTab = 'layers' | 'sun' | 'sections';
-export type CameraActionType = 'zoomIn' | 'zoomOut' | 'alignNorth' | 'resetView' | 'altitudeUp' | 'altitudeDown';
+export type NavigationAction = 'forward' | 'back' | 'left' | 'right' | 'rotateLeft' | 'rotateRight' | 'altitudeUp' | 'altitudeDown';
+export type CameraActionType = 'zoomIn' | 'zoomOut' | 'alignNorth' | 'resetView' | NavigationAction;
 export type SheetSnap = 'peek' | 'half' | 'full';
 export type CameraPresetId =
   | 'overview'

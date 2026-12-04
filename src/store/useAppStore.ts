@@ -3,6 +3,7 @@ import type {
   CameraActionType,
   CameraPresetId,
   Language,
+  NavigationAction,
   LayerVisibility,
   PlanMode,
   ProjectScope,
@@ -13,6 +14,7 @@ import type {
   VisualStyle,
 } from '../types';
 import { decodeUrlState, inferProjectForPlot } from '../lib/geo';
+import { isNavigationAction } from '../lib/navigation';
 import { getSeasonSolarPresets, selectedMood, SUNSET_PLAYBACK_MS, MIN_SOLAR_HOUR, MAX_SOLAR_HOUR, type LightingMood } from '../lib/solar';
 
 interface AppState {
@@ -26,8 +28,9 @@ interface AppState {
   cameraPreset: CameraPresetId;
   cameraSeq: number;
   cameraAction: { type: CameraActionType; seq: number } | null;
-  altitudeHold: -1 | 0 | 1;
-  setAltitudeHold: (direction: -1 | 0 | 1) => void;
+  navigationHeld: ReadonlySet<NavigationAction>;
+  setNavigationHeld: (action: NavigationAction, held: boolean) => void;
+  stopPadMotion: () => void;
   focusPoint: { pos: [number, number, number]; seq: number } | null;
   compassDeg: number;
   terrainMode: TerrainMode;
@@ -35,7 +38,8 @@ interface AppState {
   planMode: PlanMode;
   satelliteOverlay: boolean;
   aerialStatus: 'loading' | 'ready' | 'fallback';
-  setAerialStatus: (status: AppState['aerialStatus']) => void;
+  aerialVisible: boolean;
+  setAerialStatus: (status: AppState['aerialStatus'], visible: boolean) => void;
   layers: LayerVisibility;
   season: SeasonId;
   sunHour: number;
@@ -103,16 +107,27 @@ export const useAppStore = create<AppState>((set) => ({
     (initialUrl.project ? presetForProject(initialUrl.project) : 'west_uphill'),
   cameraSeq: 1,
   cameraAction: null,
-  altitudeHold: 0,
-  setAltitudeHold: altitudeHold => set(s => s.altitudeHold === altitudeHold ? s : { altitudeHold }),
+  navigationHeld: new Set(),
+  setNavigationHeld: (action, held) => set(s => {
+    if (s.navigationHeld.has(action) === held) return s;
+    const navigationHeld = new Set(s.navigationHeld);
+    if (held) navigationHeld.add(action);
+    else navigationHeld.delete(action);
+    return { navigationHeld };
+  }),
+  stopPadMotion: () => set(s => ({
+    navigationHeld: s.navigationHeld.size ? new Set<NavigationAction>() : s.navigationHeld,
+    cameraAction: s.cameraAction && isNavigationAction(s.cameraAction.type) ? null : s.cameraAction,
+  })),
   focusPoint: null,
   compassDeg: 0,
   terrainMode: initialUrl.terrain ?? 'proposed',
   visualStyle: initialUrl.style ?? 'concept',
   planMode: initialUrl.plan ?? (initialUrl.project === '1960' ? 'sheves_2026' : 'base_2019'),
-  satelliteOverlay: false,
+  satelliteOverlay: initialUrl.satelliteOverlay ?? true,
   aerialStatus: 'loading',
-  setAerialStatus: aerialStatus => set({ aerialStatus }),
+  aerialVisible: false,
+  setAerialStatus: (aerialStatus, aerialVisible) => set({ aerialStatus, aerialVisible }),
   layers: {
     p1961: true,
     p1960: true,
@@ -221,7 +236,8 @@ export const useAppStore = create<AppState>((set) => ({
       cameraPreset: s.cameraPreset.startsWith('balcony') ? 'west_uphill' : s.cameraPreset,
       cameraSeq: s.cameraPreset.startsWith('balcony') ? s.cameraSeq + 1 : s.cameraSeq,
     })),
-  setSatelliteOverlay: (satelliteOverlay) => set({ satelliteOverlay, aerialStatus: 'loading' }),
+  setSatelliteOverlay: (satelliteOverlay) => set(s => satelliteOverlay === s.satelliteOverlay ? s :
+    { satelliteOverlay, aerialStatus: 'loading', aerialVisible: false }),
   toggleLayer: (key) =>
     set((s) => ({ layers: { ...s.layers, [key]: !s.layers[key] } })),
   setSeason: (season) => set(s => {

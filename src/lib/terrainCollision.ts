@@ -6,7 +6,6 @@ export const CAMERA_CLEARANCE_M = 3.5;
 export const MAX_ALTITUDE_M = 1400;
 export const ALTITUDE_STEP_M = 16;
 export const ALTITUDE_SPEED_MPS = 48;
-export const ALTITUDE_HOLD_MS = 200;
 const FOOTPRINT_M = 1.6;
 type Terrain = SceneMetadata['terrain'];
 type Bounds = [number, number, number, number];

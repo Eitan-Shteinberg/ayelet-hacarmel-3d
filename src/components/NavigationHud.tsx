@@ -1,66 +1,85 @@
-import { useEffect, useRef } from 'react';
-import { ArrowDownFromLine, ArrowUpFromLine, Compass, HelpCircle, Minus, Plus, RotateCcw, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
+import { ArrowDown, ArrowDownFromLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpFromLine, Compass, Gamepad2, HelpCircle, Minus, Plus, RotateCcw, RotateCw, X, type LucideIcon } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
-import type { Language } from '../types';
-import { ALTITUDE_HOLD_MS } from '../lib/terrainCollision';
+import type { Language, NavigationAction } from '../types';
+import { NAV_BINDINGS, NAV_HOLD_MS } from '../lib/navigation';
 
-function AltitudeControls({ lang }: { lang: Language }) {
-  const press = useRef<{ pointer: number; timer: number; held: boolean } | null>(null);
-  const skipClick = useRef(false);
-  const setHold = useAppStore(s => s.setAltitudeHold);
+const PAD: ReadonlyArray<[NavigationAction, LucideIcon, string, string]> = [
+  ['rotateLeft', RotateCcw, 'Rotate left', 'סיבוב שמאלה'],
+  ['forward', ArrowUp, 'Forward', 'קדימה'],
+  ['rotateRight', RotateCw, 'Rotate right', 'סיבוב ימינה'],
+  ['altitudeUp', ArrowUpFromLine, 'Altitude Up', 'הגבהת גובה'],
+  ['left', ArrowLeft, 'Move left', 'תנועה שמאלה'],
+  ['back', ArrowDown, 'Back', 'אחורה'],
+  ['right', ArrowRight, 'Move right', 'תנועה ימינה'],
+  ['altitudeDown', ArrowDownFromLine, 'Altitude Down', 'הנמכת גובה'],
+];
+
+function outsideButton(e: PointerEvent<HTMLButtonElement>) {
+  const r = e.currentTarget.getBoundingClientRect();
+  return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+}
+
+function NavigationPad({ lang, label }: { lang: Language; label: string }) {
+  const presses = useRef(new Map<NavigationAction, { pointer: number; timer: number; held: boolean }>());
+  const setHeld = useAppStore(s => s.setNavigationHeld);
   const step = useAppStore(s => s.triggerCameraAction);
+  const stop = useAppStore(s => s.stopPadMotion);
 
-  function release(cancel: boolean, pointer?: number) {
-    const active = press.current;
-    if (!active || (pointer !== undefined && active.pointer !== pointer)) return;
+  function release(action: NavigationAction, pointer: number, cancel: boolean) {
+    const active = presses.current.get(action);
+    if (!active || active.pointer !== pointer) return;
     window.clearTimeout(active.timer);
-    skipClick.current = cancel || active.held;
-    press.current = null;
-    setHold(0);
+    presses.current.delete(action);
+    if (active.held) setHeld(action, false);
+    else if (!cancel) step(action);
   }
+  const cancelAll = useCallback(() => {
+    for (const press of presses.current.values()) window.clearTimeout(press.timer);
+    presses.current.clear();
+    stop();
+  }, [stop]);
   useEffect(() => {
-    const stop = () => release(true);
-    const hidden = () => { if (document.hidden) stop(); };
-    window.addEventListener('blur', stop);
+    const hidden = () => { if (document.hidden) cancelAll(); };
+    window.addEventListener('blur', cancelAll);
     document.addEventListener('visibilitychange', hidden);
     return () => {
-      stop();
-      window.removeEventListener('blur', stop);
+      cancelAll();
+      window.removeEventListener('blur', cancelAll);
       document.removeEventListener('visibilitychange', hidden);
     };
-  }, []);
+  }, [cancelAll]);
 
-  return <div role="group" aria-label={lang === 'he' ? 'גובה המצלמה' : 'Camera altitude'} className="flex flex-col">
-    {([1, -1] as const).map(direction => {
-      const up = direction === 1;
-      const label = lang === 'he' ? (up ? 'הגבהת גובה (R)' : 'הנמכת גובה (F)') : (up ? 'Altitude Up (R)' : 'Altitude Down (F)');
-      const Icon = up ? ArrowUpFromLine : ArrowDownFromLine;
-      return <button key={direction} type="button" aria-label={label} title={label} aria-keyshortcuts={up ? 'R' : 'F'}
-        className="flex size-10 touch-none select-none items-center justify-center rounded-xl text-sky-200 hover:bg-slate-700/70 active:bg-sky-800 focus-visible:outline-2 cursor-pointer"
+  return <div role="group" id="camera-navigation-pad" aria-label={label} dir="ltr"
+    onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) cancelAll(); }}
+    className="glass-panel grid grid-cols-4 gap-0.5 p-1 rounded-2xl shadow-xl touch-none select-none">
+    {PAD.map(([action, Icon, en, he]) => {
+      const { key } = NAV_BINDINGS[action];
+      const title = `${lang === 'he' ? he : en} (${key})`;
+      return <button key={action} type="button" aria-label={title} title={title} aria-keyshortcuts={key}
+        className={`scene-control size-10 touch-none select-none rounded-xl ${action.startsWith('altitude') ? 'border-s border-current/20' : ''}`}
         onContextMenu={e => e.preventDefault()}
         onPointerDown={e => {
-          if (e.button !== 0 || !e.isPrimary || press.current) return;
-          skipClick.current = false;
+          if (e.button !== 0 || presses.current.has(action)) return;
+          const pointer = e.pointerId;
+          e.currentTarget.setPointerCapture?.(pointer);
           const timer = window.setTimeout(() => {
-            if (press.current) { press.current.held = true; setHold(direction); }
-          }, ALTITUDE_HOLD_MS);
-          press.current = { pointer: e.pointerId, timer, held: false };
+            const active = presses.current.get(action);
+            if (active?.pointer === pointer) { active.held = true; setHeld(action, true); }
+          }, NAV_HOLD_MS);
+          presses.current.set(action, { pointer, timer, held: false });
         }}
-        onPointerUp={e => release(false, e.pointerId)}
+        onPointerUp={e => release(action, e.pointerId, outsideButton(e))}
         onPointerMove={e => {
-          // Touch/pen may implicitly capture the pointer and suppress pointerleave.
-          if (e.pointerType === 'mouse' || press.current?.pointer !== e.pointerId) return;
-          const r = e.currentTarget.getBoundingClientRect();
-          if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) release(true, e.pointerId);
+          if (presses.current.get(action)?.pointer !== e.pointerId) return;
+          if (outsideButton(e)) release(action, e.pointerId, true);
         }}
-        onPointerLeave={e => release(true, e.pointerId)}
-        onPointerCancel={e => release(true, e.pointerId)}
-        onLostPointerCapture={e => release(true, e.pointerId)}
-        onBlur={() => release(true)}
+        onPointerLeave={e => release(action, e.pointerId, true)}
+        onPointerCancel={e => release(action, e.pointerId, true)}
+        onLostPointerCapture={e => release(action, e.pointerId, true)}
         onClick={e => {
-          // Keyboard/assistive clicks have no preceding pointer gesture.
-          if (!skipClick.current || e.detail === 0) step(up ? 'altitudeUp' : 'altitudeDown');
-          skipClick.current = false;
+          // Pointer taps already stepped on release, including a second thumb.
+          if (e.detail === 0) step(action);
         }}
       ><Icon aria-hidden="true" size={16}/></button>;
     })}
@@ -76,10 +95,16 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
   const balcony = useAppStore((s) => s.cameraPreset.startsWith('balcony'));
   const selectedPlot = useAppStore((s) => s.selectedPlot);
   const toolsOpen = useAppStore((s) => s.toolsOpen);
+  const provenanceOpen = useAppStore(s => s.provenanceOpen);
   const triggerCameraAction = useAppStore((s) => s.triggerCameraAction);
+  const [openByDevice, setOpenByDevice] = useState({ desktop: true, mobile: false });
+  const device = isMobile ? 'mobile' : 'desktop';
+  const padLabel = lang === 'he' ? 'לוח ניווט' : 'Navigation pad';
+  const sheetOpen = selectedPlot !== null || toolsOpen;
+  const padOpen = openByDevice[device] && !helpOpen && !sheetOpen;
 
   // Hide while first-visit chooser is open, or on mobile while an inspector/tools sheet occupies the lower half
-  if (chooserOpen || balcony || (isMobile && (selectedPlot !== null || toolsOpen))) {
+  if (chooserOpen || provenanceOpen || balcony || (isMobile && sheetOpen)) {
     return null;
   }
 
@@ -88,9 +113,12 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
       {/* Compact bottom-end navigation cluster (like Google Earth / Apple Maps) */}
       <div
         className={`fixed z-20 end-3 flex flex-col gap-1.5 ${
-          isMobile ? 'bottom-[74px]' : 'bottom-4'
+          isMobile ? 'bottom-[calc(4.25rem+env(safe-area-inset-bottom))]' : 'bottom-4'
         }`}
       >
+        {padOpen && <div className={`absolute end-full me-1.5 w-max ${isMobile ? 'bottom-0' : 'bottom-14'}`}>
+          <NavigationPad key={device} lang={lang} label={padLabel} />
+        </div>}
         <div className="glass-panel rounded-2xl p-1 flex flex-col items-center gap-0.5 shadow-xl">
           {/* Live rotating North compass (click to align North) */}
           <button
@@ -130,10 +158,13 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
 
           <div className="w-5 h-px bg-slate-700/80 my-0.5" />
 
-          {!isMobile && <>
-            <AltitudeControls lang={lang} />
-            <div className="w-5 h-px bg-slate-700/80 my-0.5" />
-          </>}
+          {!sheetOpen && <button type="button" aria-label={padLabel} title={padLabel} aria-expanded={padOpen}
+            aria-controls={padOpen ? 'camera-navigation-pad' : undefined}
+            className="scene-control size-10 rounded-xl"
+            onClick={() => {
+              if (helpOpen) setHelpOpen(false);
+              setOpenByDevice(prefs => ({ ...prefs, [device]: !padOpen }));
+            }}><Gamepad2 aria-hidden="true" size={18}/></button>}
 
           {/* Reset 3D View */}
           <button
@@ -242,6 +273,10 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
               <div className="flex justify-between gap-2">
                 <span className="text-slate-400">{lang === 'he' ? 'שתי אצבעות' : '2 fingers'}</span>
                 <span>{lang === 'he' ? 'זום והזזה על הקרקע' : 'Pinch zoom & glide'}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-400">{padLabel}</span>
+                <span>{lang === 'he' ? 'הקשה לצעד · לחיצה רצופה לתנועה' : 'Tap to step · hold to glide'}</span>
               </div>
               <div className="flex justify-between gap-2">
                 <span className="text-slate-400">{lang === 'he' ? 'הקשה על בניין' : 'Tap building'}</span>

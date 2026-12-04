@@ -152,7 +152,7 @@ function SceneContents({
       <Occluders>
         <Project1961Buildings data={p1961} variant="1961" clippingPlanes={clippingPlanes} duskFactor={solar.duskFactor} />
         <Project1961Buildings data={p1960} variant="1960" clippingPlanes={clippingPlanes} duskFactor={solar.duskFactor} />
-        <TerrainLayer terrain={meta.terrain} clippingPlanes={clippingPlanes} solar={solar} />
+        <TerrainLayer terrain={meta.terrain} clippingPlanes={clippingPlanes} solar={solar} isMobile={isMobile} />
         <ContextLayers
           solarAltitude={solar.altitudeDeg}
           osmBuildings={osmBuildings}

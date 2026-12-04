@@ -6,7 +6,8 @@ type SceneState = ReturnType<typeof useAppStore.getState>;
 
 export function shareQuery(s: SceneState) {
   return encodeUrlState({ lang: s.lang, project: s.activeProject, plot: s.selectedPlot, apt: s.selectedAptId,
-    view: s.cameraPreset, terrain: s.terrainMode, style: s.visualStyle, plan: s.planMode, season: s.season, hour: s.sunHour });
+    view: s.cameraPreset, terrain: s.terrainMode, style: s.visualStyle, satelliteOverlay: s.satelliteOverlay,
+    plan: s.planMode, season: s.season, hour: s.sunHour });
 }
 
 /** Skip all transient playback frames; on pause/selection the settled share URL is written once. */
@@ -27,7 +28,8 @@ export function useSceneClock() {
       if (s.chooserOpen !== prev.chooserOpen || s.sunsetPlayback !== prev.sunsetPlayback ||
           s.lang !== prev.lang || s.activeProject !== prev.activeProject || s.selectedPlot !== prev.selectedPlot ||
           s.selectedAptId !== prev.selectedAptId || s.cameraPreset !== prev.cameraPreset || s.terrainMode !== prev.terrainMode ||
-          s.visualStyle !== prev.visualStyle || s.planMode !== prev.planMode || s.season !== prev.season || s.sunHour !== prev.sunHour) sync(s);
+          s.visualStyle !== prev.visualStyle || s.satelliteOverlay !== prev.satelliteOverlay ||
+          s.planMode !== prev.planMode || s.season !== prev.season || s.sunHour !== prev.sunHour) sync(s);
     });
   }, []);
   useEffect(() => {

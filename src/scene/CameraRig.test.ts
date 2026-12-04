@@ -4,10 +4,11 @@ import { act, createElement, forwardRef, useImperativeHandle } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { Mesh, Object3D, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
 import { OrbitControls } from 'three-stdlib';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { TerrainElevationIndex } from '../lib/terrainCollision';
 import { useAppStore } from '../store/useAppStore';
-import type { Project1961Data, SceneMetadata } from '../types';
+import type { NavigationAction, Project1961Data, SceneMetadata } from '../types';
 import { CameraRig } from './CameraRig';
 
 // Use a real camera and OrbitControls; only replace the renderer/frame scheduler.
@@ -99,6 +100,62 @@ it('eases a tap, continuously glides on a physical Hebrew-layout key, and stops 
   const input = host.appendChild(document.createElement('input'));
   key('keydown', 'KeyF', input); tick(40); key('keyup', 'KeyF', input);
   expect(camera.position.y).toBeCloseTo(paused, 8);
+});
+
+it.each([
+  ['forward','z',-1], ['back','z',1], ['left','x',-1], ['right','x',1],
+  ['rotateLeft','x',1], ['rotateRight','x',-1], ['altitudeUp','y',1], ['altitudeDown','y',-1],
+] as const)('eases a %s tap and glides in the same direction only while held', (action, axis, sign) => {
+  const orbit = action.startsWith('rotate');
+  const start = () => { camera.position.set(0,500,0); controls.target.set(0,490,-10); controls.update(); };
+  for (const hold of [false,true]) {
+    start();
+    const eye = camera.position.clone(), pivot = controls.target.clone();
+    const moved = () => sign*(camera.position[axis]-eye[axis]);
+    act(() => hold ? useAppStore.getState().setNavigationHeld(action,true) : useAppStore.getState().triggerCameraAction(action));
+    tick(); const first = moved();
+    expect(first).toBeGreaterThan(0);
+    tick(hold ? 20 : 100);
+    expect(moved()).toBeGreaterThan(first * 3);
+    if (orbit) {
+      expect(controls.target.distanceTo(pivot)).toBeLessThan(1e-8);
+      expect(camera.position.distanceTo(pivot)).toBeCloseTo(eye.distanceTo(pivot), 8);
+    } else {
+      expect(controls.target.clone().sub(pivot).distanceTo(camera.position.clone().sub(eye))).toBeLessThan(1e-8);
+    }
+    if (hold) act(() => useAppStore.getState().setNavigationHeld(action,false));
+    const end = camera.position.clone();
+    tick(30);
+    expect(camera.position.distanceTo(end)).toBeLessThan(1e-8);
+  }
+});
+
+it('holds Forward + Down across the shipped site seam into Mount Carmel without clipping a frame', async () => {
+  const loader = new GLTFLoader();
+  const shipped = new Map<string,Object3D>();
+  for (const [key,file] of [['site-proposed','site-proposed'],['terrain-regional','regional']]) {
+    const bytes = Uint8Array.from(readFileSync(resolve('public','data',`terrain-${file}.glb`)));
+    shipped.set(key, (await loader.parseAsync(bytes.buffer,'')).scene);
+  }
+  published = shipped;
+  const real = new TerrainElevationIndex(meta.terrain,'proposed',shipped);
+  act(() => root.render(createElement(CameraRig, { key: 'ridge', meta, p1961: project })));
+  camera.position.set(100, real.groundY(100,-110)+5, -110);
+  controls.target.set(160,camera.position.y-2,-110); controls.update();
+  const held = (action: NavigationAction, value: boolean) => useAppStore.getState().setNavigationHeld(action,value);
+  act(() => { held('forward',true); held('altitudeDown',true); });
+  let maxGround = 0;
+  tick(600, () => {
+    expect(camera.position.y).toBeGreaterThanOrEqual(real.cameraFloor(camera.position,controls.target)-1e-8);
+    expect(controls.target.y).toBeGreaterThanOrEqual(real.groundY(controls.target.x,controls.target.z)-1-1e-8);
+    maxGround = Math.max(maxGround, real.groundY(camera.position.x,camera.position.z));
+  });
+  expect(camera.position.x).toBeGreaterThan(meta.terrain.site_bounds_local[2]);
+  expect(maxGround).toBeGreaterThan(240);
+  act(() => { held('forward',false); held('altitudeDown',false); held('altitudeUp',true); });
+  camera.position.y = 1399; controls.target.y = 1397; controls.update();
+  tick(60, () => expect(camera.position.y).toBeLessThanOrEqual(1400));
+  expect(camera.position.y).toBe(1400);
 });
 
 it('keeps both balcony aspects on the exact dataset eye even when it is below the free-view floor', () => {
