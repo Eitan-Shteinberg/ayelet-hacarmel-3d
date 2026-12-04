@@ -9,6 +9,9 @@ export const MIN_SOLAR_HOUR = 5;
 export const MAX_SOLAR_HOUR = 21;
 export const SUNSET_PLAYBACK_MS = 12_000;
 
+// Marine haze is separate from the shorter land fog: the shore is already ~2.6 km from the site.
+export const seaHazeRange = (sunsetFactor: number) => [4200 - 400*sunsetFactor, 11900 - 400*sunsetFactor] as const;
+
 export interface SolarPosition3D {
   direction: [number, number, number]; // +east, +up, -north; including negative solar altitudes
   position: [number, number, number];
@@ -70,11 +73,11 @@ function smooth(lo: number, hi: number, x: number) {
 // [altitude, solar disc, zenith, horizon/fog], in display sRGB.
 const SKY = [
   [-12, 0x879fc8, 0x0e1831, 0x202c48],
-  [-5,  0xb7b8d9, 0x262d59, 0x595578],
-  [-2,  0xef946d, 0x414773, 0xa57988],
-  [0,   0xff9a62, 0x565f89, 0xe59a81],
-  [3,   0xffb173, 0x607eaa, 0xf3b599],
-  [9,   0xffcf97, 0x598ac0, 0xfcdbb5],
+  [-5,  0xb7b8d9, 0x1a2c56, 0x55517a],
+  [-2,  0xef9268, 0x314374, 0xa96e84],
+  [0,   0xff9958, 0x495f8b, 0xe48b6b],
+  [3,   0xffaf68, 0x5178aa, 0xf1a673],
+  [9,   0xffcf97, 0x5789c0, 0xf9d1a7],
   [22,  0xffe6c6, 0x4788c5, 0xd5e2e8],
   [65,  0xfff6e5, 0x377fc0, 0xcbe4f3],
 ] as const;

@@ -3,7 +3,8 @@ import unittest
 import numpy as np
 import trimesh
 
-from terrain_checks import Surface, check_grades, check_topology
+from marine_shelf import lower_offshore_grid, pin_shoreline, SEA_SURFACE_Y
+from terrain_checks import Surface, check_grades, check_marine, check_topology
 
 
 def grid(lo, hi, step, hole=False):
@@ -76,6 +77,35 @@ class TerrainChecksTests(unittest.TestCase):
         self.assertTrue(any("existing: excessive" in e for e in errors))
         self.assertTrue(any("collar: excessive" in e for e in errors))
         self.assertFalse(any("coarse:" in e for e in errors))
+
+    def test_shelf_meets_the_water_at_bends_without_lowering_a_low_land_cell(self):
+        axis = np.arange(-90., 91., 30.)
+        coast_x = np.array([-15., 15., 15., -15., -15., 15., -15.])
+        coast = np.column_stack((coast_x, axis))
+        dem = np.full((len(axis), len(axis)), 2., dtype=np.float32)
+        dem[1, 4] = 0.  # First land vertex; elevation alone is not an ocean mask.
+        wet = axis < coast_x[:, None]
+        dem[wet] = 0
+        shelf = lower_offshore_grid(dem, axis, coast_x)
+        np.testing.assert_array_equal(shelf[~wet], dem[~wet])
+        mesh = grid(-90, 90, 30)
+        mesh.vertices[:, 1] = shelf.ravel()
+        mesh.visual = trimesh.visual.TextureVisuals(uv=(mesh.vertices[:, [0, 2]]*[1, -1]+90)/180)
+        original = mesh.vertices.copy()
+        joined = pin_shoreline(mesh, axis, axis, coast_x)
+        np.testing.assert_array_equal(joined.vertices[:len(original)], original)
+        surface = Surface(joined)
+        metrics, errors = check_marine(surface, coast)
+        self.assertEqual(errors, [])
+        self.assertEqual((surface.bad_edges, metrics["shore_edges"]), (0, len(axis)-1))
+        self.assertAlmostEqual(surface.area2.sum()/2, 180**2)
+        n = np.linspace(axis[0], axis[-1], 181)
+        x = np.interp(n, axis, coast_x)
+        np.testing.assert_allclose(surface.heights.sample(x, n), SEA_SURFACE_Y, atol=1e-6)
+        np.testing.assert_allclose(surface.heights.sample(x-15, n), -3.4, atol=1e-5)
+        shallow = joined.copy()
+        shallow.vertices[np.flatnonzero(wet.ravel()), 1] = 0
+        self.assertTrue(any("too close" in e for e in check_marine(Surface(shallow), coast)[1]))
 
 
 if __name__ == "__main__":

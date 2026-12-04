@@ -36,7 +36,8 @@ export const SKY_GRADIENT = /* glsl */`
     return clamp(0.5 + 0.5 * dot(ray.xz, uSun.xz) / max(length(ray.xz) * length(uSun.xz), 0.001), 0.0, 1.0);
   }
   vec3 skyGradient(vec3 ray) {
-    vec3 horizon = mix(uHorizon, uTop, 0.68 * uSunset * (1.0 - sunward(ray)));
+    float warmSector = smoothstep(0.35, 1.0, sunward(ray));
+    vec3 horizon = mix(uHorizon, uTop, 0.78 * uSunset * (1.0 - warmSector));
     float falloff = (4.8 + 0.5 * uRayleigh) / (1.0 + 0.09 * uTurbidity);
     return mix(horizon, uTop, 1.0 - exp(-max(ray.y, 0.0) * falloff));
   }

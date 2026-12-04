@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import SunCalc from 'suncalc';
-import { computeSolarPosition, formatHour, getSeasonSolarPresets, SITE_LAT, SITE_LON } from './solar';
+import { computeSolarPosition, formatHour, getSeasonSolarPresets, seaHazeRange, SITE_LAT, SITE_LON } from './solar';
 import { decodeUrlState, encodeUrlState } from './geo';
 
 const dates = [
@@ -29,6 +29,18 @@ describe.each(dates)('$season local sunlight', ({ season, month, offset, set, du
     for (const hour of [presets.sunset, presets.dusk]) {
       expect(decodeUrlState(encodeUrlState({ season, hour })).hour).toBeCloseTo(hour, 4);
     }
+  });
+
+  it('keeps the balcony-to-shore water outside haze and most mid-distance water visible', () => {
+    const solar = computeSolarPosition(season, presets.sunset);
+    const [near, far] = seaHazeRange(solar.sunsetFactor);
+    const haze = (distance: number) => {
+      const t = Math.max(0, Math.min(1, (distance-near)/(far-near)));
+      return t*t*(3-2*t);
+    };
+    expect(haze(3500)).toBe(0);
+    expect(haze(6000)).toBeLessThan(0.20);
+    expect(haze(12000)).toBe(1);
   });
 
   it('fades direct/ambient light continuously while the disc warms, then lets twilight cool', () => {

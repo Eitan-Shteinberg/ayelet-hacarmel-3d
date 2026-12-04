@@ -23,6 +23,7 @@ import tifffile
 from section_controls import road_controls
 from terrain_fusion import MAX_SURVEY_EDGE_M, SurveyResiduals
 from terrain_surface import stitch_regional, rim_normals
+from marine_shelf import lower_offshore_grid, pin_shoreline
 from city_context import lower_city_roof_cells
 from roads import ROUNDABOUTS_LOCAL, CURB, road_surfaces, paint_roads, aerial_road_overlay
 
@@ -493,7 +494,10 @@ def regional_ground(
     rgb = cover["rgb"].astype(np.float32)
     classes = cover["classes"]
     nn, xx = np.meshgrid(ns, xs, indexing="ij")
-    z = RegularGridInterpolator((ns_reg, xs_reg), z_reg, bounds_error=False, fill_value=None)((nn, xx))
+    # The render-only shelf is not a land-cover input: preserve the original
+    # beach colors and slope mask using the water datum on the ocean side.
+    albedo_surface = np.where(xs_reg[None, :] < coast_x[:, None], 0., z_reg)
+    z = RegularGridInterpolator((ns_reg, xs_reg), albedo_surface, bounds_error=False, fill_value=None)((nn, xx))
     slope = np.hypot(*np.gradient(z, 10, 10))
     inland = xx - np.interp(ns, ns_reg, coast_x)[:, None]
     rock = np.clip((slope-0.18)/0.6, 0, 1) * np.isin(classes, [20, 30, 60])
@@ -605,7 +609,7 @@ def main() -> int:
     z_reg = lower_city_roof_cells(z_reg, xs_reg, ns_reg, osm_local,
                                   (SITE_X_MIN-30, SITE_N_MIN-30, SITE_X_MAX+30, SITE_N_MAX+30))
     coast_x = mapped_coast(xs_reg, ns_reg)
-    z_reg[XX_r < coast_x[:, None]] = 0
+    z_reg = lower_offshore_grid(z_reg, xs_reg, coast_x)
     np.savez_compressed(
         WORK / "terrain-grids.npz",
         xs_site=xs_site,
@@ -649,6 +653,7 @@ def main() -> int:
     mesh_exist = grid_to_trimesh(xs_site, ns_site, z_site_existing, texture_path=tex_exist)
     mesh_reg = stitch_regional(grid_to_trimesh(xs_reg, ns_reg, z_reg, texture_path=tex_reg),
                                xs_reg, ns_reg, xs_site, ns_site, z_site_existing)
+    mesh_reg = pin_shoreline(mesh_reg, xs_reg, ns_reg, coast_x)
     mesh_rb = build_roundabout_islands_mesh(z_site_proposed, xs_site, ns_site)
 
     out_prop = OUT_DATA / "terrain-site-proposed.glb"

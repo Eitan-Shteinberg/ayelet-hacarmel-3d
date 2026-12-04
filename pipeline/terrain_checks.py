@@ -16,6 +16,7 @@ import tifffile
 import trimesh
 
 from city_context import lower_city_roof_cells
+from marine_shelf import lower_offshore_grid, SEA_SURFACE_Y
 from terrain_surface import MeshHeights
 
 
@@ -27,7 +28,7 @@ PROFILE_N = np.arange(50, 261, 30)
 # Rise/run, not adjacent array entries: 5.4 m / 3 m natural, 6 m / 3 m
 # engineered (roads, parking and retaining slopes), 30 m / 30 m GLO-30.
 # Irregular collar faces get the natural-site limit at their true spacing.
-GRADE_LIMIT = {"existing": 1.8, "proposed": 2.0, "coarse": 1.0, "collar": 1.8}
+GRADE_LIMIT = {"existing": 1.8, "proposed": 2.0, "coarse": 1.0, "collar": 1.8, "shore": 1.0}
 TIN_EDGE_M, FEATHER_M = 75., 100.
 DEM_EPS_M = 0.02
 
@@ -88,9 +89,9 @@ class Surface:
         return knots[(knots >= lo) & (knots <= hi)]
 
 
-def _regular_rim(segments, side, spacing):
+def _regular_rim(segments, side, spacing, extra=()):
     _, _, lo, hi, _ = side
-    stations = np.arange(lo, hi + spacing / 2, spacing)
+    stations = np.unique(np.r_[np.arange(lo, hi + spacing / 2, spacing), extra])
     return np.array_equal(segments[:, :, 0], np.column_stack([stations[:-1], stations[1:]]))
 
 
@@ -102,7 +103,7 @@ def _overlap_area(surface, box):
     return float(shapely.area(clipped).sum())
 
 
-def check_topology(sites, region, site_box, region_box, site_step, region_step):
+def check_topology(sites, region, site_box, region_box, site_step, region_step, coast=None):
     """Oriented incidence checks the entire collar, including its coarse interface."""
     errors, seams = [], {}
     def area(box):
@@ -118,7 +119,8 @@ def check_topology(sites, region, site_box, region_box, site_step, region_step):
     for name, side in _sides(region_box).items():
         outer = region.segments(side)
         outer_count += len(outer)
-        if not _regular_rim(outer, side, region_step):
+        extra = [coast[0 if name == "south" else -1, 0]] if coast is not None and name in ("south", "north") else ()
+        if not _regular_rim(outer, side, region_step, extra):
             errors.append(f"regional {name}: incomplete outer coarse boundary")
     inner_count = 0
     site_counts = {k: 0 for k in sites}
@@ -185,12 +187,16 @@ def _increments(surface, face_mask, site=False):
     return result
 
 
-def check_grades(sites, region, region_box=REGION, step=REG_STEP):
+def check_grades(sites, region, region_box=REGION, step=REG_STEP, coast=None):
     tri = region.v[region.f, :2]
     lattice = ((tri - region_box[:2]) % step == 0).all(axis=(1, 2))
     coarse = lattice & (np.ptp(tri, axis=1) == step).all(axis=1)
     metrics = {k: _increments(site, slice(None), site=True) for k, site in sites.items()}
-    metrics.update(coarse=_increments(region, coarse), collar=_increments(region, ~coarse))
+    shore = np.zeros(len(tri), dtype=bool)
+    if coast is not None:
+        shore = ~coarse & np.any(tri[:, :, 0] == np.interp(tri[:, :, 1], coast[:, 1], coast[:, 0]), axis=1)
+        metrics["shore"] = _increments(region, shore)
+    metrics.update(coarse=_increments(region, coarse), collar=_increments(region, ~coarse & ~shore))
     errors = []
     for label, site in sites.items():
         xy = site.v[:, :2]
@@ -203,6 +209,42 @@ def check_grades(sites, region, region_box=REGION, step=REG_STEP):
         elif max(m["max_edge_grade"], m["max_face_grade"]) > GRADE_LIMIT[k]:
             errors.append(f"{k}: excessive rise/run (edge {m['max_edge_grade']:.3f}, "
                           f"face {m['max_face_grade']:.3f}, limit {GRADE_LIMIT[k]:.2f})")
+    return metrics, errors
+
+
+def check_marine(region, coast):
+    """Audit the exported triangles against the water strip, even without source caches."""
+    x, n, z = region.v.T
+    offshore = np.interp(n, coast[:, 1], coast[:, 0]) - x
+    distances = offshore[region.f]
+    submerged, deep = offshore > 0, offshore > REG_STEP/2
+    if not deep.any():
+        return {}, ["Regional mesh has no offshore shelf beyond 15 m"]
+    shore = np.flatnonzero(offshore == 0)
+    vertex_ids = {tuple(region.v[i, :2]): i for i in shore}
+    ids = [vertex_ids.get(tuple(p), -1) for p in coast]
+    expected = {tuple(sorted(pair)) for pair in zip(ids[:-1], ids[1:])}
+    actual = {tuple(edge) for edge in region.edges[(offshore[region.edges] == 0).all(axis=1)]}
+    # Extremum on a clipped planar face is either an original vertex or
+    # an edge's intersection with the 15 m offshore line (including bends).
+    e0, e1 = region.edges.T
+    cut = (offshore[e0]-15)*(offshore[e1]-15) < 0
+    i, j = e0[cut], e1[cut]
+    cross_z = z[i] + (z[j]-z[i])*(15-offshore[i])/(offshore[j]-offshore[i])
+    max_surface = np.max(np.r_[cross_z, z[offshore >= 15]])
+    # Check that *edges*, not just isolated points, follow the sea's eastern boundary.
+    metrics = {"ocean_vertices": int(submerged.sum()), "beyond_15m_vertices": int(deep.sum()),
+               "seabed_range_m": [float(z[submerged].min()), float(z[submerged].max())],
+               "max_vertex_beyond_15m_m": float(z[deep].max()), "max_surface_from_15m_m": float(max_surface),
+               "min_water_clearance_from_15m_m": float(SEA_SURFACE_Y-max_surface),
+               "shore_edges": len(expected & actual), "expected_shore_edges": len(coast)-1,
+               "straddling_faces": int(((distances.min(axis=1) < 0) & (distances.max(axis=1) > 0)).sum()),
+               "shore_error_m": float(np.max(abs(z[shore]-SEA_SURFACE_Y))) if len(shore) else None}
+    errors = []
+    if metrics["max_vertex_beyond_15m_m"] > -2.5 or max_surface > -2.5 or z[submerged].max() > -2.5:
+        errors.append("Offshore terrain is too close to the rendered water; require seabed <= -2.5 m")
+    if -1 in ids or expected != actual or metrics["straddling_faces"] or metrics["shore_error_m"] is None or metrics["shore_error_m"] > 1e-5:
+        errors.append("Beach triangles must share every mapped coastline edge with the +0.05 m water strip")
     return metrics, errors
 
 
@@ -232,8 +274,9 @@ def _background(work, xy, clip, tf):
         ocean = page.asarray()[np.rint((north-lat)/sy).astype(int), np.rint((lon-west)/sx).astype(int)] == 1
     if not ocean[:, 0].all() or not (~ocean).any(axis=1).all():
         raise ValueError("no mapped western coastline on a GLO-30 transect")
-    sea = np.arange(len(xs))[None, :] < np.argmax(~ocean, axis=1)[:, None]
-    city[sea] = 0
+    land = np.argmax(~ocean, axis=1)
+    coast_x = (xs[land-1] + xs[land]) * .5
+    city = lower_offshore_grid(city, xs, coast_x)
     x, n = xy.T
     source = _sample_dem(clip, tf, x, n)
     background = np.where(source < .25, 0., source)
@@ -241,6 +284,7 @@ def _background(work, xy, clip, tf):
     on_grid = (ij == np.rint(ij)).all(axis=1)
     i, j = ij[on_grid].astype(int).T
     background[on_grid] = city[j, i]
+    background[(x == np.interp(n, ns, coast_x)) & np.isin(n, ns)] = SEA_SURFACE_Y
     return source, background
 
 
@@ -346,15 +390,22 @@ def validate_terrain(data_dir, work_dir, revision=None):
             meshes[name] = Surface(trimesh.load(source, file_type="glb", force="mesh", process=False))
     except ValueError as exc:
         return {"errors": [f"{name}: {exc}"]}
+    metadata = (subprocess.check_output(["git", "show", f"{revision}:public/data/scene-metadata.json"], cwd=ROOT)
+                if revision else (data_dir / "scene-metadata.json").read_bytes())
+    coast = np.asarray(json.loads(metadata)["terrain"]["coastline_local_en"])
+    if not np.array_equal(coast[:, 1], np.arange(REGION[1], REGION[3]+1, REG_STEP)):
+        return {"errors": ["Coastline does not cover the regional transects"]}
     reg = meshes.pop("regional")
-    seams, overlap, errors = check_topology(meshes, reg, SITE, REGION, SITE_STEP, REG_STEP)
-    grades, grade_errors = check_grades(meshes, reg)
+    seams, overlap, errors = check_topology(meshes, reg, SITE, REGION, SITE_STEP, REG_STEP, coast)
+    grades, grade_errors = check_grades(meshes, reg, coast=coast)
+    marine, marine_errors = check_marine(reg, coast)
     sources, source_errors = check_sources(work_dir, meshes["existing"], reg)
     profile = reg.heights.sample(340., PROFILE_N)
     if not np.isfinite(profile).all():
         errors.append("Regional mesh does not cover the complete eastern profile")
     return {"seams": seams, "regional_site_overlap_m2": overlap, "increments": grades,
-            "east_profile_m": profile.tolist(), "sources": sources, "errors": errors + grade_errors + source_errors}
+            "east_profile_m": profile.tolist(), "sources": sources, "marine": marine,
+            "errors": errors + grade_errors + source_errors + marine_errors}
 
 
 def print_report(result):

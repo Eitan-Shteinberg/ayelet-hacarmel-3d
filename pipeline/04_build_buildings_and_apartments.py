@@ -1408,8 +1408,8 @@ def main() -> int:
                 "confidence": "context_dem",
                 "source": "Copernicus DEM GLO-30 (N32_E034 COG, ~30 m DSM, EGM2008)",
                 "url": "https://registry.opendata.aws/copernicus-dem/",
-                "notes_en": "Regional surface from GLO-30; approximate shoreline from its water-body mask (ocean class 1). Rays target nearshore water, not the horizon; foliage and unmapped buildings are not tested.",
-                "notes_he": "פני השטח האזוריים לפי GLO-30, וקו החוף המקורב לפי סיווג ים במסכת המים שלו. הקרניים נבדקות עד למים סמוך לחוף, לא עד האופק; צמחייה ומבנים שלא מופו אינם נבדקים.",
+                "notes_en": "Regional land from GLO-30; approximate shoreline from its water-body mask (ocean class 1). The submerged shelf is for rendering, not measured bathymetry. Rays target nearshore water, not the horizon; foliage and unmapped buildings are not tested.",
+                "notes_he": "פני היבשה לפי GLO-30 וקו החוף המקורב לפי סיווג ים במסכת המים שלו. קרקעית הים להמחשה בלבד, לא מדידת עומק. הקרניים נבדקות עד למים סמוך לחוף, לא עד האופק; צמחייה ומבנים שלא מופו אינם נבדקים.",
             },
             {
                 "layer_he": "צורת המבנים המדורגים, גגות קשתיים וכניסות (נספח בינוי 2019)",

@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { SEA_SURFACE_Y, type Coast } from '../lib/coast';
-import type { SolarPosition3D } from '../lib/solar';
-import { SKY_GRADIENT, setSolarUniforms, solarFogRange, solarUniforms } from './SolarAtmosphere';
+import { seaHazeRange, type SolarPosition3D } from '../lib/solar';
+import { SKY_GRADIENT, setSolarUniforms, solarUniforms } from './SolarAtmosphere';
 
 const fragmentShader = /* glsl */`
   ${SKY_GRADIENT}
@@ -57,7 +57,9 @@ const fragmentShader = /* glsl */`
     water *= mix(1.0, 0.06, uDusk) * (0.72 + 0.28 * max(dot(N, uSun), 0.0) * direct);
 
     float fresnel = 0.025 + 0.82 * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0);
-    vec3 reflectedSky = mix(skyGradient(R), uTop, 0.24);
+    // Keep skylight blue outside the sun path; the two directional lobes below carry the gold.
+    float upperSky = mix(0.24, mix(0.70, 0.38, pow(sunward(R), 12.0)), uSunset);
+    vec3 reflectedSky = mix(skyGradient(R), uTop, upperSky);
     vec3 col = mix(water, reflectedSky * 0.76, fresnel);
 
     // Unresolved facets give a broad sheen; resolved normals put pin glints
@@ -132,6 +134,7 @@ export function MediterraneanSea({ solar, coast, regionalWest }: {
   }), [chart]);
   const material = useMemo(() => new THREE.ShaderMaterial({
     uniforms, fragmentShader,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     vertexShader: /* glsl */`
       attribute float offshore;
       varying float vOffshore;
@@ -146,7 +149,7 @@ export function MediterraneanSea({ solar, coast, regionalWest }: {
   }), [uniforms]);
   useLayoutEffect(() => {
     setSolarUniforms(uniforms, solar);
-    uniforms.uFogRange.value.set(...solarFogRange(solar.sunsetFactor));
+    uniforms.uFogRange.value.set(...seaHazeRange(solar.sunsetFactor));
   }, [uniforms, solar]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   useEffect(() => () => material.dispose(), [material]);

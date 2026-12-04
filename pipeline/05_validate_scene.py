@@ -191,10 +191,8 @@ def main() -> int:
     terrain_checks = validate_terrain(OUT_DATA, ROOT / "pipeline" / "work")
     print_terrain_report(terrain_checks)
     errors.extend(terrain_checks["errors"])
-    regional = trimesh.load(OUT_DATA / "terrain-regional.glb", force="mesh", process=False).vertices
-    west_sea_z = float(regional[regional[:, 0] == regional[:, 0].min(), 1].mean())
-    if west_sea_z > 0.5:
-        errors.append(f"Western regional edge should reach sea level (~0m), got {west_sea_z:.2f}m")
+    if terrain_checks.get("marine"):
+        print("Mediterranean seabed and shoreline:", terrain_checks["marine"])
 
     # Validate what ships, not just the intermediate elevation metadata.
     crowns = meta["terrain"]["proposed_stats"]["section_road_crowns"]
@@ -319,7 +317,6 @@ def main() -> int:
     print(f"  Crown-clearance violations: {plants['violations']} (full source masks: {plants['full_source_masks']})")
     print(f"  Georef RMS: sheet1=({meta['georeferencing']['sheet_1']['rms_e_m']}m, {meta['georeferencing']['sheet_1']['rms_n_m']}m), "
           f"sheet2=({meta['georeferencing']['sheet_2']['rms_e_m']}m, {meta['georeferencing']['sheet_2']['rms_n_m']}m)")
-    print(f"  West horizon elevation: {west_sea_z:.2f} m (Mediterranean Sea)")
     print(f"  Roads: {len(crowns)} section controls, {len(islands)//2} rings, {sum(map(len, bearings))} approaches; ground seam MAE {seam_error:.2f}/255")
     print(f"  Aerial overlay: {len(stations)} readable zebra crossings at {descriptor['pixel_size_m']:.2f} m/px")
 
