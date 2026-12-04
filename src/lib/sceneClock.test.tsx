@@ -70,18 +70,23 @@ it('manual changes stop the sweep, and changing seasons keeps a selected sunset 
   expect(get().sunHour).toBe(15.75);
 });
 
-it('keeps the address bar and copied link in sync with the saved imagery preference, even in zoning', () => {
+it('keeps Nearby and imagery opt-outs in sync in the address bar and copied link, even in zoning', () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('localStorage',{setItem:vi.fn()});
   useAppStore.setState({ chooserOpen: false });
   const clock = createRoot(document.createElement('div'));
   try {
     act(() => clock.render(<Clock />));
     const state = useAppStore.getState;
+    act(() => state().setNearbyEnabled(false));
+    expect(new URLSearchParams(location.search).get('nearby')).toBe('0');
+    expect(shareQuery(state())).toBe(location.search);
     act(() => { state().setSatelliteOverlay(false); state().setVisualStyle('zoning'); });
     expect(new URLSearchParams(location.search).get('sat')).toBe('0');
     expect(shareQuery(state())).toBe(location.search);
-    act(() => { state().setVisualStyle('concept'); state().setSatelliteOverlay(true); });
+    act(() => { state().setVisualStyle('concept'); state().setSatelliteOverlay(true); state().setNearbyEnabled(true); });
     expect(new URLSearchParams(location.search).has('sat')).toBe(false);
+    expect(new URLSearchParams(location.search).has('nearby')).toBe(false);
     expect(shareQuery(state())).toBe(location.search);
   } finally { act(() => clock.unmount()); }
 });

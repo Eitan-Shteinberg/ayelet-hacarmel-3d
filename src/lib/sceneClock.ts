@@ -4,17 +4,17 @@ import { useAppStore } from '../store/useAppStore';
 
 type SceneState = ReturnType<typeof useAppStore.getState>;
 
-export function shareQuery(s: SceneState, includeNearby = false) {
+export function shareQuery(s: SceneState) {
   return encodeUrlState({ lang: s.lang, project: s.activeProject, plot: s.selectedPlot, apt: s.selectedAptId,
     view: s.cameraPreset, terrain: s.terrainMode, style: s.visualStyle, satelliteOverlay: s.satelliteOverlay,
     plan: s.planMode, season: s.season, hour: s.sunHour, visibilityMode: s.visibilityMode,
-    nearbyEnabled: includeNearby && s.nearbyEnabled });
+    nearbyEnabled: s.nearbyEnabled });
 }
 
 /** Skip all transient playback frames; on pause/selection the settled share URL is written once. */
 export function syncShareUrl(s: SceneState, location: Location, history: History) {
   if (s.chooserOpen || s.sunsetPlayback === 'playing') return;
-  const search = shareQuery(s, new URLSearchParams(location.search).get('nearby') === '1');
+  const search = shareQuery(s);
   if (search !== location.search) history.replaceState(history.state, '', location.pathname + search + location.hash);
 }
 

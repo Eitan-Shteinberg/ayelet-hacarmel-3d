@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { expect, it } from 'vitest';
-import { layoutNearby, nearbyCandidates, NearbyRoadIndex, type PlacedLabel } from './nearbyLabels';
+import { labelRect, layoutNearby, nearbyCandidates, NearbyRoadIndex, type PlacedLabel } from './nearbyLabels';
 import type { ExistingPlace, LocalEN, NearbyDirectory, PlannedPlace } from './nearby';
 
 const place = (id: string,kind: ExistingPlace['kind'],pos_local: LocalEN): ExistingPlace => ({
@@ -72,6 +72,19 @@ it('uses visible GIS anchors within street zoom/range, skips behind-camera and o
 
 const badge = (id: string,x: number,distance=300,kind: PlacedLabel['kind']='street'): PlacedLabel =>
   ({id,kind,x,y:120,width:50,height:25,world:new Vector3(),distance});
+
+it('retains a visible street anchor across adjacent segments, but not after it leaves the viewport', () => {
+  const data = directory([{...named,road_anchor:[[0,300,0],[0,410,0]]}]);
+  const roads = new NearbyRoadIndex(data), camera = new PerspectiveCamera(65,1.3,.1,10000);
+  const farther = {...badge('named',250),world:new Vector3(0,2.2,-410)};
+  const previous = new Map([['named',farther]]);
+  const chosen = () => nearbyCandidates(data,roads,camera,() => 0,500,400,false,400,'all',null,null,previous)[0];
+  camera.position.set(0,60,0); camera.lookAt(farther.world); camera.updateMatrixWorld();
+  expect(chosen().world.equals(farther.world)).toBe(true);
+  camera.position.set(0,60,-355); camera.lookAt(0,2.2,-300); camera.updateMatrixWorld();
+  expect(chosen().world.z).toBe(-300);
+});
+
 it('keeps stable overlap winners, notifies caps only after clipping/HUD/occlusion, and reserves civic precedence', () => {
   const original = badge('old',90,108), close = badge('new',91,101);
   const previous = new Map([[original.id,original]]);
@@ -80,6 +93,11 @@ it('keeps stable overlap winners, notifies caps only after clipping/HUD/occlusio
       [{left:135,right:225,top:85,bottom:140}],c => c.id!=='blocked',true).keys()];
   expect(arranged([close,original],true,null,null)).toEqual(['old']);
   expect(arranged([close,{...original,distance:135}],true,null,null)).toEqual(['new']);
+  const moving = (clear: (p: PlacedLabel) => boolean) => [...layoutNearby([close,{...original,distance:135}],1200,400,true,
+    null,null,previous,[],clear,true,true).keys()];
+  expect(moving(() => true)).toEqual(['old']);
+  expect(moving(p => p.id !== 'old')).toEqual(['new']);
+  expect(labelRect(original)).toEqual({left:65, right:115, top:107.5, bottom:132.5});
   const several = [original,close,badge('edge',10),badge('hud',195),badge('blocked',310),
     badge('civic',405,900,'landmark'),badge('gate',485,1000,'entrance'),badge('pin',570,1100),
     ...[660,750,840,930,1020].map((x,i)=>badge(`s${i}`,x,150+i))];

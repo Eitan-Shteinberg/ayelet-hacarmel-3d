@@ -5,7 +5,7 @@ import { useNearbyDirectory } from './useNearbyDirectory';
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-it('does not fetch while disabled and surfaces a bad response without losing the retry action', async () => {
+it('waits for label eligibility, not guide opening, and allows retry after a bad response', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
   const fetcher = vi.fn().mockResolvedValueOnce(new Response('',{status:503}))
     .mockResolvedValueOnce(new Response('{"items":[]}'));
@@ -21,6 +21,7 @@ it('does not fetch while disabled and surfaces a bad response without losing the
     expect(fetcher).not.toHaveBeenCalled();
     await act(async () => root.render(h(Loader,{enabled:true})));
     expect(host.textContent).toBe('error'); expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0][0]).toMatch(/local-wayfinding\.json$/);
     await act(async () => host.querySelector('button')!.click());
     expect(host.textContent).toBe('error'); expect(fetcher).toHaveBeenCalledTimes(2);
     expect(warn.mock.calls[0][1].message).toContain('503');

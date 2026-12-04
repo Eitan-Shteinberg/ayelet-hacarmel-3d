@@ -8,6 +8,8 @@ import type { ExistingPlace, NearbyDirectory } from '../lib/nearby';
 import { useAppStore } from '../store/useAppStore';
 import type { SceneMetadata } from '../types';
 import { NearbyProjector } from './NearbyProjector';
+import { NearbyLabelDepth } from './nearbyOcclusion';
+import { SEA_SURFACE_Y } from '../lib/coast';
 
 type Frame = {camera: PerspectiveCamera; clock:{elapsedTime:number}; controls:{target:Vector3};
   size:{width:number;height:number;left:number;top:number}};
@@ -31,7 +33,7 @@ it('projects into ordinary DOM, honors HUD and plot rectangles, and activates on
   const ground = new PlaneGeometry(400,400).rotateX(-Math.PI/2);
   roots = new Map([['site-proposed',new Mesh(ground)],['terrain-regional',new Mesh(ground)]]);
   const camera = new PerspectiveCamera(65,1.5,.1,1200);
-  const target = new Vector3(0,4,-80);
+  const target = new Vector3(0,SEA_SURFACE_Y+4,-80);
   camera.position.set(0,35,0); camera.lookAt(target);
   const host = document.body.appendChild(document.createElement('div')), root = createRoot(host);
   const labelRefs = {current:new Map<string,HTMLButtonElement>()}, plotBadgeRefs = {current:new Map<string,HTMLDivElement>()};
@@ -45,12 +47,20 @@ it('projects into ordinary DOM, honors HUD and plot rectangles, and activates on
   const rect = () => DOMRect.fromRect ? DOMRect.fromRect({x:280,y:165,width:40,height:30}) :
     new DOMRect(280,165,40,30);
   try {
+    const depth = vi.spyOn(NearbyLabelDepth.prototype,'hidesLabel');
     render();
     const el = labelRefs.current.get('park')!;
     expect(el.parentElement?.parentElement).toBe(host); expect(labelRefs.current.has('away')).toBe(false);
     Object.defineProperties(el,{offsetWidth:{get:()=>90},offsetHeight:{get:()=>32}});
     expect(el.tabIndex).toBe(-1); tick();
     expect(el.getAttribute('aria-hidden')).toBe('false'); expect(el.tabIndex).toBe(0);
+    expect(el.style.transform).toBe('translate3d(255.0px,184.0px,0)');
+    const checked = depth.mock.calls.length;
+    camera.lookAt(0,35,20); state.clock.elapsedTime+=.02; act(() => nextFrame(state));
+    expect(el.tabIndex).toBe(-1);
+    camera.lookAt(target); state.clock.elapsedTime+=.02; act(() => nextFrame(state));
+    expect(el.tabIndex).toBe(0);
+    expect(depth.mock.calls.length).toBe(checked); // Clip/reenter on paint-only frames.
     const initialPose = camera.position.clone();
     act(() => el.focus()); expect(useAppStore.getState().hoveredPlaceId).toBe('park');
     act(() => el.click());
@@ -71,9 +81,10 @@ it('projects into ordinary DOM, honors HUD and plot rectangles, and activates on
     camera.lookAt(0,35,20); tick(); expect(el.getAttribute('aria-hidden')).toBe('true');
     act(() => useAppStore.getState().setNearbyFilter('street')); expect(labelRefs.current.size).toBe(0);
     act(() => useAppStore.getState().setNearbyFilter('all'));
-    for (const patch of [{cameraPreset:'balcony_east' as const},{sectionEnabled:true},
-      {sunsetPlayback:'playing' as const},{sunHour:22},{chooserOpen:true},{nearbyEnabled:false}]) {
-      act(() => useAppStore.setState({nearbyEnabled:true,cameraPreset:'overview',chooserOpen:false,sectionEnabled:false,
+    for (const patch of [{cameraPreset:'balcony_east' as const},{cameraPreset:'balcony_west' as const},
+      {sectionEnabled:true},{cameraPreset:'section' as const},{sunsetPlayback:'playing' as const},
+      {sunHour:22},{chooserOpen:true},{provenanceOpen:true},{nearbyEnabled:false}]) {
+      act(() => useAppStore.setState({nearbyEnabled:true,cameraPreset:'overview',chooserOpen:false,provenanceOpen:false,sectionEnabled:false,
         sunsetPlayback:'idle',sunHour:12,...patch}));
       expect(labelRefs.current.size).toBe(0);
     }

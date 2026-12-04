@@ -167,10 +167,7 @@ export function LayersTab() {
       <div className="rounded-xl bg-slate-900/70 border border-slate-700/80 px-3 text-xs">
         <label className="flex items-center justify-between min-h-11 cursor-pointer">
           {lang === 'he' ? 'מקומות ורחובות בסביבה' : 'Nearby places & streets'}
-          <input type="checkbox" checked={nearby} onChange={event => {
-            if (event.target.checked && allowed) openNearby('tools');
-            else setNearby(event.target.checked);
-          }} />
+          <input type="checkbox" checked={nearby} onChange={event => setNearby(event.target.checked)} />
         </label>
         {nearby && allowed && <button type="button" className="min-h-11 underline" onClick={() => openNearby('tools')}>
           {lang === 'he' ? 'פתיחת מדריך הסביבה' : 'Open Nearby guide'}</button>}

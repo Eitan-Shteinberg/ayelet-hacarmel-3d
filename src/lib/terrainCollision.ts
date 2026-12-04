@@ -184,6 +184,19 @@ export class TerrainElevationIndex {
     return near < mid ? near : this.clearTo(eye, dx, dy, dz, mid, hi);
   }
 
+  /** Display-only test for a Nearby badge. Use the same triangle bins as the camera guard. */
+  hidesNearbyLabel(eye: Vector3, anchor: Vector3) {
+    const dx = anchor.x-eye.x, dy = anchor.y-eye.y, dz = anchor.z-eye.z;
+    const length = Math.hypot(dx,dy,dz);
+    if (length === 0) return false;
+    const ux = dx/length, uy = dy/length, uz = dz/length;
+    for (let lo=0; lo<length; lo+=24) {
+      const hi = Math.min(lo+24,length);
+      if (this.clearTo(eye,ux,uy,uz,lo,hi) < hi) return true;
+    }
+    return false;
+  }
+
   fitPivot(eye: Vector3, pivot: Vector3, recoverTo: number) {
     const dx = pivot.x-eye.x, dy = pivot.y-eye.y, dz = pivot.z-eye.z;
     const range = Math.hypot(dx,dy,dz);

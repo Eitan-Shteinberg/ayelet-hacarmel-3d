@@ -74,6 +74,14 @@ describe('EPSG:2039 <-> Three.js coordinate transforms', () => {
     expect(decodeUrlState('?sat=maybe')).not.toHaveProperty('satelliteOverlay');
   });
 
+  it('shares disabled Nearby labels explicitly and accepts legacy enabled links', () => {
+    expect(encodeUrlState({nearbyEnabled:false})).toBe('?nearby=0');
+    expect(decodeUrlState('?nearby=0')).toEqual({nearbyEnabled:false});
+    expect(decodeUrlState('?nearby=1')).toEqual({nearbyEnabled:true});
+    expect(encodeUrlState({nearbyEnabled:true})).toBe('');
+    expect(decodeUrlState('?nearby=no')).not.toHaveProperty('nearbyEnabled');
+  });
+
   it('keeps the baked surface while either required texture is missing; existing ground never draws proposed roads', () => {
     const baked = new Texture(), photo = new Texture(), roads = new Texture(), detail = new Texture();
     const offline = { color: baked, roads: null, detail: null };

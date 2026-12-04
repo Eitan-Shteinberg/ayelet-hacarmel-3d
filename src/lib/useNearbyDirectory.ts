@@ -84,7 +84,7 @@ async function fetchLocal(name: string, signal: AbortSignal): Promise<unknown> {
   return response.json();
 }
 
-/** Successful local data survives closing the panel. Nothing is requested before opt-in. */
+/** Load on the first eligible view, independently of opening the guide. */
 export function useNearbyDirectory(enabled: boolean) {
   const [state, setState] = useState<NearbyLoadState>({status:'idle'});
   const [attempt, setAttempt] = useState(0);

@@ -126,10 +126,10 @@ export function nearbyCandidates(directory: NearbyDirectory, roads: NearbyRoadIn
       const world = new Vector3(e,Math.max(ground,y ?? ground)+(p.kind === 'street' ? 2.2 : 4),-n);
       const distance = eye.distanceTo(world);
       if (p.kind === 'street' && distance>STREET_RANGE) return;
-      const score = distance - (old?.world.equals(world) ? 40 : 0);
-      if (score >= bestScore) return;
       const screen = projectLabel(world,camera,width,height);
-      if (screen) { bestScore=score; best={id:p.id,kind:p.kind,world,distance,...screen}; }
+      if (!screen || (old && !labelFits(screen.x, screen.y, old.width, old.height, width, height))) return;
+      const score = distance - (old?.world.equals(world) ? 150 : 0);
+      if (score < bestScore) { bestScore=score; best={id:p.id,kind:p.kind,world,distance,...screen}; }
     };
     if (low && street && p.id === street.id) consider(...street.pos);
     else if (p.kind === 'street' && p.road_anchor?.length)
@@ -141,7 +141,10 @@ export function nearbyCandidates(directory: NearbyDirectory, roads: NearbyRoadIn
 }
 
 export function labelRect(c: PlacedLabel): LabelRect {
-  return {left:c.x-c.width/2,right:c.x+c.width/2,top:c.y-c.height,bottom:c.y};
+  return {left:c.x-c.width/2,right:c.x+c.width/2,top:c.y-c.height/2,bottom:c.y+c.height/2};
+}
+export function labelFits(x: number,y: number,w: number,h: number,width: number,height: number) {
+  return x-w/2>=4 && y-h/2>=4 && x+w/2<=width-4 && y+h/2<=height-4;
 }
 function overlaps(a: LabelRect, b: LabelRect, pad: number) {
   return a.left<b.right+pad && a.right>b.left-pad && a.top<b.bottom+pad && a.bottom>b.top-pad;
@@ -150,11 +153,13 @@ function overlaps(a: LabelRect, b: LabelRect, pad: number) {
 /** Pinned/hovered items still obey every visibility rule. At most one extra badge, even when both differ. */
 export function layoutNearby(labels: PlacedLabel[], width: number, height: number, mobile: boolean,
   selected: string | null, hovered: string | null, previous: ReadonlyMap<string, PlacedLabel>,
-  reserved: LabelRect[], clear: (label: PlacedLabel) => boolean, overview: boolean) {
+  reserved: LabelRect[], clear: (label: PlacedLabel) => boolean, overview: boolean, keepIncumbents = false) {
   const focus = (id: string) => id===selected ? 0 : id===hovered ? 1 : 2;
   const civic = (p: PlacedLabel) => overview && (p.kind === 'entrance' || p.kind === 'landmark') ? 0 : 1;
   const score = (p: PlacedLabel) => p.distance * (previous.has(p.id) ? .85 : 1);
-  labels.sort((a,b) => focus(a.id)-focus(b.id) || civic(a)-civic(b) || score(a)-score(b) || a.id.localeCompare(b.id));
+  labels.sort((a,b) => focus(a.id)-focus(b.id) ||
+    (keepIncumbents ? Number(previous.has(b.id))-Number(previous.has(a.id)) : 0) ||
+    civic(a)-civic(b) || score(a)-score(b) || a.id.localeCompare(b.id));
   const visible = new Map<string, PlacedLabel>(), occupied: LabelRect[] = [];
   let extra = 0;
   for (const c of labels) {

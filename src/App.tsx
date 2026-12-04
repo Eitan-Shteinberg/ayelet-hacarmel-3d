@@ -162,7 +162,7 @@ export function App() {
     const state = useAppStore.getState();
     if (state.sunsetPlayback === 'playing') state.toggleSunsetPlayback();
     const url = new URL(window.location.href);
-    url.search = shareQuery(useAppStore.getState(),true);
+    url.search = shareQuery(useAppStore.getState());
     if (!navigator.clipboard) return false;
     try { await navigator.clipboard.writeText(url.href); return true; }
     catch (err) { console.warn('Could not copy scene link', err); return false; }

@@ -1,5 +1,6 @@
 import { BackSide, Box3, DoubleSide, InstancedMesh, Matrix4, Mesh, Ray, Vector3,
   type BufferGeometry, type Material, type Object3D } from 'three';
+import type { TerrainElevationIndex } from '../lib/terrainCollision';
 
 // Bound work on the *displayed anchors*, not the whole directory or the pointer.
 // Boxes are only a broad phase; only an actual opaque triangle hides a badge.
@@ -68,11 +69,12 @@ export class NearbyLabelDepth {
   private work = 0;
   private end = new Vector3();
 
-  constructor(private roots: ReadonlyMap<string,Object3D>) {}
+  constructor(private roots: ReadonlyMap<string,Object3D>, private terrain: Pick<TerrainElevationIndex,'hidesNearbyLabel'>) {}
 
   private prepare() {
     const entries: NonNullable<typeof this.meshes> = [];
-    for (const root of this.roots.values()) {
+    for (const [key,root] of this.roots) {
+      if (key.startsWith('site-') || key === 'terrain-regional' || key === 'terrain-carmel-crest') continue;
       root.updateWorldMatrix(true,true);
       root.traverseVisible(obj => {
         if (!(obj instanceof Mesh) || obj.userData.sightlineOccluder === false) return;
@@ -99,7 +101,7 @@ export class NearbyLabelDepth {
       if (!seg.reaches(block.bounds)) continue;
       const end = Math.min(block.end,g.drawRange.start+g.drawRange.count);
       for (let i=Math.max(block.start,g.drawRange.start); i+2<end; i+=3) {
-        if (--this.work < 0) return true; // Unverified this pass: withhold the badge.
+        if (--this.work < 0) return undefined;
         let material: Material;
         if (Array.isArray(materials)) {
           const group = g.groups.find(r => i>=r.start && i<r.start+r.count);
@@ -119,10 +121,11 @@ export class NearbyLabelDepth {
 
   /** Private to label painting: no hit position, object identity, input rays, or scene mutation. */
   hidesLabel(eye: Vector3, label: Vector3) {
-    const entries = this.meshes ?? this.prepare();
     const length = eye.distanceTo(label);
     if (length<.25) return true;
     this.end.copy(label).lerp(eye,.2/length);
+    if (this.terrain.hidesNearbyLabel(eye,this.end)) return true;
+    const entries = this.meshes ?? this.prepare();
     this.world.set(eye,this.end);
     this.work = DETAIL_BUDGET;
     for (const {mesh,bounds,inverse,instances} of entries) {
@@ -135,20 +138,24 @@ export class NearbyLabelDepth {
         for (const block of instances) {
           if (!this.local.reaches(block.bounds)) continue;
           for (const i of block.ids) {
-            if (--this.work < 0) return true;
+            if (--this.work < 0) return undefined;
             mesh.getMatrixAt(i,matrix);
             this.instance.set(this.local.ray.origin,this.local.end,matrix.invert());
-            if (this.intersects(mesh,this.instance)) return true;
+            const hit = this.intersects(mesh,this.instance);
+            if (hit !== false) return hit;
           }
         }
-      } else if (this.intersects(mesh,this.local)) return true;
+      } else {
+        const hit = this.intersects(mesh,this.local);
+        if (hit !== false) return hit;
+      }
     }
     return false;
   }
 }
 
 type Sample = {eye: Vector3; anchor: Vector3; hidden: boolean; at: number};
-/** Stale or untested anchors stay hidden until a bounded layout tick certifies them. */
+/** A deferred check is not an occlusion. Only a completed check changes a sampled badge. */
 export class NearbyDepthBudget {
   private samples = new Map<string,Sample>();
   private remaining = 0;
@@ -156,7 +163,12 @@ export class NearbyDepthBudget {
   private availableMs = 0;
   constructor(private depth: Pick<NearbyLabelDepth,'hidesLabel'>) {}
   begin(mobile: boolean, now: number) {
-    this.remaining=mobile ? 2 : 3; this.availableMs=mobile ? 3 : 6; this.now=now;
+    this.remaining=mobile ? 5 : 9; this.availableMs=mobile ? 5 : 10; this.now=now;
+  }
+  refreshVisible(eye: Vector3, shown: {id: string; world: Vector3}[]) {
+    // On a slow device an expensive first label mustn't monopolize every tick.
+    const age = (id: string) => this.samples.get(id)?.at ?? -Infinity;
+    for (const p of shown.sort((a,b) => age(a.id)-age(b.id))) this.clear(p.id,eye,p.world,true);
   }
   clear(id: string, eye: Vector3, anchor: Vector3, mayTest: boolean) {
     const sample = this.samples.get(id);
@@ -167,12 +179,15 @@ export class NearbyDepthBudget {
       if ((move<1e-8 && drift<1e-8) || (this.now-sample.at<.35 && move<=tolerance*tolerance && drift<=.75*.75))
         return !sample.hidden;
     }
-    if (!mayTest || this.remaining===0 || this.availableMs<=0) return false;
+    if (!mayTest || this.remaining===0 || this.availableMs<=0) return sample ? !sample.hidden : false;
     this.remaining--;
     const start = performance.now();
     const hidden = this.depth.hidesLabel(eye,anchor);
     this.availableMs-=performance.now()-start;
-    this.samples.set(id,{eye:eye.clone(),anchor:anchor.clone(),hidden,at:this.now});
+    if (hidden === undefined) return sample ? !sample.hidden : false;
+    if (sample) {
+      sample.eye.copy(eye); sample.anchor.copy(anchor); sample.hidden=hidden; sample.at=this.now;
+    } else this.samples.set(id,{eye:eye.clone(),anchor:anchor.clone(),hidden,at:this.now});
     return !hidden;
   }
 }

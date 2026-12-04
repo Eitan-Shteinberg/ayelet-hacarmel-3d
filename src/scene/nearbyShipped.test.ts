@@ -22,7 +22,7 @@ it('projects only the documented planning badge at each shipped street eye above
     roots.set(key,(await loader.parseAsync(bytes.buffer,'')).scene);
   }
   const ground = new TerrainElevationIndex(meta.terrain,'proposed',roots);
-  const roads = new NearbyRoadIndex(directory), depth = new NearbyLabelDepth(roots);
+  const roads = new NearbyRoadIndex(directory), depth = new NearbyLabelDepth(roots,ground);
   for (const [preset,id] of [['street3_eye','planned-street-3'],['street5_eye','planned-street-5']] as const) {
     const pose = meta.camera_presets[preset], camera = new PerspectiveCamera(46,390/844,.6,25000);
     const aim = new Vector3(...pose.target);

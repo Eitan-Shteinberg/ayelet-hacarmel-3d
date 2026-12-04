@@ -116,9 +116,9 @@ const hasDeepLink = Boolean(initialUrl.project || initialUrl.plot || initialUrl.
 const NEARBY_KEY = 'ayelet-nearby-v1';
 const dismissNearby = {nearbyPanelOpen:false, nearbyReturnState:null, hoveredPlaceId:null};
 function savedNearby() {
-  if (typeof window === 'undefined') return false;
-  try { return window.localStorage?.getItem(NEARBY_KEY) === '1'; }
-  catch (error) { console.warn('Nearby preference unavailable on this device', error); return false; }
+  if (typeof window === 'undefined') return true;
+  try { return window.localStorage?.getItem(NEARBY_KEY) !== '0'; }
+  catch (error) { console.warn('Nearby preference unavailable on this device', error); return true; }
 }
 function rememberNearby(enabled: boolean) {
   try { window.localStorage.setItem(NEARBY_KEY, enabled ? '1' : '0'); }

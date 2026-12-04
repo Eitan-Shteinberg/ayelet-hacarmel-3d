@@ -18,10 +18,10 @@ const p1961: Project1961Data = JSON.parse(file('project1961-architecture.json'))
 const plot = p1961.plots.find(p => p.plot === '16')!;
 let host: HTMLDivElement, root: Root;
 let calls: string[];
-async function mount(width: number, lang: Language) {
+async function mount(width: number, lang: Language, state: Partial<ReturnType<typeof useAppStore.getState>> = {}) {
   vi.stubGlobal('innerWidth',width);
   vi.stubGlobal('matchMedia', () => ({matches:width < 1024,addEventListener:() => {},removeEventListener:() => {}}));
-  useAppStore.setState({...useAppStore.getInitialState(),chooserOpen:false,lang,nearbyEnabled:false});
+  useAppStore.setState({...useAppStore.getInitialState(),chooserOpen:false,lang,...state});
   await act(async () => root.render(h(App)));
 }
 beforeEach(() => {
@@ -58,8 +58,9 @@ it.each([[390,'en'],[390,'he'],[1280,'en'],[1280,'he']] as const)('browses Plot 
   const matam = directory.places.find(p => p.id === 'matam')!;
   await click(byText(host,`${he ? 'מגרש' : 'Plot'} 16 · 1961`));
   await click(byText(host,he ? 'מבט על' : 'Top Map'));
-  expect(requestCount()).toBe(0);
-  expect(calls).not.toContain('local-wayfinding-geometry.json');
+  expect(requestCount()).toBe(1);
+  expect(host.querySelector('.nearby-scene-labels')).not.toBeNull();
+  expect(host.querySelector('#nearby-panel')).toBeNull();
   const before = get();
   const trigger = host.querySelector<HTMLButtonElement>('#nearby-open-map')!;
   await click(trigger);
@@ -85,7 +86,7 @@ it.each([[390,'en'],[390,'he'],[1280,'en'],[1280,'he']] as const)('browses Plot 
   expect(maps.searchParams.get('destination')).toBe(`${matam.lat},${matam.lon}`);
   expect(get().focusPoint).toBe(before.focusPoint);
   expect(get().cameraSeq).toBe(before.cameraSeq);
-  expect(shareQuery(get(),true)).toContain('nearby=1');
+  expect(shareQuery(get())).not.toContain('nearby=');
   act(() => { card.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true})); });
   expect(host.querySelector('#nearby-panel')).toBeNull();
   expect(get()).toMatchObject({selectedPlot:'16',selectedAptId:before.selectedAptId,cameraPreset:'overview',nearbyEnabled:true,nearbyReturnState:null});
@@ -93,6 +94,24 @@ it.each([[390,'en'],[390,'he'],[1280,'en'],[1280,'he']] as const)('browses Plot 
   await click(trigger);
   expect(requestCount()).toBe(1);
   expect(calls.filter(n => n === 'local-wayfinding-geometry.json')).toHaveLength(1);
+});
+
+it('enables and disables labels in Layers without opening the guide or moving the camera', async () => {
+  await mount(390,'en',{nearbyEnabled:false});
+  expect(requestCount()).toBe(0);
+  await click(byText(host,'Tools'));
+  const toggle = [...host.querySelectorAll('label')].find(l => l.textContent.includes('Nearby places & streets'))!.querySelector('input')!;
+  const preset = get().cameraPreset, seq = get().cameraSeq;
+  await click(toggle);
+  expect(get()).toMatchObject({nearbyEnabled:true,nearbyPanelOpen:false,toolsOpen:true,cameraPreset:preset,cameraSeq:seq});
+  expect(requestCount()).toBe(1);
+  expect(host.querySelector('#nearby-panel')).toBeNull();
+  await click(toggle);
+  expect(get()).toMatchObject({nearbyEnabled:false,nearbyPanelOpen:false,toolsOpen:true});
+  expect(new URLSearchParams(location.search).get('nearby')).toBe('0');
+  expect(host.querySelector('.nearby-scene-labels')).toBeNull();
+  await click(toggle); await click(byText(host,'Open Nearby guide'));
+  expect(get()).toMatchObject({nearbyEnabled:true,nearbyPanelOpen:true,toolsOpen:false});
 });
 
 it('replaces the expanded plot sheet, restores it on dismissal, and reframes only on Show on map', async () => {
