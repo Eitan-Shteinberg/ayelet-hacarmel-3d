@@ -90,8 +90,8 @@ export function WelcomeChooser() {
           </h2>
           <p id="project-guidance" className="text-xs text-slate-300">
             {isHe
-              ? 'בחרו פרויקט, מגרש וקומה כדי לבקר במרפסת במודל. אפשר להחליף פרויקט בכל עת.'
-              : 'Choose a project, plot and floor to visit a model balcony. You can switch projects anytime.'}
+              ? 'בחרו פרויקט, מגרש וקומה לביקור במרפסת. החלפת פרויקט אינה משנה את תרחיש התכנון.'
+              : 'Choose a project, plot and floor to visit a model balcony. Switching projects keeps your planning scenario.'}
           </p>
         </div>
 

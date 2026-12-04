@@ -115,13 +115,13 @@ function TexturedTerrainMesh({
         const mesh = obj as THREE.Mesh;
         mesh.name = name;
         setTerrainNormals(mesh.geometry, terrain);
-        mesh.receiveShadow = true;
-        mesh.castShadow = name.startsWith('site-');
+        mesh.castShadow = mesh.receiveShadow = true;
         mesh.material = surface.material;
       }
     });
     return clone;
   }, [gltf.scene, name, surface, terrain]);
+
 
   useLayoutEffect(() => {
     surface.material.map = color;

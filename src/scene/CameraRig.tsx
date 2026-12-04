@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
@@ -7,7 +7,7 @@ import type { Project1961Data, SceneMetadata } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { adjacentBalconySlot, balconyLocation } from '../lib/balcony';
 import { ALTITUDE_SPEED_MPS, ALTITUDE_STEP_M, constrainFreeCamera, TerrainElevationIndex } from '../lib/terrainCollision';
-import { isNavigationAction, NAV_BINDINGS, NAV_HOLD_MS } from '../lib/navigation';
+import { horizontalSpeed, isNavigationAction, NAV_BINDINGS, NAV_HOLD_MS } from '../lib/navigation';
 import { useOccluderRoots } from './Occluders';
 
 interface CameraRigProps {
@@ -24,8 +24,6 @@ const SAFE_POS = new THREE.Vector3();
 const SAFE_TARGET = new THREE.Vector3();
 type Steps = Record<(typeof NAV_BINDINGS)[keyof typeof NAV_BINDINGS]['axis'], number>;
 const clearSteps = (s: Steps) => { s.forward = s.strafe = s.yaw = s.lift = 0; };
-const glideSpeed = (terrain: TerrainElevationIndex, eye: THREE.Vector3, pivot: THREE.Vector3) =>
-  THREE.MathUtils.clamp(0.55 * Math.max(eye.distanceTo(pivot), 2.2 * (eye.y - terrain.groundY(eye.x, eye.z))), 32, 340);
 const TURN_SPEED = 1.15;
 const FREE_MIN_DISTANCE = 20;
 const FREE_MAX_POLAR = Math.PI * 0.65;
@@ -62,8 +60,12 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
   const setCompassDeg = useAppStore((s) => s.setCompassDeg);
   const terrainMode = useAppStore(s => s.terrainMode);
   const roots = useOccluderRoots();
-  const terrain = useMemo(() => new TerrainElevationIndex(meta.terrain, terrainMode, roots), [meta.terrain, terrainMode, roots]);
-  const wasTerrainReady = useRef(terrain.ready);
+  const activeTerrain = useMemo(() => new TerrainElevationIndex(meta.terrain, terrainMode, roots), [meta.terrain, terrainMode, roots]);
+  // While a replacement GLB loads there is no new site surface to clear yet.
+  // Retain the last registered surface rather than flying to the loading ceiling.
+  const previous = useRef<TerrainElevationIndex | null>(null);
+  useEffect(() => { if (activeTerrain.ready) previous.current = activeTerrain; }, [activeTerrain]);
+  const terrain = !activeTerrain.ready && !roots.has(`site-${terrainMode}`) ? previous.current ?? activeTerrain : activeTerrain;
   // Enclose even the corners of the near plane on an ultrawide display.
   const nearRadius = camera instanceof THREE.PerspectiveCamera
     ? camera.near * Math.hypot(1, Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV()/2)) * Math.hypot(1, camera.aspect)) : 1.6;
@@ -79,6 +81,25 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
   const keysDown = useRef<Set<string>>(new Set());
   const altitudePresses = useRef(new Map<string, { at: number; direction: 1 | -1 }>());
   const lastCompassRef = useRef<number>(0);
+
+  const comparedMode = useRef(terrainMode);
+  const comparison = useRef<{ eye: THREE.Vector3; pivot: THREE.Vector3; safeEye: THREE.Vector3; gaze: THREE.Vector3 } | null>(null);
+  useLayoutEffect(() => {
+    const ctrl = controlsRef.current;
+    if (!ctrl || !activeTerrain.ready || comparedMode.current === terrainMode) return;
+    comparedMode.current = terrainMode;
+    if (cameraPreset.startsWith('balcony') || animating.current) { comparison.current = null; return; }
+    const eye = camera.position.clone(), pivot = ctrl.target.clone(), last = comparison.current;
+    // A cut/fill can bury the old eye. Restore its original pose on the return
+    // trip only if the user hasn't navigated away from the corrected pose.
+    if (last && eye.distanceToSquared(last.safeEye) < 1e-10 && camera.getWorldDirection(FORWARD).distanceToSquared(last.gaze) < 1e-12) {
+      camera.position.copy(last.eye);
+      ctrl.target.copy(last.pivot);
+    }
+    guardFreeOrbit(activeTerrain,camera,ctrl,0,cameraPreset === 'section',nearRadius);
+    camera.lookAt(ctrl.target);
+    comparison.current = { eye, pivot, safeEye: camera.position.clone(), gaze: camera.getWorldDirection(new THREE.Vector3()) };
+  }, [activeTerrain, camera, cameraPreset, nearRadius, terrainMode]);
 
   const applyCameraTarget = (
     pos: [number, number, number],
@@ -182,7 +203,9 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
     if (isNavigationAction(cameraAction.type)) {
       animating.current = false;
       const { axis, sign } = NAV_BINDINGS[cameraAction.type];
-      const size = axis === 'lift' ? ALTITUDE_STEP_M : 0.22 * (axis === 'yaw' ? TURN_SPEED : glideSpeed(terrain, camera.position, ctrl.target));
+      const { travelPace } = useAppStore.getState(), eye = camera.position;
+      const size = axis === 'lift' ? ALTITUDE_STEP_M : axis === 'yaw' ? 0.22 * TURN_SPEED :
+        travelPace === 'walk' ? 1.5 : 0.22 * horizontalSpeed(travelPace, eye.y-terrain.groundY(eye.x,eye.z), eye.distanceTo(ctrl.target));
       steps.current[axis] += sign * size;
     } else if (cameraAction.type === 'zoomIn' || cameraAction.type === 'zoomOut') {
       OFFSET.copy(camera.position).sub(ctrl.target);
@@ -345,14 +368,6 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
     }
     const lift = isBalcony || state.chooserOpen || state.provenanceOpen ? 0 : Number(upHeld) - Number(downHeld);
     const fast = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 2.4 : 1;
-    if (wasTerrainReady.current && !terrain.ready && !isBalcony && !animating.current && !keys.size && !pad.size && !hasStep) {
-      // When a surface switch suspends, do not permanently replace a low
-      // user-selected view with the temporary all-terrain loading ceiling.
-      desiredPos.current.copy(camera.position);
-      desiredTarget.current.copy(ctrl.target);
-      animating.current = true;
-    }
-    wasTerrainReady.current = terrain.ready;
     if (lift || pad.size) animating.current = false;
     if (lift) s.lift = 0;
 
@@ -415,10 +430,11 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
           if (side) s.strafe = 0;
           cruising = !!(fwd || side);
           if (cruising) {
-            const speed = glideSpeed(terrain, camera.position, ctrl.target);
-            cruisingSpeed.current = THREE.MathUtils.lerp(cruisingSpeed.current || speed, speed, ease);
+            const eye = camera.position;
+            const speed = horizontalSpeed(state.travelPace, eye.y-terrain.groundY(eye.x,eye.z), eye.distanceTo(ctrl.target));
+            cruisingSpeed.current = state.travelPace === 'walk' ? speed : THREE.MathUtils.lerp(cruisingSpeed.current || speed, speed, ease);
           }
-          const stride = cruisingSpeed.current * fast * dt / (fwd && side ? Math.SQRT2 : 1);
+          const stride = cruisingSpeed.current * (state.travelPace === 'walk' && fast > 1 ? 4.8/1.8 : fast) * dt / (fwd && side ? Math.SQRT2 : 1);
           MOVE.copy(FORWARD).multiplyScalar(fwd * stride + takeStep(s, 'forward', ease))
             .addScaledVector(RIGHT, side * stride + takeStep(s, 'strafe', ease));
           camera.position.add(MOVE);

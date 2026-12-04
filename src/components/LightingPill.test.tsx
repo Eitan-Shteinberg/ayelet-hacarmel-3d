@@ -27,7 +27,8 @@ it('provides a one-tap balcony toggle and a keyboard-dismissable lighting choose
     expect(more.getAttribute('aria-expanded')).toBe('true');
     const panel = document.getElementById(more.getAttribute('aria-controls')!)!;
     expect(panel.getAttribute('role')).toBe('dialog');
-    expect(panel.querySelectorAll('button')).toHaveLength(5);
+    expect(panel.querySelectorAll('.lighting-choice')).toHaveLength(4);
+    expect(panel.querySelectorAll('[aria-label="Atmospheric visibility"] button')).toHaveLength(2);
     expect(document.activeElement?.textContent).toContain('Day');
     act(() => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     expect(more.getAttribute('aria-expanded')).toBe('false');

@@ -69,7 +69,7 @@ const fragmentShader = /* glsl */`
     vec3 halfSun = V + uSun;
     float facet = clamp(dot(N, halfSun) / max(length(halfSun), 0.0001), 0.0, 1.0);
     float pin = pow(facet, mix(380.0, 580.0, uSunset));
-    col += uSunColor * direct * (mix(0.11, 0.32, uSunset) * sheen + 1.65 * pin);
+    col += uSunColor * direct * uSunTransmission * (mix(0.11, 0.32, uSunset) * sheen + 1.65 * pin);
 
     // Interleaved breakers thin from the strand to 55 m offshore. Blend
     // sub-pixel crests to their mean coverage instead of sparkling on/off.
@@ -149,7 +149,7 @@ export function MediterraneanSea({ solar, coast, regionalWest }: {
   }), [uniforms]);
   useLayoutEffect(() => {
     setSolarUniforms(uniforms, solar);
-    uniforms.uFogRange.value.set(...seaHazeRange(solar.sunsetFactor));
+    uniforms.uFogRange.value.set(...seaHazeRange(solar.sunsetFactor, solar.visibilityMode));
   }, [uniforms, solar]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   useEffect(() => () => material.dispose(), [material]);

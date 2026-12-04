@@ -16,10 +16,13 @@ import numpy as np
 from shapely.geometry import LineString, Point, Polygon, shape
 import trimesh
 from context_meshes import REGISTRY_8391
+from city_sightline_audit import audit_sightline_blockers
 from section_controls import TRACES, section_line
 from terrain_surface import MeshHeights, grid_height
 from worldcover import CREDIT, MAP_URL, S2_URL
 from infrastructure import export_infrastructure, PROVENANCE as INFRA_PROVENANCE
+from garage_geometry import fit_garage, outside_box, wall_footprint
+from garage_routes import apartment_neighbors, fixture_mask, plan_masks, ShippedGround
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORK = ROOT / "pipeline" / "work"
@@ -76,23 +79,6 @@ def reserve_ground_floor(core, unit_back, floor_height):
     if not core["u0"] < unit_back < core["u1"]:
         raise ValueError("Ground-floor lobby cannot fit behind center apartment")
     return [{**core, "u0": unit_back, "y1": split}, {**core, "y0": split}]
-
-
-def outside_box(box, void):
-    """Partition an axis-aligned structural box around its intersection with a void."""
-    axes = ("y", "u", "v")
-    if any(box[k+"1"] <= void[k+"0"] or box[k+"0"] >= void[k+"1"] for k in axes):
-        return [box]
-    middle, pieces = box.copy(), []
-    for k in axes:
-        lo, hi = k+"0", k+"1"
-        if middle[lo] < void[lo]:
-            pieces.append({**middle, hi: void[lo]})
-            middle[lo] = void[lo]
-        if middle[hi] > void[hi]:
-            pieces.append({**middle, lo: void[hi]})
-            middle[hi] = void[hi]
-    return pieces
 
 
 def fit_substructure(volumes):
@@ -678,13 +664,13 @@ def build_project_1961_architecture(
                 "step_direction": rights["step_dir"],
                 "buildings_illustrated": rights["buildings_illustrated"],
                 "parking_access_he": (
-                    "רחוב מס׳ 5 (ממזרח)" if num == "1"
-                    else ("דרך שצ״פ 414 מרחוב מס׳ 5 (ממערב)" if num in ("8", "16") else "רחוב מס׳ 3 (ממזרח)")
-                ),
+                    ("מול רחוב 5 ממזרח" if num == "1"
+                     else ("מול רחוב 5 דרך שצ״פ 414 ממערב" if num in ("8", "16") else "מול רחוב 3 ממזרח"))
+                    + ". כניסת הרכב בפועל לא אומתה."),
                 "parking_access_en": (
-                    "Street 5 (east side)" if num == "1"
-                    else ("Street 5 via open-space 414 (west side)" if num in ("8", "16") else "Street 3 (east side)")
-                ),
+                    ("East frontage faces Street 5" if num == "1"
+                     else ("West frontage faces Street 5 across open-space 414" if num in ("8", "16")
+                           else "East frontage faces Street 3")) + ". Vehicle access is unverified."),
                 "confidence": "planning_appendix_2019",
             },
             "buildings": buildings,
@@ -1118,6 +1104,7 @@ def main() -> int:
     cells = plan_data["cells"]
     cells_by_num = {c["num"]: c for c in cells}
     cad_plots = cad_data["plots"]
+    walls_mesh = build_retaining_walls(cells, terrain)
 
     # 1. Hero Project 1961 architecture: BOTH 2019 Base Taba (90 units) AND projected Sheves +19% (107 units)!
     print("[BUILDINGS v4] Compiling Project 1961 Base (90u) + Sheves +19% (107u)...")
@@ -1192,7 +1179,6 @@ def main() -> int:
 
     # 3. Retaining walls GLB
     print("[INFRA] Compiling limestone retaining walls...")
-    walls_mesh = build_retaining_walls(cells, terrain)
     walls_path = OUT_DATA / "retaining-walls.glb"
     walls_mesh.export(walls_path)
     glb_sizes["retaining-walls.glb"] = round(walls_path.stat().st_size / 1024, 1)
@@ -1209,6 +1195,8 @@ def main() -> int:
         osm_complex.export(osm_complex_path)
         glb_sizes["osm-complex.glb"] = round(osm_complex_path.stat().st_size / 1024, 1)
         print(f"  Exported osm-complex.glb: {glb_sizes['osm-complex.glb']} KB ({city_stats['exact_footprints']} exact footprints)")
+    city_stats.update(audit_sightline_blockers(OUT_DATA, terrain_meta, plan_data["crs"],
+                      {"1960": p1960, "1961": p1961}, osm_inst, osm_complex, WORK.parent / "raw" / "water-mask.tif"))
     trees = build_carmel_trees(cells, cad_data["cad_trees"], terrain, osm_local, terrain_meta["coastline_local_en"], osm_inst)
     (OUT_DATA / "carmel-trees.json").write_text(json.dumps(trees, separators=(",", ":")), encoding="utf-8")
     print(f"[CONTEXT] Exported {len(osm_inst)} instanced city buildings + exact footprints & {len(trees)} Carmel trees")
@@ -1408,8 +1396,8 @@ def main() -> int:
                 "confidence": "context_dem",
                 "source": "Copernicus DEM GLO-30 (N32_E034 COG, ~30 m DSM, EGM2008)",
                 "url": "https://registry.opendata.aws/copernicus-dem/",
-                "notes_en": "Regional land from GLO-30; approximate shoreline from its water-body mask (ocean class 1). The submerged shelf is for rendering, not measured bathymetry. Rays target nearshore water, not the horizon; foliage and unmapped buildings are not tested.",
-                "notes_he": "פני היבשה לפי GLO-30 וקו החוף המקורב לפי סיווג ים במסכת המים שלו. קרקעית הים להמחשה בלבד, לא מדידת עומק. הקרניים נבדקות עד למים סמוך לחוף, לא עד האופק; צמחייה ומבנים שלא מופו אינם נבדקים.",
+                "notes_en": "Regional land from GLO-30; approximate shoreline from its water-body mask (ocean class 1). The submerged shelf is illustrative. The seven balcony samples target nearshore water, not the horizon; modeled tree crowns are flagged separately and unmapped buildings are excluded.",
+                "notes_he": "פני היבשה לפי GLO-30 וקו החוף המקורב לפי סיווג ים במסכת המים שלו. קרקעית הים להמחשה. שבע דגימות המרפסת מגיעות למים סמוך לחוף, לא לאופק. צמרות עצים במודל מסומנות בנפרד; מבנים שלא מופו אינם נבדקים.",
             },
             {
                 "layer_he": "צורת המבנים המדורגים, גגות קשתיים וכניסות (נספח בינוי 2019)",
@@ -1475,6 +1463,20 @@ def main() -> int:
     }
 
     export_infrastructure(OUT_DATA, cells, terrain_meta["coastline_local_en"])
+    # Vegetation and lamp placement need the original building envelopes
+    # above. Fit the final garages against the fixtures actually shipped.
+    walls = wall_footprint(walls_mesh.to_geometry())
+    curbs, frontage, crossings = plan_masks(cells)
+    obstacles = fixture_mask(OUT_DATA, crossings)
+    grade = ShippedGround(trimesh.load(OUT_DATA / "terrain-site-proposed.glb", force="mesh", process=False).vertices)
+    for pid, project in (("1960",p1960),("1961",p1961)):
+        for variant in (project, project["sheves_scenario"]):
+            for plot in variant["plots"]:
+                for b in plot["buildings"]:
+                    fixed = obstacles.union(apartment_neighbors(plot["buildings"],b)) if len(plot["buildings"]) > 1 else obstacles
+                    fit_garage(b,plot["plot"],grade,curbs,walls,allowed=frontage[plot["plot"]],fixtures=fixed)
+        (OUT_DATA / f"project{pid}-architecture.json").write_text(
+            json.dumps(project,ensure_ascii=False,allow_nan=False),encoding="utf-8")
     scene_meta["provenance"].append(INFRA_PROVENANCE)
     (OUT_DATA / "scene-metadata.json").write_text(
         json.dumps(scene_meta, ensure_ascii=False, indent=2), encoding="utf-8"

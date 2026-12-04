@@ -2,18 +2,22 @@ import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, type MutableRefO
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
-import type { OsmBuildingInstance, PlotBadge, TreeTuple } from '../types';
+import type { OsmBuildingInstance, PlotBadge, Project1961Data, TreeTuple } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { GlbErrorBoundary } from './GlbErrorBoundary';
 import { useOccluder } from './Occluders';
 import { CityContext } from './CityContext';
 import { ProposedInfrastructure } from './ProposedInfrastructure';
+import { Project1961Buildings } from './Project1961Buildings';
 import { useArchTextures, type ArchTextures } from './useArchTextures';
 import { makeVegetationGeometry, plantNoise, SPECIES, type Species } from './vegetationGeometry';
 
 const BASE = import.meta.env.BASE_URL;
 const PROJ_VEC = new THREE.Vector3();
 const WORLD_VEC = new THREE.Vector3();
+const STATIC_CONTEXT = [
+  ['buildings-planned-other','otherPlanned'], ['buildings-public','publicSites'], ['retaining-walls','retainingWalls'],
+] as const;
 
 function staticMaterial(source: THREE.Material, textures: ArchTextures) {
   const mat = (source as THREE.MeshStandardMaterial).clone();
@@ -35,6 +39,9 @@ function staticMaterial(source: THREE.Material, textures: ArchTextures) {
 }
 
 interface ContextLayersProps {
+  p1961: Project1961Data;
+  p1960: Project1961Data;
+  duskFactor: number;
   solarAltitude: number;
   osmBuildings: OsmBuildingInstance[];
   trees: TreeTuple[];
@@ -46,12 +53,10 @@ interface ContextLayersProps {
 function StaticGlbLayer({
   url,
   name,
-  visible,
   clippingPlanes,
 }: {
   url: string;
   name: string;
-  visible: boolean;
   clippingPlanes: THREE.Plane[];
 }) {
   const gltf = useGLTF(url);
@@ -86,7 +91,6 @@ function StaticGlbLayer({
     });
   }, [materials, clippingPlanes]);
 
-  if (!visible) return null;
   return <primitive ref={occluder} object={cloned} />;
 }
 
@@ -126,7 +130,9 @@ function PlantBatch({ kind, trees, clippingPlanes }: {
 function CarmelTreesInstanced({ trees, visible, clippingPlanes }: {
   trees: TreeTuple[]; visible: boolean; clippingPlanes: THREE.Plane[];
 }) {
-  const batches = useMemo(() => SPECIES.map((_, kind) => trees.filter(t => t[5] === kind)), [trees]);
+  const existing = useAppStore(s => s.terrainMode === 'existing');
+  const batches = useMemo(() => SPECIES.map((_, kind) => trees.filter(t => t[5] === kind &&
+    (!existing || (t[6] ?? 0) >= 2))), [trees, existing]); // CAD and proposed street planting are not existing trees.
   if (!visible) return null;
   return <group name="carmel-trees">
     {batches.map((batch, kind) => batch.length ? (
@@ -194,6 +200,7 @@ function PlotBadgesProjector({
 }
 
 export function ContextLayers({
+  p1961, p1960, duskFactor,
   solarAltitude,
   osmBuildings,
   trees,
@@ -206,43 +213,20 @@ export function ContextLayers({
 
   return (
     <group name="context-layers">
-      {proposed && layers.proposedInfrastructure && (
-        <GlbErrorBoundary>
+      {proposed && <group name="proposed-buildout">
+        <Project1961Buildings data={p1961} variant="1961" clippingPlanes={clippingPlanes} duskFactor={duskFactor} />
+        <Project1961Buildings data={p1960} variant="1960" clippingPlanes={clippingPlanes} duskFactor={duskFactor} />
+        {layers.proposedInfrastructure && <GlbErrorBoundary>
           <Suspense fallback={null}>
             <ProposedInfrastructure altitude={solarAltitude} clippingPlanes={clippingPlanes} />
           </Suspense>
-        </GlbErrorBoundary>
-      )}
-      <GlbErrorBoundary>
-        <Suspense fallback={null}>
-          <StaticGlbLayer
-            url={`${BASE}data/buildings-planned-other.glb`}
-            name="buildings-planned-other"
-            visible={layers.otherPlanned}
-            clippingPlanes={clippingPlanes}
-          />
-        </Suspense>
-      </GlbErrorBoundary>
-      <GlbErrorBoundary>
-        <Suspense fallback={null}>
-          <StaticGlbLayer
-            url={`${BASE}data/buildings-public.glb`}
-            name="buildings-public"
-            visible={layers.publicSites}
-            clippingPlanes={clippingPlanes}
-          />
-        </Suspense>
-      </GlbErrorBoundary>
-      <GlbErrorBoundary>
-        <Suspense fallback={null}>
-          <StaticGlbLayer
-            url={`${BASE}data/retaining-walls.glb`}
-            name="retaining-walls"
-            visible={layers.retainingWalls}
-            clippingPlanes={clippingPlanes}
-          />
-        </Suspense>
-      </GlbErrorBoundary>
+        </GlbErrorBoundary>}
+        {STATIC_CONTEXT.map(([name, layer]) => layers[layer] && <GlbErrorBoundary key={name}>
+          <Suspense fallback={null}>
+            <StaticGlbLayer url={`${BASE}data/${name}.glb`} name={name} clippingPlanes={clippingPlanes} />
+          </Suspense>
+        </GlbErrorBoundary>)}
+      </group>}
       <CityContext
         buildings={osmBuildings}
         visible={layers.osmExisting}

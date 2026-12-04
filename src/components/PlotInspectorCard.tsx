@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
-import { ChevronDown, Eye, Sunset, Waves, X } from 'lucide-react';
+import { ChevronDown, Eye, Sunset, X } from 'lucide-react';
+import { SeaViewReadout } from './SeaViewReadout';
 import type { Plot1961, Project1961Data } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { t } from '../i18n/translations';
@@ -37,6 +38,8 @@ function Inspector({ plot, projectData, is1960, isMobile, returnTo }: {
   const selectedBuildingCode = useAppStore((s) => s.selectedBuildingCode);
   const selectedAptId = useAppStore((s) => s.selectedAptId);
   const sightline = useAppStore((s) => s.sightline);
+  const proposed = useAppStore(s => s.terrainMode === 'proposed');
+  const setTerrainMode = useAppStore(s => s.setTerrainMode);
   const planMode = useAppStore((s) => s.planMode);
   const setPlanMode = useAppStore((s) => s.setPlanMode);
   const selectPlot = useAppStore((s) => s.selectPlot);
@@ -63,11 +66,13 @@ function Inspector({ plot, projectData, is1960, isMobile, returnTo }: {
   const floorNums = Array.from(new Set(bldgApts.map((a) => a.floor))).sort((a, b) => b - a);
   const selectedApt = chosen?.building === activeBldg.code ? chosen : null;
   const entrySlot = balconyEntrySlot(plot.apartments, activeBldg.code, selectedAptId);
+  const approach = activeBldg.volumes.find(v => v.garage)?.garage;
   const isSheves = planMode === 'sheves_2026';
   const bonusDelta = plot.apartments.length - plot.statutory.units;
   const enter = (sunset: boolean) => {
     if (!entrySlot) return;
     returnTo.current = { plot: plot.plot, sunset };
+    if (!proposed) setTerrainMode('proposed');
     if (sunset) setLightingMood('sunset');
     selectApt(entrySlot.id, true);
   };
@@ -94,12 +99,12 @@ function Inspector({ plot, projectData, is1960, isMobile, returnTo }: {
 
       <div className="inspector-entry">
         <button ref={entryRef} type="button" disabled={!entrySlot} onClick={() => enter(false)} className="inspector-balcony">
-          <Eye aria-hidden="true" />{copy.balconyView}
+          <Eye aria-hidden="true" />{proposed ? copy.balconyView : copy.proposedBalcony}
         </button>
         <button ref={sunsetRef} type="button" disabled={!entrySlot} onClick={() => enter(true)} className="inspector-sunset">
-          <Sunset aria-hidden="true" />{copy.sunsetView}
+          <Sunset aria-hidden="true" />{proposed ? copy.sunsetView : copy.proposedSunset}
         </button>
-        <p>{entrySlot ? <>{copy.modeledView} · {plot.buildings.length > 1 && <>{t(lang, 'buildingWord')} <bdi dir="ltr">{activeBldg.code}</bdi> · </>}
+        <p>{entrySlot ? <>{proposed ? copy.modeledView : copy.switchToBuildout} · {plot.buildings.length > 1 && <>{t(lang, 'buildingWord')} <bdi dir="ltr">{activeBldg.code}</bdi> · </>}
           {t(lang, 'floorWord')} <bdi dir="ltr">{entrySlot.floor}</bdi></> : copy.noWest}</p>
       </div>
 
@@ -155,24 +160,10 @@ function Inspector({ plot, projectData, is1960, isMobile, returnTo }: {
               <div className="text-xs font-bold text-white truncate">
                 {lang === 'he' ? selectedApt.label_he : selectedApt.label_en}
               </div>
-              {sightline && sightline.aptId === selectedApt.id && (
-                <span
-                  title={`${t(lang, 'sightDistNote')} (~${sightline.coastDistanceKm.toFixed(1)} km)`}
-                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1 shrink-0 ${
-                    sightline.verdict === 'clear'
-                      ? 'bg-sky-500/25 text-sky-200'
-                      : sightline.verdict === 'partial'
-                        ? 'bg-amber-500/25 text-amber-200'
-                        : 'bg-slate-700 text-slate-300'
-                  }`}
-                >
-                  <Waves className="w-3 h-3" aria-hidden="true" />
-                  <bdi dir="ltr">{sightline.clearRays}/{sightline.totalRays}</bdi> {copy.modelClear}
-                </span>
-              )}
+              {proposed && sightline?.aptId === selectedApt.id && <SeaViewReadout result={sightline} lang={lang} />}
             </div>
 
-            <p className="text-[10px] text-slate-400">{t(lang, 'illustrativeSlot')} · {sightline?.aptId === selectedApt.id ? t(lang, 'sightDistNote') : t(lang, 'sightUnavailable')}</p>
+            <p className="text-[10px] text-slate-400">{t(lang, 'illustrativeSlot')} · {t(lang,!proposed ? 'seaExisting' : sightline?.aptId === selectedApt.id ? 'sightDistNote' : 'sightUnavailable')}</p>
             <div className="text-[11px] text-slate-300 flex flex-wrap gap-x-2.5 gap-y-0.5">
               <span><bdi dir="ltr">~{Math.round(selectedApt.elevation_asl_m)}</bdi> {t(lang, 'aslShort')}</span>
               <span>·</span>
@@ -291,6 +282,8 @@ function Inspector({ plot, projectData, is1960, isMobile, returnTo }: {
               <span className="text-slate-400">{t(lang, 'parkingAccess')}</span>
               <span>{lang === 'he' ? plot.appendix_2019.parking_access_he : plot.appendix_2019.parking_access_en}</span>
             </div>
+            {approach && <p className="text-[11px] text-slate-300">{approach.extent === 'road_edge'
+              ? t(lang,'garageModelConnection') : (lang === 'he' ? approach.limitation_he : approach.limitation_en) ?? t(lang,'garageModelLanding')}</p>}
             <p className="text-[10px] text-slate-400 leading-snug pt-1">
               {t(lang, is1960 ? 'aptCaveat1960' : 'aptCaveat')}
             </p>

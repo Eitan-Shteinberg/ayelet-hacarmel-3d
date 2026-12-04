@@ -9,16 +9,18 @@ import type {
   TreeTuple,
 } from '../types';
 import { useAppStore } from '../store/useAppStore';
-import { computeSolarPosition, type SolarPosition3D } from '../lib/solar';
+import { computeSolarPosition, solarFogRange, type SolarPosition3D } from '../lib/solar';
 import { fitSunShadow, shadowReceivers } from '../lib/shadow';
 import { TerrainLayer } from './TerrainLayer';
-import { Project1961Buildings } from './Project1961Buildings';
 import { ContextLayers } from './ContextLayers';
 import { CameraRig } from './CameraRig';
 import { SightlineAnalyzer } from './SightlineAnalyzer';
 import { Occluders } from './Occluders';
-import { SolarAtmosphere, solarFogRange } from './SolarAtmosphere';
+import { SolarAtmosphere } from './SolarAtmosphere';
+import { TerrainSunProbe } from './TerrainSunProbe';
 import { t } from '../i18n/translations';
+
+const NO_TREES: TreeTuple[] = [];
 
 interface SceneCanvasProps {
   meta: SceneMetadata;
@@ -26,7 +28,7 @@ interface SceneCanvasProps {
   p1960: Project1961Data;
   combinedProjects: Project1961Data;
   osmBuildings: OsmBuildingInstance[];
-  trees: TreeTuple[];
+  trees: TreeTuple[] | null;
   badgeElMapRef: MutableRefObject<Map<string, HTMLDivElement>>;
   isMobile: boolean;
 }
@@ -91,12 +93,13 @@ function SceneContents({
   const scope = useAppStore(s => s.activeProject);
   const selectedPlot = useAppStore(s => s.selectedPlot);
   const sunHour = useAppStore((s) => s.sunHour);
+  const visibility = useAppStore(s => s.visibilityMode);
   const sectionEnabled = useAppStore((s) => s.sectionEnabled);
   const sectionZ = useAppStore((s) => s.sectionZ);
   const sectionId = useAppStore((s) => s.sectionId);
   const slope = meta.sections.find(s => s.id === sectionId)?.north_per_east ?? 0;
-  const solar = useMemo(() => computeSolarPosition(season, sunHour, 900), [season, sunHour]);
-  const [fogNear, fogFar] = solarFogRange(solar.sunsetFactor);
+  const solar = useMemo(() => computeSolarPosition(season, sunHour, 900, visibility), [season, sunHour, visibility]);
+  const [fogNear, fogFar] = solarFogRange(solar.sunsetFactor, visibility);
   const direct = THREE.MathUtils.smoothstep(solar.direction[1], 0, 0.012) * solar.sunIntensity;
   const shadowMapSize = isMobile ? 1024 : 2048;
   const receivers = useMemo(() => {
@@ -150,18 +153,18 @@ function SceneContents({
       <primitive object={light} color={solar.sunColor} intensity={direct * 1.15} castShadow={direct > 0} />
 
       <Occluders>
-        <Project1961Buildings data={p1961} variant="1961" clippingPlanes={clippingPlanes} duskFactor={solar.duskFactor} />
-        <Project1961Buildings data={p1960} variant="1960" clippingPlanes={clippingPlanes} duskFactor={solar.duskFactor} />
+        <TerrainSunProbe meta={meta} project={combinedProjects} />
         <TerrainLayer terrain={meta.terrain} clippingPlanes={clippingPlanes} solar={solar} isMobile={isMobile} />
         <ContextLayers
+          p1961={p1961} p1960={p1960} duskFactor={solar.duskFactor}
           solarAltitude={solar.altitudeDeg}
           osmBuildings={osmBuildings}
-          trees={trees}
+          trees={trees ?? NO_TREES}
           badges={meta.plot_badges}
           badgeElMapRef={badgeElMapRef}
           clippingPlanes={clippingPlanes}
         />
-        <SightlineAnalyzer p1961={combinedProjects} coast={meta.terrain.coastline_local_en} />
+        <SightlineAnalyzer p1961={combinedProjects} coast={meta.terrain.coastline_local_en} trees={trees} />
         <CameraRig meta={meta} p1961={combinedProjects} />
       </Occluders>
 

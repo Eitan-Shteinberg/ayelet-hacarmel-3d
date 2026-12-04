@@ -33,10 +33,18 @@ export function fitSunShadow(points: Vector3[], direction: [number, number, numb
   const snap = (value: number, step: number) => Math.round(value/step)*step;
   const target = right.multiplyScalar(snap(mid.x, width/resolution))
     .addScaledVector(up, snap(mid.y, height/resolution)).addScaledVector(sun, mid.z);
-  // Keep upstream context casters in depth without diluting the XY texel density.
-  const eye = target.clone().addScaledVector(sun, size.z/2 + 220);
+  // Extend the front plane towards the Carmel in low morning sun only. Keep the
+  // downstream plane, XY fit and snapping unchanged so roof detail stays crisp.
+  const ramp = (t: number) => { const x = Math.max(0, Math.min(1, t)); return x*x*(3-2*x); };
+  const altitude = Math.asin(sun.y) * 180/Math.PI;
+  // Plot-center skylines on the study dates reach ~25°. Keep full reach
+  // through that crossing, then ease back to the ordinary midday fit.
+  const carmel = sun.y > 0 ? ramp((36-altitude)/8)*ramp(sun.x/0.4) : 0;
+  const upstream = 220 + 780*carmel;
+  const near = 1, far = size.z + upstream + near + 30;
+  const eye = target.clone().addScaledVector(sun, size.z/2 + upstream + near);
   const texel = Math.max(width, height)/resolution;
-  return { target, eye, width, height, near: 1, far: size.z+250,
+  return { target, eye, width, height, upstream, near, far,
     normalBias: Math.max(0.012, Math.min(0.065, texel*0.25)),
-    bias: -Math.max(0.0015, texel*0.035)/(size.z+249) };
+    bias: -Math.max(0.0015, texel*0.035)/(far-near) };
 }

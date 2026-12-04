@@ -11,10 +11,13 @@ import type {
   SidebarTab,
   SightlineResult,
   TerrainMode,
+  TravelPace,
   VisualStyle,
+  VisibilityMode,
 } from '../types';
+import type { ActiveTerrainSunStudy } from '../lib/terrainHorizon';
 import { decodeUrlState, inferProjectForPlot } from '../lib/geo';
-import { isNavigationAction } from '../lib/navigation';
+import { isNavigationAction, presetPace } from '../lib/navigation';
 import { getSeasonSolarPresets, selectedMood, SUNSET_PLAYBACK_MS, MIN_SOLAR_HOUR, MAX_SOLAR_HOUR, type LightingMood } from '../lib/solar';
 
 interface AppState {
@@ -26,6 +29,8 @@ interface AppState {
   selectedAptId: string | null;
   hoveredAptId: string | null;
   cameraPreset: CameraPresetId;
+  travelPace: TravelPace;
+  setTravelPace: (pace: TravelPace) => void;
   cameraSeq: number;
   cameraAction: { type: CameraActionType; seq: number } | null;
   navigationHeld: ReadonlySet<NavigationAction>;
@@ -43,6 +48,10 @@ interface AppState {
   layers: LayerVisibility;
   season: SeasonId;
   sunHour: number;
+  visibilityMode: VisibilityMode;
+  setVisibilityMode: (mode: VisibilityMode) => void;
+  terrainSunStudy: ActiveTerrainSunStudy | null;
+  setTerrainSunStudy: (terrainSunStudy: ActiveTerrainSunStudy | null) => void;
   sunsetPlayback: 'idle' | 'playing' | 'paused';
   setLightingMood: (mood: LightingMood) => void;
   toggleSunsetPlayback: () => void;
@@ -55,6 +64,8 @@ interface AppState {
   helpOpen: boolean;
   provenanceOpen: boolean;
   sightline: SightlineResult | null;
+  sightlineFrame: number | null;
+  setSightlineFrame: (mask: number | null) => void;
 
   setLang: (lang: Language) => void;
   toggleLang: () => void;
@@ -106,6 +117,8 @@ export const useAppStore = create<AppState>((set) => ({
     initialUrl.view ??
     (initialUrl.project ? presetForProject(initialUrl.project) : 'west_uphill'),
   cameraSeq: 1,
+  travelPace: presetPace(initialUrl.view ?? 'west_uphill'),
+  setTravelPace: travelPace => set({ travelPace }),
   cameraAction: null,
   navigationHeld: new Set(),
   setNavigationHeld: (action, held) => set(s => {
@@ -123,7 +136,7 @@ export const useAppStore = create<AppState>((set) => ({
   compassDeg: 0,
   terrainMode: initialUrl.terrain ?? 'proposed',
   visualStyle: initialUrl.style ?? 'concept',
-  planMode: initialUrl.plan ?? (initialUrl.project === '1960' ? 'sheves_2026' : 'base_2019'),
+  planMode: initialUrl.plan ?? 'base_2019',
   satelliteOverlay: initialUrl.satelliteOverlay ?? true,
   aerialStatus: 'loading',
   aerialVisible: false,
@@ -142,6 +155,10 @@ export const useAppStore = create<AppState>((set) => ({
   },
   season: initialUrl.season ?? 'equinox',
   sunHour: initialUrl.hour ?? 15.5,
+  visibilityMode: initialUrl.visibilityMode ?? 'clear',
+  setVisibilityMode: visibilityMode => set({ visibilityMode }),
+  terrainSunStudy: null,
+  setTerrainSunStudy: terrainSunStudy => set({ terrainSunStudy }),
   sunsetPlayback: 'idle',
   sectionEnabled: initialUrl.view === 'section',
   sectionId: 'sec-6-6',
@@ -151,6 +168,8 @@ export const useAppStore = create<AppState>((set) => ({
   helpOpen: false,
   provenanceOpen: false,
   sightline: null,
+  sightlineFrame: null,
+  setSightlineFrame: sightlineFrame => set(s => s.sightlineFrame === sightlineFrame ? s : { sightlineFrame }),
 
   setLang: (lang) => set({ lang }),
   toggleLang: () => set((s) => ({ lang: s.lang === 'he' ? 'en' : 'he' })),
@@ -160,16 +179,11 @@ export const useAppStore = create<AppState>((set) => ({
         !fromWelcome &&
         s.selectedPlot !== null &&
         (activeProject === 'both' || inferProjectForPlot(s.selectedPlot) === activeProject);
-      const nextPlan: PlanMode = fromWelcome
-        ? activeProject === '1961'
-          ? 'base_2019'
-          : 'sheves_2026'
-        : s.planMode;
       const shouldMoveCamera = fromWelcome || !keepSelection;
       return {
         activeProject,
         chooserOpen: false,
-        planMode: nextPlan,
+        travelPace: shouldMoveCamera ? 'fly' : s.travelPace,
         selectedPlot: keepSelection ? s.selectedPlot : null,
         selectedBuildingCode: keepSelection ? s.selectedBuildingCode : null,
         selectedAptId: keepSelection ? s.selectedAptId : null,
@@ -191,6 +205,7 @@ export const useAppStore = create<AppState>((set) => ({
             ? 'both'
             : inferProjectForPlot(plot),
       selectedPlot: plot,
+      travelPace: plot !== s.selectedPlot && plot !== null ? 'fly' : s.travelPace,
       selectedBuildingCode: null,
       selectedAptId: defaultAptId,
       toolsOpen: false,
@@ -212,6 +227,7 @@ export const useAppStore = create<AppState>((set) => ({
   setCameraPreset: (preset) =>
     set((s) => ({
       cameraPreset: preset,
+      travelPace: presetPace(preset),
       cameraSeq: s.cameraSeq + 1,
       sectionEnabled: preset === 'section' ? true : preset !== 'balcony_west' && preset !== 'balcony_east' ? false : s.sectionEnabled,
     })),
@@ -219,6 +235,7 @@ export const useAppStore = create<AppState>((set) => ({
     set((s) => ({
       cameraAction: { type, seq: (s.cameraAction?.seq ?? 0) + 1 },
       cameraPreset: type === 'resetView' ? presetForProject(s.activeProject) : s.cameraPreset,
+      travelPace: type === 'resetView' ? 'fly' : s.travelPace,
       cameraSeq: type === 'resetView' ? s.cameraSeq + 1 : s.cameraSeq,
     })),
   flyToPoint: (pos) =>
@@ -263,12 +280,14 @@ export const useAppStore = create<AppState>((set) => ({
   setSectionEnabled: (sectionEnabled) =>
     set((s) => ({
       sectionEnabled,
+      travelPace: 'fly',
       cameraPreset: sectionEnabled ? 'section' : s.cameraPreset === 'section' ? 'west_uphill' : s.cameraPreset,
       cameraSeq: sectionEnabled ? s.cameraSeq + 1 : s.cameraSeq,
     })),
   selectSection: (sectionId, z3js) =>
     set((s) => ({
       sectionId,
+      travelPace: 'fly',
       sectionZ: z3js,
       sectionEnabled: true,
       cameraPreset: 'section',

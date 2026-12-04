@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-04T02:50:36.327646+00:00",
+  "generated_utc": "2026-12-04T20:18:34.510869+00:00",
   "site": {
     "name_he": "איילת הכרמל, טירת כרמל",
     "name_en": "Ayelet HaCarmel, Tirat Carmel",
@@ -6925,7 +6925,7 @@
     "buildings-planned-other.glb": 2147.5,
     "buildings-public.glb": 98.4,
     "retaining-walls.glb": 214.0,
-    "osm-complex.glb": 1073.4
+    "osm-complex.glb": 1093.8
   },
   "permit_registry": [
     {
@@ -8634,6 +8634,157 @@
       "small_footprint": 1528,
       "one_sided_ground": 57,
       "slope_or_rough_ground": 37
+    },
+    "top_sightline_blockers": [
+      {
+        "osm_id": 1421137765,
+        "height_source": "class_prior",
+        "height_m": 9.0,
+        "blocked_rays": 53,
+        "affected_apartments": 53,
+        "osm_url": "https://www.openstreetmap.org/way/1421137765"
+      },
+      {
+        "osm_id": 1001011075,
+        "height_source": "osm_levels",
+        "height_m": 37.2,
+        "blocked_rays": 52,
+        "affected_apartments": 52,
+        "osm_url": "https://www.openstreetmap.org/way/1001011075"
+      },
+      {
+        "osm_id": 1421181293,
+        "height_source": "class_prior",
+        "height_m": 9.0,
+        "blocked_rays": 39,
+        "affected_apartments": 39,
+        "osm_url": "https://www.openstreetmap.org/way/1421181293"
+      },
+      {
+        "osm_id": 1421181294,
+        "height_source": "class_prior",
+        "height_m": 9.0,
+        "blocked_rays": 32,
+        "affected_apartments": 32,
+        "osm_url": "https://www.openstreetmap.org/way/1421181294"
+      },
+      {
+        "osm_id": "overture/a1254459-2d57-4ac0-b830-fa5350f3c9aa",
+        "height_source": "class_prior",
+        "height_m": 6.8,
+        "blocked_rays": 30,
+        "affected_apartments": 30
+      },
+      {
+        "osm_id": "overture/d9263a57-c0b8-48ec-8bdd-7307a7deaa58",
+        "height_source": "class_prior",
+        "height_m": 9.0,
+        "blocked_rays": 30,
+        "affected_apartments": 30
+      },
+      {
+        "osm_id": 1038763927,
+        "height_source": "class_prior",
+        "height_m": 9.0,
+        "blocked_rays": 26,
+        "affected_apartments": 26,
+        "osm_url": "https://www.openstreetmap.org/way/1038763927"
+      },
+      {
+        "osm_id": 1421181288,
+        "height_source": "class_prior",
+        "height_m": 9.0,
+        "blocked_rays": 26,
+        "affected_apartments": 26,
+        "osm_url": "https://www.openstreetmap.org/way/1421181288"
+      },
+      {
+        "osm_id": 1421195685,
+        "height_source": "class_prior",
+        "height_m": 9.0,
+        "blocked_rays": 26,
+        "affected_apartments": 26,
+        "osm_url": "https://www.openstreetmap.org/way/1421195685"
+      },
+      {
+        "osm_id": 1038763928,
+        "height_source": "class_prior",
+        "height_m": 9.0,
+        "blocked_rays": 21,
+        "affected_apartments": 21,
+        "osm_url": "https://www.openstreetmap.org/way/1038763928"
+      }
+    ],
+    "top_sightline_blockers_scope": {
+      "method": "Both projects at base, then both alternatives together (1960 preliminary / 1961 projected). Seven plot-rotated local-west bearings −24° through +24°, 8° apart, from each modeled balcony eye to 60 m beyond its nearest mapped shoreline intersection at sea level +0.05 m. Endpoints must lie inside the regional mesh bounds and in a Copernicus WBM ocean-class (1) cell. Unresolved rays are counted separately, never classified as clear or blocked.",
+      "occluders": "Nearest two-sided triangle intersection between ray endpoints (1 cm margin), across proposed site/regional terrain, roundabouts, retaining walls, civic/other planned GLBs, both projects' foundations, parking masses, cores, dwelling shells, deck slabs, cornices and vaults, and compiled city instance bodies/caps plus exact-footprint walls/roofs. Coplanar ties prefer non-city.",
+      "ranking": "Top 10 city footprints across all four cohorts by first-hit rays, then affected slots, then lexical footprint ID. Affected apartments counts modeled slots once per footprint per project/variant; alternatives overlap, so the sum is not a count of distinct real dwellings.",
+      "limitations": "Nearshore water samples, not the horizon or an entire panorama. A first-hit count ranks modeled obstructions, not the visibility change from adjusting their heights. Coverage is limited to compiled footprints and approximate terrain, heights, balcony positions and roofs. No foliage, unmapped buildings, fine project facade/railing/garage details, atmospheric visibility, alternative layer toggles or survey verification; no modeled hit is not a confirmed sea view.",
+      "city_footprints_with_first_hits": 56,
+      "cohorts": {
+        "1960_base": {
+          "slots": 160,
+          "rays": 1120,
+          "missing_coast": 0,
+          "outside_region": 0,
+          "not_mask_ocean": 0,
+          "incomplete_fans": 0,
+          "city_first": 182,
+          "terrain_first": 609,
+          "planned_first": 171,
+          "no_modeled_hit": 158,
+          "city_first_by_height_source": {
+            "class_prior": 182
+          }
+        },
+        "1961_base": {
+          "slots": 90,
+          "rays": 630,
+          "missing_coast": 0,
+          "outside_region": 0,
+          "not_mask_ocean": 0,
+          "incomplete_fans": 0,
+          "city_first": 145,
+          "terrain_first": 400,
+          "planned_first": 45,
+          "no_modeled_hit": 40,
+          "city_first_by_height_source": {
+            "class_prior": 119,
+            "osm_levels": 26
+          }
+        },
+        "1960_alternate": {
+          "slots": 190,
+          "rays": 1330,
+          "missing_coast": 0,
+          "outside_region": 0,
+          "not_mask_ocean": 0,
+          "incomplete_fans": 0,
+          "city_first": 188,
+          "terrain_first": 651,
+          "planned_first": 304,
+          "no_modeled_hit": 187,
+          "city_first_by_height_source": {
+            "class_prior": 188
+          }
+        },
+        "1961_alternate": {
+          "slots": 107,
+          "rays": 749,
+          "missing_coast": 0,
+          "outside_region": 0,
+          "not_mask_ocean": 0,
+          "incomplete_fans": 0,
+          "city_first": 164,
+          "terrain_first": 471,
+          "planned_first": 62,
+          "no_modeled_hit": 52,
+          "city_first_by_height_source": {
+            "class_prior": 138,
+            "osm_levels": 26
+          }
+        }
+      }
     }
   },
   "sections": [
@@ -10712,8 +10863,8 @@
       "confidence": "context_dem",
       "source": "Copernicus DEM GLO-30 (N32_E034 COG, ~30 m DSM, EGM2008)",
       "url": "https://registry.opendata.aws/copernicus-dem/",
-      "notes_en": "Regional land from GLO-30; approximate shoreline from its water-body mask (ocean class 1). The submerged shelf is for rendering, not measured bathymetry. Rays target nearshore water, not the horizon; foliage and unmapped buildings are not tested.",
-      "notes_he": "פני היבשה לפי GLO-30 וקו החוף המקורב לפי סיווג ים במסכת המים שלו. קרקעית הים להמחשה בלבד, לא מדידת עומק. הקרניים נבדקות עד למים סמוך לחוף, לא עד האופק; צמחייה ומבנים שלא מופו אינם נבדקים."
+      "notes_en": "Regional land from GLO-30; approximate shoreline from its water-body mask (ocean class 1). The submerged shelf is illustrative. The seven balcony samples target nearshore water, not the horizon; modeled tree crowns are flagged separately and unmapped buildings are excluded.",
+      "notes_he": "פני היבשה לפי GLO-30 וקו החוף המקורב לפי סיווג ים במסכת המים שלו. קרקעית הים להמחשה. שבע דגימות המרפסת מגיעות למים סמוך לחוף, לא לאופק. צמרות עצים במודל מסומנות בנפרד; מבנים שלא מופו אינם נבדקים."
     },
     {
       "layer_he": "צורת המבנים המדורגים, גגות קשתיים וכניסות (נספח בינוי 2019)",

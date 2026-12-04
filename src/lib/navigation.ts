@@ -1,4 +1,14 @@
-import type { CameraActionType, NavigationAction } from '../types';
+import type { CameraActionType, CameraPresetId, NavigationAction, TravelPace } from '../types';
+
+export const presetPace = (preset: CameraPresetId): TravelPace =>
+  preset === 'street3_eye' || preset === 'street5_eye' ? 'walk' : 'fly';
+
+export function horizontalSpeed(pace: TravelPace, altitude: number, range: number) {
+  if (pace === 'walk') return 1.8;
+  const height = Math.max(0, altitude);
+  // A distant orbit target shouldn't turn a street-level flyover into a sprint.
+  return Math.min(340, 12 + height * 0.9 + Math.min(range, height * 3) * 0.22);
+}
 
 export const NAV_HOLD_MS = 200;
 export const NAV_BINDINGS = {

@@ -260,7 +260,7 @@ it('holds Forward + Down across the shipped site seam into Mount Carmel without 
   const held = (action: NavigationAction, value: boolean) => useAppStore.getState().setNavigationHeld(action,value);
   act(() => { held('forward',true); held('altitudeDown',true); });
   let maxGround = 0;
-  tick(600, () => {
+  tick(1080, () => {
     expect(camera.position.y).toBeGreaterThanOrEqual(real.cameraFloor(camera.position,controls.target)-1e-8);
     expect(controls.target.y).toBeGreaterThanOrEqual(real.groundY(controls.target.x,controls.target.z)-1-1e-8);
     expectSafeView(gaze);
@@ -285,7 +285,7 @@ it.each(['left','right'] as const)('slides uphill on %s without changing heading
   tick(90, () => {
     expectSafeView(gaze);
     const stride = camera.position.x-lastX;
-    expect(stride).toBeGreaterThan(0.5);
+    expect(stride).toBeGreaterThanOrEqual(12 / 60 - 1e-8);
     if (lastStride) expect(Math.abs(stride / lastStride - 1)).toBeLessThan(.2);
     lastX = camera.position.x; lastStride = stride;
   });
@@ -404,15 +404,59 @@ it('keeps both balcony aspects on the exact dataset eye even when it is below th
   }
 });
 
-it('holds a safe loading altitude while switching surfaces, then returns to the user-selected view', () => {
+it('holds the same pose through an existing/proposed comparison, including the GLB loading frames', () => {
   tick();
   const before = camera.position.clone(), pivot = controls.target.clone();
   act(() => useAppStore.getState().setTerrainMode('existing'));
   tick();
-  expect(camera.position.y).toBeGreaterThan(240);
+  expect(camera.position.distanceTo(before)).toBeLessThan(1e-8);
   published = new Map(roots).set('site-existing', roots.get('site-proposed')!);
   act(() => root.render(createElement(CameraRig, { meta: fixture, p1961: project })));
   tick(120);
   expect(camera.position.distanceTo(before)).toBeLessThan(1e-8);
   expect(controls.target.distanceTo(pivot)).toBeLessThan(1e-8);
+  act(() => useAppStore.getState().setTerrainMode('proposed'));
+  tick();
+  expect(camera.position.distanceTo(before)).toBeLessThan(1e-8);
+  expect(controls.target.distanceTo(pivot)).toBeLessThan(1e-8);
+});
+
+it('walks at street pace, accelerates with Shift and takes a 1.5 m tap without changing gaze', () => {
+  mountShippedTerrain();
+  act(() => useAppStore.getState().setCameraPreset('street3_eye')); tick(180);
+  expect(useAppStore.getState().travelPace).toBe('walk');
+  const start = camera.position.clone(), gaze = camera.getWorldDirection(new Vector3());
+  const travel = (p: Vector3) => Math.hypot(camera.position.x-p.x, camera.position.z-p.z);
+  const safe = () => {
+    expectSafeView(gaze);
+    expect(camera.position.y).toBeGreaterThanOrEqual(real.cameraFloor(camera.position,controls.target)-1e-8);
+  };
+  key('keydown','KeyW'); tick(60,safe);
+  expect(travel(start)).toBeCloseTo(1.8, 7);
+  const boost = camera.position.clone();
+  key('keydown','ShiftLeft'); tick(60,safe); key('keyup','KeyW'); key('keyup','ShiftLeft');
+  expect(travel(boost)).toBeCloseTo(4.8, 7);
+  const tapped = camera.position.clone();
+  act(() => useAppStore.getState().triggerCameraAction('left')); tick(100,safe);
+  expect(travel(tapped)).toBeCloseTo(1.5, 6);
+  act(() => useAppStore.getState().setCameraPreset('overview'));
+  expect(useAppStore.getState().travelPace).toBe('fly');
+});
+
+it('restores a low comparison viewpoint after lifting it clear of the higher alternative ground', () => {
+  const high = new Mesh(ground.clone().translate(0,25,0));
+  published = new Map(roots).set('site-existing',high);
+  act(() => root.render(createElement(CameraRig,{meta:fixture,p1961:project})));
+  camera.position.set(0,105,0); controls.target.set(-10,104,-20); controls.update(); tick(10);
+  const before = camera.position.clone(), original = camera.getWorldDirection(new Vector3());
+  act(() => useAppStore.getState().setTerrainMode('existing')); tick(10);
+  expect(camera.position.y).toBeGreaterThan(before.y+15);
+  act(() => useAppStore.getState().setTerrainMode('proposed')); tick(10);
+  expect(camera.position.distanceTo(before)).toBeLessThan(1e-8);
+  expect(camera.getWorldDirection(new Vector3()).distanceTo(original)).toBeLessThan(1e-8);
+  act(() => useAppStore.getState().setTerrainMode('existing'));
+  key('keydown','KeyD'); tick(10); key('keyup','KeyD');
+  const moved = camera.position.clone();
+  act(() => useAppStore.getState().setTerrainMode('proposed')); tick(10);
+  expect(camera.position.distanceTo(moved)).toBeLessThan(1e-8);
 });

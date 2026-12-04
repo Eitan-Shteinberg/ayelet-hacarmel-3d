@@ -2,9 +2,11 @@ export type Language = 'he' | 'en';
 export type ProjectId = '1961' | '1960';
 export type ProjectScope = '1961' | '1960' | 'both';
 export type TerrainMode = 'proposed' | 'existing';
+export type TravelPace = 'walk' | 'fly';
 export type VisualStyle = 'concept' | 'zoning';
 export type PlanMode = 'base_2019' | 'sheves_2026';
 export type SeasonId = 'summer' | 'equinox' | 'winter';
+export type VisibilityMode = 'clear' | 'hazy';
 export type SidebarTab = 'layers' | 'sun' | 'sections';
 export type NavigationAction = 'forward' | 'back' | 'left' | 'right' | 'rotateLeft' | 'rotateRight' | 'altitudeUp' | 'altitudeDown';
 export type CameraActionType = 'zoomIn' | 'zoomOut' | 'alignNorth' | 'resetView' | NavigationAction;
@@ -28,13 +30,38 @@ export type ConfidenceTier =
   | 'registry_record'
   | 'context_dem';
 
-export interface BuildingVolume {
-  kind: 'foundation' | 'parking' | 'podium_green_roof' | 'core' | 'unit_slab' | 'vault_roof';
+export interface BuildingBounds {
   u0: number;
   u1: number;
   v0: number;
   v1: number;
   y0: number;
+  y1: number;
+}
+
+export interface GarageApproach {
+  road_cell: '501' | '502';
+  extent: 'road_edge' | 'retaining_wall' | 'steep_grade' | 'frontage_limit' | 'fixture_conflict';
+  confidence: 'scenario_estimate';
+  role: 'illustrative_curb_link' | 'threshold_transition_only';
+  limitation_en?: string;
+  limitation_he?: string;
+  turn_deg: number; // tested curb alignment; partial paving may stop before that heading
+  peak_grade_pct: number;
+  peak_crossfall_pct: number;
+  clear_width_m: number;
+  search: {
+    tested: number; oblique_tested: number; within_frontage: number; wall_clear: number;
+    fixture_clear: number; grade_ok_ignoring_walls: number; feasible: number;
+    distinct_curb_stations: number; best_peak_grade_pct: number | null;
+    grade_limit_pct: number; crossfall_limit_pct: number;
+  };
+  edges_uv: [number, number, number, number][]; // low-side u,v and high-side u,v, at each station
+  stations: [number, number, number, number, number, number, number][]; // five paving heights, two buried toes
+}
+
+export interface BuildingVolume extends Omit<BuildingBounds, 'y1'> {
+  kind: 'foundation' | 'parking' | 'podium_green_roof' | 'core' | 'unit_slab' | 'vault_roof';
   y1?: number;
   arch_h?: number;
   slot_id?: string;
@@ -43,6 +70,8 @@ export interface BuildingVolume {
   balcony_u1?: number;
   has_pergola?: boolean;
   garage_side?: 'east' | 'west';
+  garage?: GarageApproach;
+  garage_recess?: BuildingBounds;
 }
 
 export interface Building1961 {
@@ -205,6 +234,13 @@ export interface SceneMetadata {
   generated_utc: string;
   osm_city: {
     overture: { attribution_url: string };
+    top_sightline_blockers: {
+      osm_id: string | number; height_source: string; height_m: number;
+      blocked_rays: number; affected_apartments: number; osm_url?: string;
+    }[];
+    top_sightline_blockers_scope: { city_footprints_with_first_hits: number; cohorts: Record<string, {
+      rays: number; city_first: number; city_first_by_height_source: Record<string, number>;
+    }> };
     tall_height_audit_at_least_35m: {
       osm_id: string | number;
       osm_url?: string;
@@ -253,6 +289,7 @@ export interface SceneMetadata {
 }
 
 export interface OsmBuildingInstance {
+  height_source: string;
   pos: [number, number, number];
   size: [number, number, number];
   rotY: number;
@@ -264,8 +301,20 @@ export interface OsmBuildingInstance {
 export type TreeTuple = [x: number, proposedY: number, z: number, crownRadius: number,
   height: number, species: number, source?: number, existingY?: number];
 
+export interface SightlineRay {
+  bearingDeg: number; // Compass bearing, clockwise from north.
+  clear: boolean;
+  blockerKind: 'terrain' | 'city' | 'project' | 'context' | null;
+  estimatedHeight: boolean;
+  heightSource: string | null;
+  treeOnClearRay: boolean;
+}
+
 export interface SightlineResult {
   aptId: string;
+  rays: SightlineRay[];
+  treesChecked: boolean;
+  treesInClearRays: number;
   verdict: 'clear' | 'partial' | 'blocked';
   clearRays: number;
   totalRays: number;

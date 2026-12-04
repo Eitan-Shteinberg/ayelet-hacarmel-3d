@@ -3,14 +3,13 @@ import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { SolarPosition3D } from '../lib/solar';
 
-export const solarFogRange = (sunset: number) => [1900 - 540 * sunset, 10300 - 1300 * sunset] as const;
-
 export function solarUniforms() {
   return {
     uSun: { value: new THREE.Vector3() }, uSunColor: { value: new THREE.Color() },
     uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() },
     uDusk: { value: 0 }, uSunset: { value: 0 }, uTurbidity: { value: 0 },
     uRayleigh: { value: 0 }, uMie: { value: 0 }, uG: { value: 0 },
+    uSunTransmission: { value: 1 },
   };
 }
 
@@ -25,13 +24,14 @@ export function setSolarUniforms(u: ReturnType<typeof solarUniforms>, s: SolarPo
   u.uRayleigh.value = s.rayleigh;
   u.uMie.value = s.mieCoefficient;
   u.uG.value = s.mieDirectionalG;
+  u.uSunTransmission.value = s.sunTransmission;
 }
 
 // Used for both the dome and the water reflection. The horizon opposite the
 // setting sun picks up the blue of the upper sky, not a 360° orange band.
 export const SKY_GRADIENT = /* glsl */`
   uniform vec3 uSun, uSunColor, uTop, uHorizon;
-  uniform float uDusk, uSunset, uTurbidity, uRayleigh, uMie, uG;
+  uniform float uDusk, uSunset, uTurbidity, uRayleigh, uMie, uG, uSunTransmission;
   float sunward(vec3 ray) {
     return clamp(0.5 + 0.5 * dot(ray.xz, uSun.xz) / max(length(ray.xz) * length(uSun.xz), 0.001), 0.0, 1.0);
   }
@@ -69,7 +69,7 @@ const fragmentShader = /* glsl */`
     float axis = (1.0 - g) * (1.0 - g);
     float mie = pow(axis / (axis + g * separation * separation), 1.5);
     float above = smoothstep(-0.00465, 0.003, uSun.y) * smoothstep(-0.0005, 0.001, ray.y);
-    sky += above * uSunColor * (disc * mix(7.5, 3.2, uSunset) + mie * clamp(65.0 * uMie, 0.08, 1.2));
+    sky += above * uSunColor * (disc * uSunTransmission * mix(7.5, 3.2, uSunset) + mie * clamp(65.0 * uMie, 0.08, 1.2));
 
     if (ray.y > 0.015) {
       vec2 sheet = mat2(0.86, 0.51, -0.51, 0.86) * ray.xz / (ray.y + 0.20);

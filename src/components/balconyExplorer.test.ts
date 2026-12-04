@@ -6,9 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { balconyEntrySlot } from '../lib/balcony';
 import { getSeasonSolarPresets } from '../lib/solar';
 import { useAppStore } from '../store/useAppStore';
-import type { Project1961Data } from '../types';
+import type { Project1961Data, SceneMetadata } from '../types';
 import { BalconyHud } from './BalconyHud';
 import { PlotInspectorCard } from './PlotInspectorCard';
+import { ProvenanceModal } from './ProvenanceModal';
 
 const load = (id: string): Project1961Data => JSON.parse(readFileSync(resolve('public', 'data', `project${id}-architecture.json`), 'utf8'));
 const p1961 = load('1961'), p1960 = load('1960');
@@ -97,6 +98,39 @@ describe('balcony & inspector without a scene renderer', () => {
     click(button('Exit Balcony View'));
     click(button('Balcony View'));
     expect(host.textContent).not.toContain('Drag to look around');
+  });
+
+  it('distinguishes the default balcony sector from in-frame samples and warns about uncertain obstructions', () => {
+    mount(); click(button('Balcony View'));
+    const aptId = useAppStore.getState().selectedAptId!;
+    const rays = Array.from({length:7},(_,i) => ({
+      clear: i%2 === 0, bearingDeg:294-8*i, blockerKind: i%2 === 0 ? null : 'city' as const,
+      heightSource: i%2 === 0 ? null : 'class_prior', estimatedHeight:i%2 === 1, treeOnClearRay:i === 0,
+    }));
+    act(() => useAppStore.setState({sightline:{ aptId, rays, clearRays:4,totalRays:7,verdict:'partial',coastDistanceKm:2.6,
+      treesChecked:true,treesInClearRays:1,nearestBlockerDistM:100,blockerSummary:'city' }, sightlineFrame:0b0011100}));
+    const result = host.querySelector('.sea-readout')!;
+    expect(result.textContent).toContain('4/7 open to sea');
+    expect(result.textContent).toContain('2/3 clear in frame');
+    expect(result.textContent).toContain('Estimated roof height');
+    expect(result.textContent).toContain('Crowns on clear path');
+    expect(result.querySelectorAll('i[data-in-frame=true]')).toHaveLength(3);
+    click(button('Carmel · look east from this balcony'));
+    act(() => useAppStore.getState().setSightlineFrame(0));
+    expect(result.textContent).toContain('4/7 open to sea');
+    expect(result.textContent).toContain('No samples in frame');
+  });
+
+  it('links to official permit files separately from statutory rights and explains aggregate city evidence', () => {
+    const meta: SceneMetadata = JSON.parse(readFileSync(resolve('public','data','scene-metadata.json'),'utf8'));
+    act(() => { useAppStore.getState().setProvenanceOpen(true); root.render(h(ProvenanceModal,{meta})); });
+    const permit = host.querySelector<HTMLAnchorElement>('a[href="https://www.mordotcarmel.org/iturbakashot/"]');
+    expect(permit?.textContent).toBe('Search permit applications');
+    expect(host.querySelector('a[href="https://www.mordotcarmel.org/"]')).not.toBeNull();
+    expect(host.textContent).toContain('The model is not a permit');
+    const audit = [...host.querySelectorAll('details')].find(el => el.textContent.includes('City buildings most often obscuring'));
+    expect(audit?.querySelectorAll('li')).toHaveLength(meta.osm_city.top_sightline_blockers.length);
+    expect(audit?.textContent).toContain('not as distinct real homes');
   });
 
   it('keeps direct sunset/day switching and the full lighting menu accessible from the same deck', () => {

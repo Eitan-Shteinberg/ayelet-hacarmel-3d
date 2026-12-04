@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import SunCalc from 'suncalc';
-import { computeSolarPosition, formatHour, getSeasonSolarPresets, seaHazeRange, SITE_LAT, SITE_LON } from './solar';
+import { computeSolarPosition, formatHour, getSeasonSolarPresets, solarFogRange, seaHazeRange, SITE_LAT, SITE_LON } from './solar';
 import { decodeUrlState, encodeUrlState } from './geo';
 
 const dates = [
@@ -74,4 +74,23 @@ describe.each(dates)('$season local sunlight', ({ season, month, offset, set, du
 
 it('rounds civil minutes with a carry instead of displaying :60', () => {
   expect(formatHour(17 + 59.8/60)).toBe('18:00');
+});
+
+it('varies atmosphere, marine and land contrast independently without moving the sun or losing the nearshore band', () => {
+  for (const h of [8.5, 13.5, getSeasonSolarPresets('equinox').sunset]) {
+    const clear = computeSolarPosition('equinox', h), hazy = computeSolarPosition('equinox', h, 850, 'hazy');
+    expect(hazy.position).toEqual(clear.position);
+    expect(hazy.sunIntensity).toBeLessThan(clear.sunIntensity);
+    expect(hazy.mieCoefficient).toBeGreaterThan(clear.mieCoefficient);
+    expect(hazy.skyTopColor).not.toBe(clear.skyTopColor);
+    expect(hazy.skyHorizonColor).not.toBe(clear.skyHorizonColor);
+    const [landNear, landFar] = solarFogRange(hazy.sunsetFactor, 'hazy'), [seaNear, seaFar] = seaHazeRange(hazy.sunsetFactor, 'hazy');
+    expect(landNear).toBeLessThan(seaNear);
+    expect(landFar).toBeLessThan(seaFar);
+    expect(landFar).toBeLessThan(solarFogRange(clear.sunsetFactor, 'clear')[1]);
+    expect(seaFar).toBeLessThan(seaHazeRange(clear.sunsetFactor)[1]);
+    const marineHaze = (d: number) => { const t=Math.max(0,Math.min(1,(d-seaNear)/(seaFar-seaNear))); return t*t*(3-2*t); };
+    expect(marineHaze(2600)).toBeLessThan(.1);
+    expect(marineHaze(6000)).toBeGreaterThan(.7);
+  }
 });

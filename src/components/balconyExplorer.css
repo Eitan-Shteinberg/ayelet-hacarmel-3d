@@ -42,13 +42,17 @@
 }
 .balcony-status-info { display: flex; align-items: center; gap: 9px; }
 .balcony-mode { color: #9edbed; font-weight: 650; }
-.balcony-floor-short,
-.balcony-rays-short { display: none; }
+.balcony-floor-short { display: none; }
 .balcony-eye { display: inline-flex; align-items: center; gap: 3px; color: #d7ecf6; }
 .balcony-eye svg { width: 14px; height: 14px; }
+.sea-readout { display: grid; grid-template-columns: auto auto; align-items: center; gap: 2px 4px; font-size: 11px; line-height: 1.15; }
+.sea-readout small { grid-column: 1 / -1; white-space: normal; font-size: 10px; }
+.sea-caveat { color: #fedba3; }
+.sea-bars { display: inline-flex; gap: 2px; align-items: end; }
+.sea-bars i { width: 3px; height: 4px; background: #e8b47b; }
+.sea-bars i[data-clear="true"] { height: 9px; background: #88d9f7; }
+.sea-bars i[data-in-frame="false"] { opacity: .45; }
 .balcony-rays { padding: 5px 7px; border-radius: 999px; background: #394b55; color: #e5eef5; font-size: 11px; }
-.balcony-rays[data-verdict="clear"] { color: #c9f3ff; background: #204c61; }
-.balcony-rays[data-verdict="partial"] { color: #ffe4b2; background: #57432c; }
 
 .balcony-exit,
 .balcony-navigation button,
@@ -214,8 +218,8 @@
   .balcony-dock { gap: 3px; }
 }
 @media (max-width: 400px) {
-  .balcony-floor-full, .balcony-rays-full { position: absolute; clip-path: inset(50%); }
-  .balcony-floor-short, .balcony-rays-short { display: inline; }
+  .balcony-floor-full { position: absolute; clip-path: inset(50%); }
+  .balcony-floor-short { display: inline; }
   .balcony-status-info { gap: 4px; }
   .balcony-rays { font-size: 10px; padding-inline: 5px; }
   .balcony-navigation button { min-inline-size: 40px; padding-inline: 4px; }

@@ -8,6 +8,7 @@ import type {
   SeasonId,
   TerrainMode,
   VisualStyle,
+  VisibilityMode,
 } from '../types';
 import { MIN_SOLAR_HOUR, MAX_SOLAR_HOUR } from './solar';
 
@@ -73,6 +74,7 @@ export interface ShareableUrlState {
   satelliteOverlay?: boolean;
   plan?: PlanMode;
   season?: SeasonId;
+  visibilityMode?: VisibilityMode;
   hour?: number;
 }
 
@@ -136,6 +138,8 @@ export function decodeUrlState(search: string): ShareableUrlState {
   else if (plan === 'base' || plan === 'base_2019') out.plan = 'base_2019';
   const season = params.get('season');
   if (season === 'summer' || season === 'equinox' || season === 'winter') out.season = season;
+  const visibility = params.get('vis');
+  if (visibility === 'hazy' || visibility === 'clear') out.visibilityMode = visibility;
   const hourStr = params.get('hour');
   if (hourStr !== null) {
     const h = Number(hourStr);
@@ -156,6 +160,7 @@ export function encodeUrlState(state: ShareableUrlState): string {
   if (state.satelliteOverlay === false) params.set('sat', '0');
   if (state.plan && state.plan !== 'base_2019') params.set('plan', 'sheves');
   if (state.season && state.season !== 'equinox') params.set('season', state.season);
+  if (state.visibilityMode === 'hazy') params.set('vis', 'hazy');
   if (state.hour !== undefined && Math.abs(state.hour - 15.5) > 0.00005) {
     params.set('hour', String(Number(state.hour.toFixed(4))));
   }

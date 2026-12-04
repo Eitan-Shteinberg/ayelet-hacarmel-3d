@@ -1,10 +1,11 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import type { ThreeEvent } from '@react-three/fiber';
+import type { ThreeElements, ThreeEvent } from '@react-three/fiber';
 import type { BuildingVolume, Project1961Data, ProjectId } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { useArchTextures, type ArchTextures } from './useArchTextures';
 import { useOccluder } from './Occluders';
+import { bayFinishes, boxParts, commonAreaFinishes, facadeDetails, garageAprons, greenRoofDetails, prototypeFamily } from './buildingGeometry';
 
 interface Project1961BuildingsProps {
   data: Project1961Data;
@@ -17,9 +18,11 @@ interface BoxInstance {
   pos: [number, number, number];
   scale: [number, number, number];
   rotY: number;
+  tint?: string;
 }
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
+type SlotHandlers = Pick<ThreeElements['mesh'], 'onPointerDown' | 'onClick' | 'onPointerOver' | 'onPointerOut'>;
 
 // BoxGeometry UVs span 0..1 even after the mesh/instance is scaled. Pass face
 // dimensions in metres to both maps without cloning textures per facade.
@@ -91,12 +94,16 @@ function InstancedBoxes({
   castShadow = false,
   receiveShadow = false,
   name,
+  decorative = false,
+  handlers,
 }: {
   items: BoxInstance[];
   material: THREE.Material;
   castShadow?: boolean;
   receiveShadow?: boolean;
   name?: string;
+  decorative?: boolean;
+  handlers?: SlotHandlers;
 }) {
   const ref = useRef<THREE.InstancedMesh>(null);
 
@@ -104,6 +111,7 @@ function InstancedBoxes({
     const mesh = ref.current;
     if (!mesh || items.length === 0) return;
     const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
       dummy.position.set(it.pos[0], it.pos[1], it.pos[2]);
@@ -111,20 +119,24 @@ function InstancedBoxes({
       dummy.scale.set(it.scale[0], it.scale[1], it.scale[2]);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
+      if (it.tint) mesh.setColorAt(i, color.set(it.tint));
     }
     mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [items]);
+  }, [items, material]);
 
   if (items.length === 0) return null;
   return (
     <instancedMesh
       ref={ref}
       name={name}
+      userData={{ sightlineOccluder: !decorative }}
       args={[UNIT_BOX, material, items.length]}
       castShadow={castShadow}
       receiveShadow={receiveShadow}
       frustumCulled={false}
+      {...handlers}
     />
   );
 }
@@ -194,7 +206,7 @@ interface InteractiveSlab {
   plotId: string;
   slotId: string;
   isZoneG: boolean;
-  box: BoxInstance;
+  boxes: BoxInstance[];
 }
 
 interface RoofItem {
@@ -292,6 +304,8 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
       }),
       frame: mkStd({ color: '#334155', roughness: 0.4, metalness: 0.65 }),
       garageDark: mkStd({ color: '#171e29', roughness: 0.85 }),
+      detail: mkStd({ color: 'white', roughness: .88 }),
+      forecourt: mkStd({ vertexColors: true, roughness: .94 }),
       shrub: mkStd({ color: '#5c8546', roughness: 0.94 }),
       planter: mkStd({ color: '#d8cfbe', roughness: 0.88 }),
       roof: mkStd({
@@ -324,6 +338,7 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
     const garageDark: BoxInstance[] = [];
     const shrub: BoxInstance[] = [];
     const planter: BoxInstance[] = [];
+    const details: BoxInstance[] = [];
     const slabs: InteractiveSlab[] = [];
     const roofs: RoofItem[] = [];
 
@@ -332,6 +347,9 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
       for (const bldg of plot.buildings) {
         const [cx, cn] = bldg.center_local;
         const ang = bldg.angle_rad;
+        const family = prototypeFamily(bldg.prototype);
+        const detail = ([u, y, v, du, dy, dv, tint]: ReturnType<typeof facadeDetails>[number]) =>
+          details.push({ ...toWorldBox(cx, cn, ang, u, y, v, du, dy, dv), tint });
         const push = (
           arr: BoxInstance[],
           uc: number,
@@ -343,7 +361,11 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
         ) => arr.push(toWorldBox(cx, cn, ang, uc, yc, vc, du, dy, dv));
 
         bldg.volumes.forEach((vol, idx) => {
-          if (vol.kind === 'podium_green_roof') return;
+          if (!isZoning) commonAreaFinishes(family, vol, bldg).forEach(detail);
+          if (vol.kind === 'podium_green_roof') {
+            if (!isZoning) greenRoofDetails(vol, bldg.volumes).forEach(detail);
+            return;
+          }
           if (vol.kind === 'vault_roof') {
             roofs.push({
               key: `${plot.plot}-${bldg.code}-r${idx}`,
@@ -369,35 +391,40 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
           }
 
           if (vol.kind === 'parking') {
-            push(stone, uc, yc, vc, du, dy, dv);
-            if (!isZoning && vol.garage_side) {
-              const garageX = vol.garage_side === 'west' ? vol.u0 - 0.08 : vol.u1 + 0.08;
-              const portalW = Math.min(5.2, dv * 0.34);
-              push(garageDark, garageX, vol.y0 + 1.32, vc, 0.24, 2.45, portalW);
-              push(planter, garageX, vol.y0 + 2.62, vc, 0.36, 0.24, portalW + 0.6);
-              if (dv > 14) {
-                for (const vf of [-0.34, 0.34]) {
-                  push(frame, garageX, vol.y0 + 1.85, vc + vf * dv, 0.16, 0.95, dv * 0.2);
-                }
-              }
+            if (!vol.garage) {
+              push(stone, uc, yc, vc, du, dy, dv);
+            } else {
+              const sign = vol.garage_side === 'east' ? 1 : -1;
+              const face = sign === 1 ? vol.u1 : vol.u0, reveal = .18;
+              const mouth = face-sign*reveal/2, clearW = dv-.60, clearH = dy-.17;
+              push(stone, uc-sign*reveal/2, yc, vc, du-reveal, dy, dv);
+              for (const v of [vol.v0+.15, vol.v1-.15])
+                push(stone, mouth, vol.y0+clearH/2, v, reveal, clearH, .30);
+              push(planter, mouth, y1-.085, vc, reveal, .17, dv);
+              push(deck, mouth, vol.y0-.05, vc, reveal, .10, clearW);
+              push(garageDark, face-sign*(reveal-.03), vol.y0+clearH/2, vc, .06, clearH, clearW);
+              if (!isZoning) for (const f of [.28,.57,.86])
+                push(frame, face-sign*(reveal-.07), vol.y0+clearH*f, vc, .035, .045, clearW-.10);
             }
             return;
           }
 
-          slabs.push({
-            plotId: plot.plot,
-            slotId: vol.slot_id ?? `${plot.plot}-${bldg.code}-${idx}`,
-            isZoneG,
-            box: toWorldBox(cx, cn, ang, uc, yc, vc, du, dy - 0.06, dv),
-          });
-
-          push(cornice, uc, vol.y0 + 0.14, vc, du + 0.2, 0.24, dv + 0.2);
+          const slotId = vol.slot_id ?? `${plot.plot}-${bldg.code}-${idx}`;
+          const boxes = boxParts({ ...vol, y0: vol.y0+.03, y1: y1-.03 }, vol.garage_recess)
+            .map(p => toWorldBox(cx, cn, ang, (p.u0+p.u1)/2, (p.y0+p.y1)/2, (p.v0+p.v1)/2,
+              p.u1-p.u0, p.y1-p.y0, p.v1-p.v0));
+          slabs.push({ plotId: plot.plot, slotId, isZoneG, boxes });
+          boxParts({ u0: vol.u0-.1, u1: vol.u1+.1, v0: vol.v0-.1, v1: vol.v1+.1,
+            y0: vol.y0+.02, y1: vol.y0+.26 }, vol.garage_recess).forEach(p =>
+              push(cornice, (p.u0+p.u1)/2, (p.y0+p.y1)/2, (p.v0+p.v1)/2, p.u1-p.u0, p.y1-p.y0, p.v1-p.v0));
 
           const hasBalcony = vol.balcony_u0 !== undefined && vol.balcony_u1 !== undefined;
           const bDu = hasBalcony ? vol.balcony_u1! - vol.balcony_u0! : 0;
           const bUc = hasBalcony ? 0.5 * (vol.balcony_u0! + vol.balcony_u1!) : 0;
 
           if (!isZoning) {
+            facadeDetails(family, vol).forEach(detail);
+            bayFinishes(family, vol).forEach(detail);
             const glassW = dv * 0.8;
             const glassH = dy * 0.74;
             const glassY = vol.y0 + 0.28 + glassH * 0.5;
@@ -453,10 +480,13 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
       garageDark,
       shrub,
       planter,
+      details,
       slabs,
       roofs,
     };
   }, [data, isZoning]);
+  const approach = useMemo(() => garageAprons(data.plots.flatMap(p => p.buildings)), [data]);
+  useEffect(() => () => approach.dispose(), [approach]);
 
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
     downPosRef.current = { x: e.clientX, y: e.clientY };
@@ -485,6 +515,9 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
       <InstancedBoxes name={`p${variant}-balcony-glass`} items={compiled.balconyGlass} material={mats.balconyGlass} />
       <InstancedBoxes name={`p${variant}-frames`} items={compiled.frame} material={mats.frame} castShadow />
       <InstancedBoxes name={`p${variant}-garage`} items={compiled.garageDark} material={mats.garageDark} />
+      <mesh name={`p${variant}-forecourts`} geometry={approach} material={mats.forecourt} receiveShadow />
+      <InstancedBoxes name={`p${variant}-prototype-finishes`} items={compiled.details} material={mats.detail}
+        decorative castShadow receiveShadow />
       <InstancedBoxes name={`p${variant}-planter`} items={compiled.planter} material={mats.planter} receiveShadow />
       <InstancedBoxes name={`p${variant}-shrub`} items={compiled.shrub} material={mats.shrub} />
 
@@ -511,28 +544,33 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
               : s.isZoneG
                 ? mats.wallBaseG
                 : mats.wallBase;
+        const handlers: SlotHandlers = {
+          onPointerDown: handlePointerDown,
+          onClick: e => handleSelectSlot(e, s.plotId, s.slotId),
+          onPointerOver: e => {
+            e.stopPropagation();
+            setHoveredApt(s.slotId);
+            document.body.style.cursor = 'pointer';
+          },
+          onPointerOut: () => { setHoveredApt(null); document.body.style.cursor = 'auto'; },
+        };
+        if (s.boxes.length > 1) return (
+          <InstancedBoxes key={s.slotId} name={`apt-${s.slotId}`} items={s.boxes} material={mat}
+            handlers={handlers} castShadow receiveShadow />
+        );
+        const box = s.boxes[0];
         return (
           <mesh
             key={s.slotId}
             name={`apt-${s.slotId}`}
             geometry={UNIT_BOX}
             material={mat}
-            position={s.box.pos}
-            rotation={[0, s.box.rotY, 0]}
-            scale={s.box.scale}
+            position={box.pos}
+            rotation={[0, box.rotY, 0]}
+            scale={box.scale}
             castShadow
             receiveShadow
-            onPointerDown={handlePointerDown}
-            onClick={(e) => handleSelectSlot(e, s.plotId, s.slotId)}
-            onPointerOver={(e) => {
-              e.stopPropagation();
-              setHoveredApt(s.slotId);
-              document.body.style.cursor = 'pointer';
-            }}
-            onPointerOut={() => {
-              setHoveredApt(null);
-              document.body.style.cursor = 'auto';
-            }}
+            {...handlers}
           />
         );
       })}

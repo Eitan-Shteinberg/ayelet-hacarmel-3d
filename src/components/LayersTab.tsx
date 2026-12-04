@@ -2,6 +2,7 @@ import { Building2, Layers, Mountain, Satellite } from 'lucide-react';
 import type { LayerVisibility } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { t, type TranslationKey } from '../i18n/translations';
+import { availableLayer } from '../lib/comparison';
 
 const LAYER_ITEMS: { key: keyof LayerVisibility; labelKey: TranslationKey; swatch: string }[] = [
   { key: 'p1961', labelKey: 'layer1961', swatch: 'bg-blue-500 border-sky-300' },
@@ -79,6 +80,7 @@ export function LayersTab() {
           <button
             type="button"
             onClick={() => setTerrainMode('proposed')}
+            aria-pressed={terrainMode === 'proposed'}
             className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               terrainMode === 'proposed'
                 ? 'bg-blue-600 text-white shadow'
@@ -90,6 +92,7 @@ export function LayersTab() {
           <button
             type="button"
             onClick={() => setTerrainMode('existing')}
+            aria-pressed={terrainMode === 'existing'}
             className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               terrainMode === 'existing'
                 ? 'bg-blue-600 text-white shadow'
@@ -99,6 +102,7 @@ export function LayersTab() {
             {t(lang, 'terrainExisting')}
           </button>
         </div>
+        <p className="text-[11px] text-slate-400">{t(lang, 'terrainCompareNote')}</p>
       </div>
 
       {/* Architectural vs Zoning visual mode */}
@@ -170,8 +174,8 @@ export function LayersTab() {
               </span>
               <input
                 type="checkbox"
-                disabled={item.key === 'proposedInfrastructure' && terrainMode !== 'proposed'}
-                checked={layers[item.key]}
+                disabled={!availableLayer(item.key, terrainMode, visualStyle)}
+                checked={layers[item.key] && availableLayer(item.key, terrainMode, visualStyle)}
                 onChange={() => toggleLayer(item.key)}
                 className="w-4 h-4 accent-blue-500 cursor-pointer"
               />

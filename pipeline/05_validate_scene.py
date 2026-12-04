@@ -22,8 +22,12 @@ from shapely.ops import unary_union
 from roads import ROUNDABOUTS_LOCAL, CURB, APPROACH_BEARINGS, road_surfaces
 from vegetation import validate_vegetation
 from context_checks import validate_context
+from city_sightline_audit import validate_blocker_audit
 from infrastructure import validate_infrastructure
 from terrain_checks import print_report as print_terrain_report, validate_terrain
+from garage_checks import check_garage
+from garage_geometry import physical_parts, wall_footprint
+from garage_routes import apartment_neighbors, audit_cells, fixture_mask, plan_masks
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT_DATA = ROOT / "public" / "data"
@@ -42,6 +46,8 @@ def main() -> int:
     gltf = json.loads(binary[20:20+struct.unpack_from("<I", binary, 12)[0]])
     polygons = gltf["scenes"][gltf["scene"]]["extras"]["complex_buildings"]
     buildings = [*osm, *polygons]
+    errors.extend(validate_blocker_audit(OUT_DATA, meta, {"1960": p1960, "1961": p1961},
+                                        osm, ROOT / "pipeline" / "raw" / "water-mask.tif"))
     if (len(osm) != city["box_instances"] or len(polygons) != city["exact_footprints"]
             or len({str(b["osm_id"]) for b in buildings}) != len(buildings)
             or Counter(b["height_source"] for b in buildings) != city["rendered_height_sources"]
@@ -75,6 +81,11 @@ def main() -> int:
                 + heights[row, col+1]*max(0, a-b) + heights[row+1, col]*max(0, b-a))
 
     errors.extend(validate_context(OUT_DATA, meta, ground))
+    garage_walls = wall_footprint(trimesh.load(OUT_DATA / "retaining-walls.glb", force="mesh", process=False))
+    garage_roads, garage_frontage, crossings = plan_masks(audit_cells(ROOT / "pipeline" / "work"))
+    garage_fixtures = fixture_mask(OUT_DATA, crossings)
+    garage_measures = []
+    area_margins = []
     # 1. Validate BOTH Base 2019 (90u) and Sheves +19% (107u) Project 1961 datasets!
     expected_base = {"1": 12, "3": 8, "4": 10, "5": 12, "6": 12, "7": 12, "8": 10, "16": 14}
     expected_sheves = {"1": 14, "3": 10, "4": 12, "5": 14, "6": 14, "7": 14, "8": 12, "16": 17}
@@ -98,6 +109,12 @@ def main() -> int:
             if len(apts) != len(p["apartments"]) or Counter(slab_ids) != Counter(apts.keys()):
                 errors.append(f"[{tag}] Plot {pid}: a standing position does not map to exactly one physical slab")
             for b in p["buildings"]:
+                fixed = garage_fixtures.union(apartment_neighbors(p["buildings"],b)) if len(p["buildings"]) > 1 else garage_fixtures
+                issues, measured = check_garage(b, pid, ground, garage_roads, garage_walls,
+                                                allowed=garage_frontage[pid],fixtures=fixed)
+                errors.extend(f"[{tag}] Plot {pid} bldg {b['code']}: {issue}" for issue in issues)
+                if measured:
+                    garage_measures.append(measured)
                 if b["height_above_datum_m"] > p["statutory"]["max_height_m"] + 0.01:
                     errors.append(
                         f"[{tag}] Plot {pid} bldg {b['code']}: height {b['height_above_datum_m']}m > max {p['statutory']['max_height_m']}m"
@@ -109,6 +126,7 @@ def main() -> int:
                 ang = b["angle_rad"]
                 ca, sa = math.cos(ang), math.sin(ang)
                 solid_vols = [v for v in b["volumes"] if v["kind"] in ("foundation", "parking", "unit_slab", "core")]
+                supports = [part for v in solid_vols for part in physical_parts(v)]
                 for vol in solid_vols:
                     if vol["kind"] not in ("unit_slab", "parking"):
                         continue
@@ -117,6 +135,16 @@ def main() -> int:
                         if vol["slot_id"] not in apts:
                             continue  # Reported above as an unmatched slab.
                         apt = apts[vol["slot_id"]]
+                        area = (vol["u1"]-vol["u0"]) * (vol["v1"]-vol["v0"])
+                        cut = vol.get("garage_recess")
+                        if cut:
+                            # Count the entire projected recess as lost, even where it only takes headroom.
+                            area -= math.prod(max(0, min(vol[k+"1"], cut[k+"1"])-max(vol[k+"0"], cut[k+"0"]))
+                                              for k in ("u", "v"))
+                        margin = area - float(apt["est_net_sqm_band"].split("–")[0])
+                        area_margins.append(margin)
+                        if margin < 0:
+                            errors.append(f"{apt['id']}: remaining floor footprint below estimated area band by {-margin:.2f} m2")
                         x, y, z = apt["balcony_world_3js"]
                         u = (x-cx)*ca + (-z-cn)*sa
                         v = -(x-cx)*sa + (-z-cn)*ca
@@ -127,13 +155,16 @@ def main() -> int:
                         for other in solid_vols:
                             if other is vol:
                                 continue
-                            if all(min(vol[k+"1"], other[k+"1"]) > max(vol[k+"0"], other[k+"0"]) for k in "uvy"):
+                            if any(all(min(a[k+"1"], o[k+"1"]) > max(a[k+"0"], o[k+"0"]) for k in "uvy")
+                                   for a in physical_parts(vol) for o in physical_parts(other)):
                                 errors.append(f"{apt['id']}: interior overlaps {other['kind']}")
                             if other["u0"] < u < other["u1"] and other["v0"] < v < other["v1"] and other["y0"] < y < other["y1"]:
                                 errors.append(f"{apt['id']}: balcony eye inside {other['kind']}")
-                    for fu, fv in ((u, v) for u in (0.02, 0.5, 0.98) for v in (0.02, 0.5, 0.98)):
-                        u_chk = vol["u0"] + fu*(vol["u1"]-vol["u0"])
-                        v_chk = vol["v0"] + fv*(vol["v1"]-vol["v0"])
+                    for part, fu, fv in ((s, u, v) for s in physical_parts(vol)
+                                         for u in (0.02, 0.5, 0.98) for v in (0.02, 0.5, 0.98)):
+                        y_need = part["y0"]
+                        u_chk = part["u0"] + fu*(part["u1"]-part["u0"])
+                        v_chk = part["v0"] + fv*(part["v1"]-part["v0"])
                         wx = cx + u_chk * ca - v_chk * sa
                         wn = cn + u_chk * sa + v_chk * ca
                         gz = ground(wx, wn)
@@ -141,7 +172,7 @@ def main() -> int:
                             continue
                         intervals = [
                             (sv["y0"], sv["y1"])
-                            for sv in solid_vols
+                            for sv in supports
                             if sv["u0"] - 0.02 <= u_chk <= sv["u1"] + 0.02 and sv["v0"] - 0.02 <= v_chk <= sv["v1"] + 0.02
                         ]
                         intervals.sort()
@@ -312,7 +343,16 @@ def main() -> int:
     print(f"  Project 1961: {len(found_1961)} plots, Base={total_apts}u / Sheves+19%={sheves_apts}u, {total_1961_sqm:,} m2 statutory rights")
     print(f"  Project 1960: {len(found_1960)} plots, Base={base_1960_apts}u (8fl) / SI 5281={si_1960_apts}u (9fl), {total_1960_sqm:,} m2 statutory rights")
     slots = total_apts + sheves_apts + base_1960_apts + si_1960_apts
-    print(f"  Apartment grounding: {slots} standing positions and {9*slots} slab support probes across all variants")
+    print(f"  Apartment grounding: {slots} standing positions and at least {9*slots} slab support probes across all variants")
+    if area_margins:
+        print(f"  Apartment area: {len(area_margins)} physical floor footprints; minimum margin above band floor {min(area_margins):.2f} m2")
+    if len(garage_measures) != 38:
+        errors.append(f"Expected 38 measured garages across four variants, got {len(garage_measures)}")
+    if garage_measures:
+        centers, edges, extents, terminals = zip(*garage_measures)
+        print(f"  Garage thresholds: {len(centers)}; max center {max(centers):.3f} m / edge {max(edges):.3f} m; "
+              f"max terminal paving {max(terminals):.3f} m ({5*len(terminals)} probes); "
+              f"illustrative approaches {dict(Counter(extents))}")
     print(f"  Context: {len(buildings)} mapped buildings ({len(polygons)} polygon footprints); vegetation {plants['by_species']}")
     print(f"  Crown-clearance violations: {plants['violations']} (full source masks: {plants['full_source_masks']})")
     print(f"  Georef RMS: sheet1=({meta['georeferencing']['sheet_1']['rms_e_m']}m, {meta['georeferencing']['sheet_1']['rms_n_m']}m), "

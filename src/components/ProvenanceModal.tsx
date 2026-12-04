@@ -17,6 +17,13 @@ export function ProvenanceModal({ meta }: ProvenanceModalProps) {
   const [copied, setCopied] = useState(false);
 
   if (!open) return null;
+  const audit = meta.osm_city.top_sightline_blockers_scope;
+  const cohorts = audit ? Object.values(audit.cohorts) : [];
+  const samples = cohorts.reduce((sum,c) => sum+c.rays,0);
+  const cityHits = cohorts.reduce((sum,c) => sum+c.city_first,0);
+  const sourceNames: Record<string, string> = lang === 'he'
+    ? { class_prior:'אומדן לפי סוג ושטח', glo30_residual:'אומדן גובה ממודל פני שטח', osm_levels:'מספר קומות מ־OSM', osm_height:'תג גובה מ־OSM', overture_height:'גובה מ־Overture', overture_floors:'קומות מ־Overture' }
+    : { class_prior:'Type/area estimate', glo30_residual:'Terrain-model estimate', osm_levels:'OSM floor-count estimate', osm_height:'OSM height tag', overture_height:'Overture height', overture_floors:'Overture floor-count estimate' };
 
   const handleCopy = async () => {
     try {
@@ -59,6 +66,15 @@ export function ProvenanceModal({ meta }: ProvenanceModalProps) {
           <p className="leading-relaxed bg-slate-900/75 border border-slate-700/70 rounded-xl p-3 text-slate-300">
             {t(lang, 'provDisclaimer')}
           </p>
+          <div className="rounded-xl border border-slate-700 p-3 space-y-1">
+            <strong>{lang === 'he' ? 'תב״ע לעומת בקשה להיתר' : 'Statutory plan vs. building permit'}</strong>
+            <p>{lang === 'he' ? 'התב״ע קובעת זכויות בנייה. לבדיקת כניסות חניה, חזיתות ותכניות דירה יש לעיין בתיק ההיתר ובגרמושקה. המודל אינו אישור היתר.'
+              : 'The statutory plan establishes rights. Check the permit file and submitted drawings for garage access, façades and apartment layouts. The model is not a permit.'}</p>
+            <a className="text-sky-400 underline" href="https://www.mordotcarmel.org/iturbakashot/" target="_blank" rel="noreferrer">
+              {lang === 'he' ? 'איתור בקשות להיתר' : 'Search permit applications'}</a>{' · '}
+            <a className="text-sky-400 underline" href="https://www.mordotcarmel.org/" target="_blank" rel="noreferrer">
+              {lang === 'he' ? 'הוועדה המקומית מורדות הכרמל' : 'Mordot HaCarmel committee portal'}</a>
+          </div>
 
           {/* Verified Live Permit & SI 5281 Registry Tracker (Dec 2026) */}
           {meta.permit_registry && meta.permit_registry.length > 0 && (
@@ -165,6 +181,17 @@ export function ProvenanceModal({ meta }: ProvenanceModalProps) {
 
           {/* Per-Layer Provenance Table */}
           <div className="space-y-2">
+            {audit && meta.osm_city.top_sightline_blockers && <details className="rounded-xl bg-slate-900/70 border border-slate-800 p-3">
+              <summary className="cursor-pointer font-semibold">{lang === 'he' ? 'מבני העיר שמסתירים את המים בתדירות הגבוהה ביותר במודל' : 'City buildings most often obscuring nearshore water'}</summary>
+              <p className="my-2">{lang === 'he'
+                ? `ב־${cityHits} מתוך ${samples} דגימות, מבנה עיר היה החסימה הראשונה במודל. הבדיקה כוללת תבליט ומסות בינוי, ללא עצים, פרטי חזית או מזג אוויר. כל תרחיש נספר בנפרד, ולא מדובר במספר דירות אמיתיות שונות.`
+                : `A city building was the first modeled obstruction on ${cityHits.toLocaleString('en')} of ${samples.toLocaleString('en')} samples. The audit includes terrain and building massing, not trees, façade details or weather. Slots are counted per scenario, not as distinct real homes.`}</p>
+              <ul className="space-y-1">{meta.osm_city.top_sightline_blockers.map(b => <li key={b.osm_id}>
+                {b.osm_url ? <a href={b.osm_url} target="_blank" rel="noreferrer" className="text-sky-400 underline"><bdi>OSM {b.osm_id}</bdi></a> : <bdi>{b.osm_id}</bdi>}
+                {' · '}<bdi>{b.height_m} m</bdi>{' · '}{sourceNames[b.height_source] ?? b.height_source}{' · '}
+                <bdi>{b.blocked_rays}</bdi> {lang === 'he' ? 'קרניים' : 'rays'} / <bdi>{b.affected_apartments}</bdi> {lang === 'he' ? 'דירות לפי תרחיש' : 'scenario slots'}
+              </li>)}</ul>
+            </details>}
             <div className="rounded-xl bg-slate-900/70 border border-slate-800 p-3 space-y-1.5">
               <span className="font-semibold text-white">{t(lang, 'satelliteToggle')}</span>
               <p className="text-slate-300 leading-snug">{t(lang, 'aerialSource')}</p>

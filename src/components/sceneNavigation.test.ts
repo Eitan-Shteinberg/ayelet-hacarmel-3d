@@ -7,6 +7,10 @@ import { getSeasonSolarPresets } from '../lib/solar';
 import { useAppStore } from '../store/useAppStore';
 import type { Project1961Data, SceneMetadata } from '../types';
 import { NavigationHud } from './NavigationHud';
+import { LayersTab } from './LayersTab';
+import { PlotBadgesOverlay } from './PlotBadgesOverlay';
+import { requiredOccluders } from '../lib/coast';
+import { horizontalSpeed } from '../lib/navigation';
 import { PlotQuickBar } from './PlotQuickBar';
 import { TopBar } from './TopBar';
 import { ToolsDrawer } from './ToolsDrawer';
@@ -81,6 +85,52 @@ it.each(['en','he'] as const)('shows altitude, floor and help shortcuts in the %
   expect(rows.textContent).toContain(lang === 'en' ? 'floors with a plot selected' : 'קומות כשנבחר מגרש');
   for (const keys of ['R / F','Space / C','PageUp / PageDown','Home / 0','? / H']) expect(rows.textContent).toContain(keys);
   expect(help.getAttribute('aria-expanded')).toBe('true');
+});
+
+it.each([true,false])('switches walking and flying from the navigation rail (mobile=%s)', isMobile => {
+  drawHud(isMobile);
+  const pace = host.querySelector<HTMLButtonElement>('[aria-label="Walk / fly pace"]')!;
+  expect(pace.textContent).toBe('Fly');
+  act(() => pace.click());
+  expect(useAppStore.getState().travelPace).toBe('walk');
+  expect(pace.getAttribute('aria-pressed')).toBe('true');
+  act(() => pace.click());
+  expect(horizontalSpeed('fly',0,800)).toBe(12);
+  expect(horizontalSpeed('fly',1000,800)).toBe(340);
+  const mid = horizontalSpeed('fly',80,800);
+  expect(mid).toBeGreaterThan(12); expect(mid).toBeLessThan(340);
+});
+
+it('keeps statutory rights independent of scope and preserves explicitly selected scenarios', () => {
+  const get = useAppStore.getState;
+  expect(get().planMode).toBe('base_2019');
+  for (const mode of ['base_2019','sheves_2026'] as const) {
+    get().setPlanMode(mode);
+    for (const scope of ['both','1960','1961'] as const) for (const welcome of [true,false]) {
+      get().setActiveProject(scope,welcome);
+      expect(get().planMode).toBe(mode);
+    }
+  }
+});
+
+it('hides proposed layers and concept badges for comparison, without losing layer choices or camera state', () => {
+  const meta = JSON.parse(readFileSync(resolve('public','data','scene-metadata.json'),'utf8')) as SceneMetadata;
+  const get = useAppStore.getState;
+  get().toggleLayer('retainingWalls');
+  const before = get();
+  act(() => root.render(h(Fragment,null,h(LayersTab),h(PlotBadgesOverlay,{badges:meta.plot_badges,elMapRef:{current:new Map()}}))));
+  const setMode = (mode: string) => act(() => [...host.querySelectorAll('button')].find(b => b.textContent === mode)!.click());
+  const badges = () => host.querySelector('[aria-label="3D plot labels"]');
+  expect(badges()).not.toBeNull();
+  setMode('Existing site · Feb 2025 aerial');
+  expect(badges()).toBeNull();
+  expect(requiredOccluders(get().layers,'existing')).toEqual(['site-existing','terrain-regional','osm-instances','osm-complex-buildings']);
+  const boxes = Array.from(host.querySelectorAll<HTMLInputElement>('label input[type="checkbox"]')).slice(-10);
+  expect(boxes.filter(b => b.disabled && !b.checked)).toHaveLength(8);
+  act(() => get().setVisualStyle('zoning'));
+  expect(badges()).not.toBeNull();
+  setMode('Proposed build-out');
+  expect(get()).toMatchObject({ cameraSeq:before.cameraSeq, cameraPreset:before.cameraPreset, layers:before.layers, planMode:before.planMode });
 });
 
 it('releases each thumb independently, including cancellations, focus loss and HUD changes', () => {

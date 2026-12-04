@@ -1,6 +1,7 @@
 import type { MutableRefObject } from 'react';
 import type { PlotBadge } from '../types';
 import { useAppStore } from '../store/useAppStore';
+import { availableLayer } from '../lib/comparison';
 
 interface PlotBadgesOverlayProps {
   badges: PlotBadge[];
@@ -14,9 +15,10 @@ export function PlotBadgesOverlay({ badges, elMapRef }: PlotBadgesOverlayProps) 
   const selectedPlot = useAppStore((s) => s.selectedPlot);
   const cameraPreset = useAppStore((s) => s.cameraPreset);
   const planMode = useAppStore((s) => s.planMode);
+  const showPlots = useAppStore(s => availableLayer('plotBadges', s.terrainMode, s.visualStyle));
   const selectPlot = useAppStore((s) => s.selectPlot);
 
-  if (!layers.plotBadges || chooserOpen || cameraPreset.startsWith('balcony')) {
+  if (!showPlots || !layers.plotBadges || chooserOpen || cameraPreset.startsWith('balcony')) {
     return null;
   }
 

@@ -1,5 +1,5 @@
 import SunCalc from 'suncalc';
-import type { SeasonId } from '../types';
+import type { SeasonId, VisibilityMode } from '../types';
 
 export const SITE_LAT = 32.7513;
 export const SITE_LON = 34.9776;
@@ -9,8 +9,13 @@ export const MIN_SOLAR_HOUR = 5;
 export const MAX_SOLAR_HOUR = 21;
 export const SUNSET_PLAYBACK_MS = 12_000;
 
-// Marine haze is separate from the shorter land fog: the shore is already ~2.6 km from the site.
-export const seaHazeRange = (sunsetFactor: number) => [4200 - 400*sunsetFactor, 11900 - 400*sunsetFactor] as const;
+// Fade ranges in metres. The coast (~2.6 km) must still read as water in either regime.
+export const seaHazeRange = (sunset: number, regime: VisibilityMode = 'clear') => regime === 'clear'
+  ? [4200 - 400*sunset, 11900 - 400*sunset] as const
+  : [2000 - 200*sunset, 7600 - 400*sunset] as const;
+export const solarFogRange = (sunset: number, regime: VisibilityMode = 'clear') => regime === 'clear'
+  ? [1900 - 540*sunset, 10300 - 1300*sunset] as const
+  : [850 - 150*sunset, 5100 - 600*sunset] as const;
 
 export interface SolarPosition3D {
   direction: [number, number, number]; // +east, +up, -north; including negative solar altitudes
@@ -31,6 +36,8 @@ export interface SolarPosition3D {
   mieDirectionalG: number;
   duskFactor: number;
   sunsetFactor: number;
+  visibilityMode: VisibilityMode;
+  sunTransmission: number;
 }
 
 // UTC instants of midnight on the three local 2026 study dates (Israel DST in June only).
@@ -41,7 +48,7 @@ const MIDNIGHT: Record<SeasonId, number> = {
 };
 const HOUR_MS = 3_600_000;
 const DEG = 180 / Math.PI;
-type Presets = Readonly<Record<LightingMood, number> & { actualSunset: number }>;
+type Presets = Readonly<Record<LightingMood, number> & { sunrise: number; solarNoon: number; actualSunset: number }>;
 const presetCache = new Map<SeasonId, Presets>();
 
 export function getSeasonSolarPresets(season: SeasonId): Presets {
@@ -59,6 +66,7 @@ export function getSeasonSolarPresets(season: SeasonId): Presets {
   }
   const actualSunset = (times.sunset.getTime() - midnight) / HOUR_MS;
   const presets = Object.freeze({ morning: 8.5, day: 13.5, sunset: ((lo + hi) / 2 - midnight) / HOUR_MS,
+    sunrise: (+times.sunrise - midnight) / HOUR_MS, solarNoon: (+times.solarNoon - midnight) / HOUR_MS,
     dusk: actualSunset + 12 / 60, actualSunset });
   presetCache.set(season, presets);
   return presets;
@@ -82,35 +90,47 @@ const SKY = [
   [65,  0xfff6e5, 0x377fc0, 0xcbe4f3],
 ] as const;
 
-function mixHex(a: number, b: number, t: number) {
+function mixRgb(a: number, b: number, t: number) {
   let rgb = 0;
   for (const shift of [16, 8, 0]) {
     const x = (a >> shift) & 255, y = (b >> shift) & 255;
     rgb |= Math.round(x + (y - x)*t) << shift;
   }
-  return `#${rgb.toString(16).padStart(6, '0')}`;
+  return rgb;
+}
+const hex = (rgb: number) => `#${rgb.toString(16).padStart(6, '0')}`;
+
+export function solarAngles(season: SeasonId, localHour: number) {
+  const pos = SunCalc.getPosition(new Date(MIDNIGHT[season] + localHour * HOUR_MS), SITE_LAT, SITE_LON);
+  return { altitudeDeg: pos.altitude * DEG, azimuthCompassDeg: (pos.azimuth * DEG + 180 + 360) % 360 };
 }
 
-export function computeSolarPosition(season: SeasonId, localHour: number, radius = 850): SolarPosition3D {
-  const pos = SunCalc.getPosition(new Date(MIDNIGHT[season] + localHour * HOUR_MS), SITE_LAT, SITE_LON);
-  const alt = pos.altitude * DEG, az = pos.azimuth + Math.PI, horizontal = Math.cos(pos.altitude);
-  const dx = horizontal * Math.sin(az), dy = Math.sin(pos.altitude), dz = -horizontal * Math.cos(az);
+export function computeSolarPosition(season: SeasonId, localHour: number, radius = 850,
+  visibilityMode: VisibilityMode = 'clear'): SolarPosition3D {
+  const { altitudeDeg: alt, azimuthCompassDeg } = solarAngles(season, localHour);
+  const az = azimuthCompassDeg / DEG, horizontal = Math.cos(alt / DEG);
+  const dx = horizontal * Math.sin(az), dy = Math.sin(alt / DEG), dz = -horizontal * Math.cos(az);
   let i = 1;
   while (i < SKY.length - 1 && alt > SKY[i][0]) i++;
   const a = SKY[i-1], b = SKY[i], blend = smooth(a[0], b[0], alt);
   const day = smooth(-6, 25, alt), horizon = 1 - smooth(2, 22, alt);
+  const aerosol = visibilityMode === 'hazy' ? smooth(-8, 2, alt) : 0;
+  const sunTransmission = 1 - aerosol * (0.18 + 0.22*horizon);
+  const clearHorizon = mixRgb(a[3], b[3], blend);
+  const horizonColor = mixRgb(clearHorizon, 0xdcd9d0, aerosol * (0.50 - 0.20*horizon));
   return {
     direction: [dx, dy, dz], position: [dx*radius, dy*radius, dz*radius],
-    altitudeDeg: alt, azimuthCompassDeg: (az * DEG + 360) % 360,
+    altitudeDeg: alt, azimuthCompassDeg, visibilityMode, sunTransmission,
     isDaylight: alt > -0.833,
     phase: alt <= -0.833 ? 'twilight' : alt <= 4 ? 'sunset' : alt <= 12 ? 'golden' : 'day',
-    sunColor: mixHex(a[1], b[1], blend), skyTopColor: mixHex(a[2], b[2], blend),
-    skyHorizonColor: mixHex(a[3], b[3], blend),
-    sunIntensity: smooth(-0.833, 3, alt) * (0.65 + 1.45*smooth(0, 36, alt)),
+    sunColor: hex(mixRgb(a[1], b[1], blend)),
+    skyTopColor: hex(mixRgb(mixRgb(a[2], b[2], blend), horizonColor, 0.20*aerosol)),
+    skyHorizonColor: hex(horizonColor),
+    sunIntensity: sunTransmission * smooth(-0.833, 3, alt) * (0.65 + 1.45*smooth(0, 36, alt)),
     ambientIntensity: 0.19 + 0.55*day,
     exposure: 0.94 + 0.08*day,
-    turbidity: 3.2 + 3.6*horizon, rayleigh: 1.18 + 1.14*horizon,
-    mieCoefficient: 0.0038 + 0.004*horizon, mieDirectionalG: 0.83 + 0.055*horizon,
+    turbidity: 3.2 + 3.6*horizon + 4.5*aerosol, rayleigh: 1.18 + 1.14*horizon,
+    mieCoefficient: 0.0038 + 0.004*horizon + 0.006*aerosol, mieDirectionalG: 0.83 + 0.055*horizon - 0.07*aerosol,
     duskFactor: 1 - smooth(-4, 6, alt), sunsetFactor: smooth(-6, 0, alt)*horizon,
   };
 }

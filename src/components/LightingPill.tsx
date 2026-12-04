@@ -4,6 +4,7 @@ import { ChevronDown, ChevronUp, MoonStar, Pause, Play, Sun, Sunrise, Sunset } f
 import { useAppStore } from '../store/useAppStore';
 import { computeSolarPosition, formatHour, getSeasonSolarPresets, selectedMood, type LightingMood } from '../lib/solar';
 import { t } from '../i18n/translations';
+import { TerrainSunControls } from './TerrainSunControls';
 
 const MOODS = [
   { id: 'morning', label: 'moodMorning', icon: Sunrise },
@@ -21,7 +22,8 @@ export function LightingPill({ compact = false }: { compact?: boolean }) {
   const trigger = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null);
   const id = useId(), titleId = useId();
   const presets = getSeasonSolarPresets(season), active = selectedMood(season, hour);
-  const { phase, azimuthCompassDeg } = computeSolarPosition(season, hour);
+  const sun = computeSolarPosition(season, hour);
+  const { phase, azimuthCompassDeg } = sun;
   const west = azimuthCompassDeg > 180;
   const inferred: LightingMood = west && phase === 'twilight' ? 'dusk'
     : west && phase !== 'day' ? 'sunset' : hour < 11 ? 'morning' : 'day';
@@ -109,6 +111,7 @@ export function LightingPill({ compact = false }: { compact?: boolean }) {
           {t(lang, playback === 'playing' ? 'pauseSunset' : playback === 'paused' ? 'resumeSunset' : 'playSunset')}
         </button>
       </div>
+      <TerrainSunControls sun={sun} />
     </div>, document.body)}
   </div>;
 }

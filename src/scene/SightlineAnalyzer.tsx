@@ -1,33 +1,49 @@
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useFrame } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
-import type { Project1961Data } from '../types';
+import { PerspectiveCamera } from 'three';
+import type { Project1961Data, TreeTuple } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { requiredOccluders, type Coast } from '../lib/coast';
-import { analyzeSightline, type RayVisual } from '../lib/sightline';
+import { analyzeSightline, nearshoreFrameMask } from '../lib/sightline';
+import { balconyLocation } from '../lib/balcony';
 import { useOccluderRoots } from './Occluders';
 
-export function SightlineAnalyzer({ p1961, coast }: { p1961: Project1961Data; coast: Coast }) {
+export function SightlineAnalyzer({ p1961, coast, trees }: { p1961: Project1961Data; coast: Coast; trees: TreeTuple[] | null }) {
   const selectedAptId = useAppStore(s => s.selectedAptId);
+  const selectedPlot = useAppStore(s => s.selectedPlot);
   const layers = useAppStore(s => s.layers);
   const terrainMode = useAppStore(s => s.terrainMode);
   const style = useAppStore(s => s.visualStyle);
   const toolsOpen = useAppStore(s => s.toolsOpen);
   const cameraPreset = useAppStore(s => s.cameraPreset);
   const setSightline = useAppStore(s => s.setSightline);
+  const setFrame = useAppStore(s => s.setSightlineFrame);
   const roots = useOccluderRoots();
-  const [rays, setRays] = useState<RayVisual[]>([]);
-  const apt = useMemo(() => p1961.plots.flatMap(p => p.apartments).find(a => a.id === selectedAptId),
-    [p1961, selectedAptId]);
-
+  const balcony = cameraPreset.startsWith('balcony');
+  const location = useMemo(() => (balcony || selectedAptId) ? balconyLocation(p1961, selectedPlot, selectedAptId) : null,
+    [p1961, selectedPlot, selectedAptId, balcony]);
+  // Existing mode is not evidence for a view from an unbuilt apartment.
+  const [analysis, setAnalysis] = useState<ReturnType<typeof analyzeSightline>>(null);
+  const sampled = useRef(-Infinity);
   useLayoutEffect(() => {
-    const keys = requiredOccluders(layers, terrainMode);
-    const analysis = apt && analyzeSightline(apt, coast, roots, keys);
-    setRays(analysis?.rays ?? []);
-    setSightline(analysis?.result ?? null);
-  }, [apt, coast, layers, terrainMode, style, roots, setSightline]);
+    const next = terrainMode === 'proposed' && location?.apt && (balcony || location.apt.id === selectedAptId)
+      ? analyzeSightline(location.apt, coast, roots, requiredOccluders(layers, terrainMode), location.plot.ew_angle_deg, layers.trees ? trees : null)
+      : null;
+    setAnalysis(next);
+    setSightline(next?.result ?? null);
+    sampled.current = -Infinity;
+    setFrame(null);
+  }, [location, balcony, selectedAptId, coast, layers, terrainMode, roots, trees, style, setSightline, setFrame]);
+  useFrame(({camera, clock}) => {
+    if (!balcony || !analysis || !(camera instanceof PerspectiveCamera) || clock.elapsedTime-sampled.current < .125) return;
+    sampled.current = clock.elapsedTime;
+    const mask = nearshoreFrameMask(camera, analysis.rays);
+    if (mask !== useAppStore.getState().sightlineFrame) setFrame(mask);
+  });
 
-  if (!rays.length || cameraPreset.startsWith('balcony') || toolsOpen) return null;
-  return <group name="sightline-rays">{rays.map((r, i) => (
+  if (!analysis || balcony || toolsOpen) return null;
+  return <group name="sightline-rays">{analysis.rays.map((r, i) => (
     <Line key={i} points={r.points} color={r.clear ? '#38bdf8' : '#f59e0b'} lineWidth={1.6}
       transparent opacity={r.clear ? 0.65 : 0.5} dashed={!r.clear} dashSize={5} gapSize={3} />
   ))}</group>;

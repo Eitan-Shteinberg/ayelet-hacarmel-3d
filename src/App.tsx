@@ -48,7 +48,7 @@ export function App() {
   const [p1961, setP1961] = useState<Project1961Data | null>(null);
   const [p1960, setP1960] = useState<Project1961Data | null>(null);
   const [osmBuildings, setOsmBuildings] = useState<OsmBuildingInstance[]>([]);
-  const [trees, setTrees] = useState<TreeTuple[]>([]);
+  const [trees, setTrees] = useState<TreeTuple[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const badgeElMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
 
@@ -93,9 +93,12 @@ export function App() {
       .catch(err => console.warn('OSM context unavailable; withholding enabled-layer sightlines.', err));
 
     fetch(`${BASE}data/carmel-trees.json`)
-      .then((r) => (r.ok ? r.json() : []))
+      .then(r => {
+        if (!r.ok) throw new Error(`carmel-trees.json HTTP ${r.status}`);
+        return r.json();
+      })
       .then((d) => alive && setTrees(d))
-      .catch(() => {});
+      .catch(err => console.warn('Tree crowns unavailable; vegetation checks are unavailable.', err));
 
     return () => {
       alive = false;

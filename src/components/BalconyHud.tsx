@@ -6,6 +6,7 @@ import { t } from '../i18n/translations';
 import { balconyCopy } from '../i18n/balcony';
 import { adjacentBalconySlot, balconyLocation } from '../lib/balcony';
 import { LightingPill } from './LightingPill';
+import { SeaViewReadout } from './SeaViewReadout';
 import './balconyExplorer.css';
 
 function BalconyHint({ seen, lang }: { seen: RefObject<boolean>; lang: Language }) {
@@ -36,6 +37,8 @@ function BalconyControls({ plot, apt, west, hintSeen }: {
   const selectApt = useAppStore((s) => s.selectApt);
   const setCameraPreset = useAppStore((s) => s.setCameraPreset);
   const sightline = useAppStore((s) => s.sightline);
+  const frame = useAppStore(s => s.sightlineFrame);
+  const proposed = useAppStore(s => s.terrainMode === 'proposed');
   const exitRef = useRef<HTMLButtonElement>(null);
   const [activeTool, setActiveTool] = useState<Tool>(west ? 'sea' : 'carmel');
   useEffect(() => { exitRef.current?.focus({ preventScroll: true }); }, []);
@@ -58,7 +61,6 @@ function BalconyControls({ plot, apt, west, hintSeen }: {
     items[next].focus();
   };
   const rays = sightline?.aptId === apt.id ? sightline : null;
-  const sightNote = t(lang, 'sightDistNote');
   const eye = apt.eye_height_asl_m.toFixed(1);
   const eyeLabel = `${t(lang, 'eyeElevation')}: ${eye} ${t(lang, 'aslShort')}`;
 
@@ -79,17 +81,8 @@ function BalconyControls({ plot, apt, west, hintSeen }: {
               <span className="sr-only">{t(lang, 'eyeElevation')} </span>
               <bdi dir="ltr">{eye}</bdi> {t(lang, 'aslShort')}
             </span>
-            {west && (
-              <span className="balcony-rays" data-verdict={rays?.verdict}
-                title={rays ? `${sightNote} (~${rays.coastDistanceKm.toFixed(1)} km)` : t(lang, 'sightUnavailable')}>
-                {rays ? <>
-                  <bdi dir="ltr">{rays.clearRays}/{rays.totalRays}</bdi>{' '}
-                  <span className="balcony-rays-full">{t(lang, 'sightRaysFmt')}</span>
-                  <span className="balcony-rays-short" aria-hidden="true">{copy.modelClear}</span>
-                </> : copy.noEstimate}
-                <span className="sr-only">. {rays ? sightNote : t(lang, 'sightUnavailable')}</span>
-              </span>
-            )}
+            {rays && proposed ? <SeaViewReadout lang={lang} result={rays} frame={frame} /> :
+              <span className="balcony-rays">{proposed ? copy.noEstimate : t(lang,'seaExisting')}</span>}
           </div>
           <button type="button" ref={exitRef} className="balcony-exit" onClick={() => setCameraPreset('west_uphill')}
             title={t(lang, 'exitBalcony')} aria-label={t(lang, 'exitBalcony')} aria-keyshortcuts="Escape">

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
-import { ArrowDown, ArrowDownFromLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpFromLine, Compass, Gamepad2, HelpCircle, Minus, Plus, RotateCcw, RotateCw, X, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowDownFromLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpFromLine, Compass, Footprints, Gamepad2, HelpCircle, Minus, Plane, Plus, RotateCcw, RotateCw, X, type LucideIcon } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import type { Language, NavigationAction } from '../types';
 import { NAV_BINDINGS, NAV_HOLD_MS } from '../lib/navigation';
@@ -107,8 +107,8 @@ function ShortcutList({ lang }: { lang: Language }) {
       <dd className="text-end">{lang === 'he' ? he : en}</dd>
     </div>)}
   </dl><p className="pt-1 text-slate-400">{lang === 'he'
-    ? 'גובה: הקשה לצעד של 16 מ׳, לחיצה רצופה לתנועה. מקש הרווח אינו משנה גובה כשהמיקוד על פקד.'
-    : 'Altitude: tap for 16 m, hold to glide. Space keeps its usual action on focused controls.'}</p></>;
+    ? 'הליכה: 1.8 מ׳ לשנייה (Shift:‏ 4.8); טיסה: המהירות גדלה עם הגובה. גובה: הקשה ל־16 מ׳, לחיצה רצופה לתנועה. מקש הרווח אינו משנה גובה כשהמיקוד על פקד.'
+    : 'Walk: 1.8 m/s (Shift: 4.8). Fly speeds up with height. Altitude: tap for 16 m, hold to glide. Space keeps its usual action on focused controls.'}</p></>;
 }
 
 export function NavigationHud({ isMobile }: { isMobile: boolean }) {
@@ -122,6 +122,9 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
   const toolsOpen = useAppStore((s) => s.toolsOpen);
   const provenanceOpen = useAppStore(s => s.provenanceOpen);
   const triggerCameraAction = useAppStore((s) => s.triggerCameraAction);
+  const pace = useAppStore(s => s.travelPace);
+  const setPace = useAppStore(s => s.setTravelPace);
+  const paceTitle = lang === 'he' ? 'קצב הליכה / טיסה' : 'Walk / fly pace';
   const [openByDevice, setOpenByDevice] = useState({ desktop: true, mobile: false });
   const device = isMobile ? 'mobile' : 'desktop';
   const padLabel = lang === 'he' ? 'לוח ניווט' : 'Navigation pad';
@@ -183,6 +186,12 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
 
           <div className="w-5 h-px bg-slate-700/80 my-0.5" />
 
+          <button type="button" className="scene-control size-10 flex-col !gap-0 rounded-xl"
+            title={paceTitle} aria-label={paceTitle} aria-pressed={pace === 'walk'}
+            onClick={() => setPace(pace === 'walk' ? 'fly' : 'walk')}>
+            {pace === 'walk' ? <Footprints size={15}/> : <Plane size={15}/>}
+            <span className="text-[9px]">{lang === 'he' ? (pace === 'walk' ? 'הליכה' : 'טיסה') : (pace === 'walk' ? 'Walk' : 'Fly')}</span>
+          </button>
           {!sheetOpen && <button type="button" aria-label={padLabel} title={padLabel} aria-expanded={padOpen}
             aria-controls={padOpen ? 'camera-navigation-pad' : undefined}
             className="scene-control size-10 rounded-xl"

@@ -2,10 +2,11 @@ import { Scissors, Sun } from 'lucide-react';
 import type { SceneMetadata, SeasonId, SectionProfile } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { t } from '../i18n/translations';
-import { computeSolarPosition, formatHour, MIN_SOLAR_HOUR, MAX_SOLAR_HOUR } from '../lib/solar';
+import { solarAngles, formatHour, MIN_SOLAR_HOUR, MAX_SOLAR_HOUR } from '../lib/solar';
+import { TerrainSunControls } from './TerrainSunControls';
 
 interface AnalysisTabProps {
-  meta: SceneMetadata;
+  meta: Pick<SceneMetadata, 'sections'>;
 }
 
 function SectionProfileChart({ section, lang }: { section: SectionProfile; lang: 'he' | 'en' }) {
@@ -119,7 +120,7 @@ export function AnalysisTab({ meta }: AnalysisTabProps) {
   const selectSection = useAppStore((s) => s.selectSection);
   const setSectionZ = useAppStore((s) => s.setSectionZ);
 
-  const solar = computeSolarPosition(season, sunHour);
+  const solar = solarAngles(season, sunHour);
   const activeSection = meta.sections.find((s) => s.id === sectionId) ?? meta.sections[0];
 
   const seasons: { id: SeasonId; key: 'seasonSummer' | 'seasonEquinox' | 'seasonWinter' }[] = [
@@ -181,6 +182,7 @@ export function AnalysisTab({ meta }: AnalysisTabProps) {
             {solar.altitudeDeg.toFixed(1)}° / {solar.azimuthCompassDeg.toFixed(1)}°
           </bdi>
         </div>
+        <TerrainSunControls sun={solar} expanded />
       </div>
 
       {/* Hillside Section Slicer */}

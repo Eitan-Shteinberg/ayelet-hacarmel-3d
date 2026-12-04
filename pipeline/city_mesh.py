@@ -201,7 +201,7 @@ def build_city(osm, blueline, terrain):
             roof_kinds[style] += 1
             continue
 
-        first = len(facades.faces)
+        first_wall, first_roof = len(facades.faces), len(roofs.faces)
         shade = 221 + seed % 33
         tint = (shade, shade - (seed % 7), shade - (seed % 15), 255)
         facades.walls(poly, foundation, deck, tint=tint)
@@ -221,7 +221,8 @@ def build_city(osm, blueline, terrain):
                 style = "flat"
         roof_kinds[style] += 1
         features.append({**identity, "height_m": h, "roof_style": style,
-                         "first_wall_triangle": first, "wall_triangles": len(facades.faces) - first})
+                         "first_wall_triangle": first_wall, "wall_triangles": len(facades.faces) - first_wall,
+                         "first_roof_triangle": first_roof, "roof_triangles": len(roofs.faces) - first_roof})
 
     scene = None
     if features:

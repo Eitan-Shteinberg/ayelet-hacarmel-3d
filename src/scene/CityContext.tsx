@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { OsmBuildingInstance } from '../types';
 import { GlbErrorBoundary } from './GlbErrorBoundary';
 import { useOccluder } from './Occluders';
+import { registerCityFaces, registerCityInstances, type CityFaceRange } from '../lib/cityEvidence';
 
 const DATA = `${import.meta.env.BASE_URL}data/`;
 type CityMaterialProps = { map: THREE.Texture | null; clippingPlanes: THREE.Plane[] };
@@ -76,6 +77,7 @@ function CityRoofs({ buildings, style, clippingPlanes }: {
   useLayoutEffect(() => {
     const cap = capRef.current;
     if (!cap) return;
+    registerCityInstances(cap, buildings);
     const d = new THREE.Object3D(), color = new THREE.Color();
     buildings.forEach((b, i) => {
       d.position.fromArray(b.pos);
@@ -110,6 +112,7 @@ function CityInstances({ buildings, map, clippingPlanes }: CityMaterialProps & {
   useLayoutEffect(() => {
     const body = bodyRef.current;
     if (!body) return;
+    registerCityInstances(body, buildings);
     const d = new THREE.Object3D(), color = new THREE.Color();
     buildings.forEach((b, i) => {
       d.position.fromArray(b.pos);
@@ -143,9 +146,11 @@ function CityFootprints({ map, clippingPlanes }: CityMaterialProps) {
     const walls = new THREE.MeshStandardMaterial({ roughness: .9, flatShading: true, vertexColors: true });
     const roofs = new THREE.MeshStandardMaterial({ roughness: .94, vertexColors: true, flatShading: true });
     const clone = scene.clone(true);
+    const features: CityFaceRange[] = scene.userData.complex_buildings;
     clone.traverse(obj => {
       if (obj instanceof THREE.Mesh) {
         obj.material = obj.geometry.hasAttribute('uv') ? walls : roofs;
+        registerCityFaces(obj, features, obj.material === roofs);
         obj.name = 'osm-complex-buildings';
         obj.castShadow = obj.receiveShadow = true;
       }
