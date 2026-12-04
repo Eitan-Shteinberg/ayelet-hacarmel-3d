@@ -17,6 +17,7 @@ from shapely.geometry import LineString, Point, Polygon, shape
 import trimesh
 from context_meshes import REGISTRY_8391
 from city_sightline_audit import audit_sightline_blockers
+from carmel_crest import merge_crest_metadata
 from section_controls import TRACES, section_line
 from terrain_surface import MeshHeights, grid_height
 from worldcover import CREDIT, MAP_URL, S2_URL
@@ -1478,6 +1479,7 @@ def main() -> int:
         (OUT_DATA / f"project{pid}-architecture.json").write_text(
             json.dumps(project,ensure_ascii=False,allow_nan=False),encoding="utf-8")
     scene_meta["provenance"].append(INFRA_PROVENANCE)
+    merge_crest_metadata(scene_meta, OUT_DATA)
     (OUT_DATA / "scene-metadata.json").write_text(
         json.dumps(scene_meta, ensure_ascii=False, indent=2), encoding="utf-8"
     )

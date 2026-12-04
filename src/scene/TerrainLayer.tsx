@@ -87,7 +87,7 @@ function TexturedTerrainMesh({
   baseTex,
   satelliteTex,
   bumpTex,
-  roadTex, needsRoads, terrain, detailTex = null, detailBounds = null,
+  roadTex, needsRoads, terrain, detailTex = null, detailBounds = null, joinImage, joinNatural = false,
   name,
   clippingPlanes,
 }: {
@@ -100,6 +100,8 @@ function TexturedTerrainMesh({
   terrain: SceneMetadata['terrain'];
   detailTex?: THREE.Texture | null;
   detailBounds?: BoundsEN | null;
+  joinImage?: THREE.Texture | null;
+  joinNatural?: boolean;
   name: string;
   clippingPlanes: THREE.Plane[];
 }) {
@@ -128,11 +130,15 @@ function TexturedTerrainMesh({
     surface.material.color.setHex(color ? 0xffffff : 0xac9e84);
     surface.material.bumpMap = bumpTex;
     surface.material.clippingPlanes = clippingPlanes;
+    surface.material.clipShadows = clippingPlanes.length > 0;
     surface.material.needsUpdate = true;
   }, [surface, color, bumpTex, clippingPlanes]);
   useLayoutEffect(() => {
     surface.setOverlays(roads, terrain.roads_overlay.bounds_local, detail, detailBounds, color === baseTex);
   }, [surface, roads, terrain, detail, detailBounds, color, baseTex]);
+  useLayoutEffect(() => {
+    surface.setJoin(joinImage, joinNatural, terrain.regional_bounds_local);
+  }, [surface, joinImage, joinNatural, terrain]);
   useEffect(() => () => surface.material.dispose(), [surface]);
 
   const flyToPoint = useAppStore((s) => s.flyToPoint);
@@ -194,17 +200,22 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isM
   // Neither imagery source gates mounting the collision and sightline meshes.
   const siteGround = useExternalTexture(`${BASE}data/${siteBase}`);
   const regionalGround = useExternalTexture(`${BASE}data/${regionalBase}`);
+  const crest = terrain.carmel_crest;
+  const crestGround = useExternalTexture(`${BASE}data/${crest.albedo}`);
   const setAerialStatus = useAppStore(s => s.setAerialStatus);
   const relief = useExternalTexture(style === 'zoning' ? null : `${BASE}data/textures/terrain-detail-bump.webp`, true)?.texture ?? null;
   const roads = useExternalTexture(needsRoads ? `${BASE}data/roads-overlay.webp` : null);
   const site = useExternalTexture(aerial ? imageryExport(terrain.site_bounds_local, AERIAL_PIXELS_PER_METRE, maxSize) : null);
   const region = useExternalTexture(aerial ? imageryExport(terrain.regional_bounds_local, regionalPixelsPerMetre(isMobile), maxSize) : null);
+  const crestPhoto = useExternalTexture(aerial ? imageryExport(crest.bounds_local, regionalPixelsPerMetre(isMobile)/2, maxSize) : null);
   const tile = useDetailWindow(aerial, terrain.site_bounds_local, terrain.regional_bounds_local);
   const detail = useExternalTexture(tile ? imageryExport(tile, AERIAL_PIXELS_PER_METRE, maxSize) : null);
   const canShowAerial = aerial && (!needsRoads || !!roads?.texture);
-  const aerialVisible = canShowAerial && !!(site?.texture || region?.texture);
-  const status = site?.failed || region?.failed || roads?.failed || detail?.failed ? 'fallback'
-    : canShowAerial && site?.texture && region?.texture ? 'ready' : 'loading';
+  const regionalBaseMap = regionalGround?.texture ?? null;
+  const joinImage = terrainMaps(regionalBaseMap, region?.texture ?? null, needsRoads, roads?.texture ?? null, null).color;
+  const aerialVisible = (canShowAerial && !!(site?.texture || region?.texture)) || (aerial && !!crestPhoto?.texture);
+  const status = site?.failed || region?.failed || crestPhoto?.failed || roads?.failed || detail?.failed ? 'fallback'
+    : canShowAerial && site?.texture && region?.texture && crestPhoto?.texture ? 'ready' : 'loading';
   useEffect(() => { setAerialStatus(status, aerialVisible); }, [status, aerialVisible, setAerialStatus]);
   useEffect(() => () => setAerialStatus('loading', false), [setAerialStatus]);
 
@@ -249,6 +260,20 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isM
             detailBounds={tile}
             bumpTex={relief}
             clippingPlanes={clippingPlanes}
+          />
+        </Suspense>
+      </GlbErrorBoundary>
+
+      <GlbErrorBoundary>
+        <Suspense fallback={null}>
+          <TexturedTerrainMesh
+            name="terrain-carmel-crest"
+            glbUrl={`${BASE}data/${crest.glb}`}
+            baseTex={crestGround?.texture ?? null}
+            satelliteTex={crestPhoto?.texture ?? null}
+            needsRoads={false} roadTex={null}
+            joinImage={joinImage} joinNatural={joinImage === regionalBaseMap}
+            terrain={terrain} bumpTex={relief} clippingPlanes={clippingPlanes}
           />
         </Suspense>
       </GlbErrorBoundary>

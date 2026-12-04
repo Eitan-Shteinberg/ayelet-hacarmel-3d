@@ -140,12 +140,15 @@ function intersects(b: Bounds, x0: number, z0: number, x1: number, z1: number) {
 export class TerrainElevationIndex {
   private readonly site: TriangleGrid | undefined;
   private readonly region: TriangleGrid | undefined;
+  private readonly crest: TriangleGrid | undefined;
   private readonly loadingSiteY: number;
   readonly ready: boolean;
 
   constructor(private readonly terrain: Terrain, mode: TerrainMode, roots: ReadonlyMap<string, Object3D>) {
     this.site = gridFor(roots.get(`site-${mode}`), terrain.site_grid_step_m);
     this.region = gridFor(roots.get('terrain-regional'), terrain.regional_grid_step_m);
+    this.crest = gridFor(roots.get('terrain-carmel-crest'), terrain.carmel_crest.grid_step_m);
+    // Preset/site transitions must not block on a distant optional GLB.
     this.ready = !!this.site && !!this.region;
     const stats = terrain.proposed_stats;
     this.loadingSiteY = Math.ceil(Math.max(stats.site_z_existing_range[1], stats.site_z_proposed_range[1]) + 0.005);
@@ -160,6 +163,10 @@ export class TerrainElevationIndex {
     }
     if (intersects(this.terrain.regional_bounds_local, x0,z0,x1,z1)) {
       y = Math.max(y, this.region ? this.region.maxHeight(x0,z0,x1,z1) : Math.ceil(this.terrain.carmel_peak_m + 0.05));
+    }
+    const crest = this.terrain.carmel_crest;
+    if (intersects(crest.bounds_local, x0,z0,x1,z1)) {
+      y = Math.max(y, this.crest ? this.crest.maxHeight(x0,z0,x1,z1) : Math.ceil(crest.peak_m + .005));
     }
     return y;
   }

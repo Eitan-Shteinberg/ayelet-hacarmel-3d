@@ -1,4 +1,7 @@
 import { expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { SceneMetadata } from '../types';
 import { OrthographicCamera, Vector3 } from 'three';
 import { computeSolarPosition } from './solar';
 import { fitSunShadow } from './shadow';
@@ -24,4 +27,19 @@ it('adds 1 km of low eastern caster depth without widening or moving the XY texe
     expect(Math.max(...caster(expected-1).toArray().map(Math.abs))).toBeLessThan(1);
     expect(caster(expected+1).z).toBeLessThan(-1);
   }
+});
+
+it('includes the measured interior high point when low eastern sunlight aligns it with a site receiver', () => {
+  const { terrain }: SceneMetadata = JSON.parse(readFileSync(resolve('public','data','scene-metadata.json'), 'utf8'));
+  const high = terrain.carmel_crest.interior_high_point;
+  const top = new Vector3(high.local_en[0],high.m,-high.local_en[1]), receiver = new Vector3(0,95,0);
+  const dir = top.clone().sub(receiver).normalize().toArray();
+  const points = [receiver, receiver.clone().add(new Vector3(25,5,20))];
+  const old = fitSunShadow(points, dir, 1024);
+  const fit = fitSunShadow(points, dir, 1024, terrain.carmel_crest);
+  const camera = new OrthographicCamera(-fit.width/2,fit.width/2,fit.height/2,-fit.height/2,fit.near,fit.far);
+  camera.position.copy(fit.eye); camera.lookAt(fit.target); camera.updateMatrixWorld(true);
+  expect(fit.upstream).toBeGreaterThan(7000);
+  expect(Math.max(...top.project(camera).toArray().map(Math.abs))).toBeLessThan(1);
+  expect([fit.width,fit.height]).toEqual([old.width,old.height]);
 });

@@ -14,7 +14,8 @@ export const TerrainSunProbe = memo(function TerrainSunProbe({ meta, project }: 
   const reference = useAppStore(sunStudyReference);
   const publish = useAppStore(s => s.setTerrainSunStudy);
   const roots = useOccluderRoots(), site = roots.get(`site-${mode}`), region = roots.get('terrain-regional');
-  const cache = useMemo(() => terrainSunCache(meta.terrain, mode, site, region), [meta.terrain, mode, site, region]);
+  const crest = roots.get('terrain-carmel-crest');
+  const cache = useMemo(() => terrainSunCache(meta.terrain, mode, site, region, crest), [meta.terrain, mode, site, region, crest]);
   useLayoutEffect(() => {
     const receiver = sunStudyReceiver(meta, project, preset, plot, apt, sectionZ);
     const study = cache && receiver ? cache(receiver, season) : null;

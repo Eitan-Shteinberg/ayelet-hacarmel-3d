@@ -272,6 +272,25 @@ export interface SceneMetadata {
     roads_overlay: { bounds_local: [number, number, number, number]; pixel_size_m: number; size_px: [number, number] };
     regional_bounds_local: [number, number, number, number];
     regional_grid_step_m: number;
+    carmel_crest: {
+      bounds_local: [number, number, number, number];
+      grid_step_m: number;
+      glb: string;
+      albedo: string;
+      peak_m: number;
+      attribution: string;
+      peak_local_en: [number, number];
+      interior_high_point: { local_en: [number, number]; m: number };
+      triangles: number;
+      seam_normals_xz_10000: [number, number][];
+      skyline_audit: {
+        columns: string[];
+        receivers: Record<'west_uphill' | 'street5_eye', {
+          eye_3js: [number, number, number];
+          samples: [bearing: number, beforeDeg: number, afterDeg: number, beforeM: number, afterM: number][];
+        }>;
+      };
+    };
     coastline_local_en: [number, number][];
     carmel_peak_m: number;
   };

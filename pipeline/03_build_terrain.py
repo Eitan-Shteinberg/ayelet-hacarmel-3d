@@ -25,6 +25,7 @@ from terrain_fusion import MAX_SURVEY_EDGE_M, SurveyResiduals
 from terrain_surface import stitch_regional, rim_normals
 from marine_shelf import lower_offshore_grid, pin_shoreline
 from city_context import lower_city_roof_cells
+from carmel_crest import export_crest
 from roads import ROUNDABOUTS_LOCAL, CURB, road_surfaces, paint_roads, aerial_road_overlay
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -693,6 +694,7 @@ def main() -> int:
             "regional": int(len(mesh_reg.faces)),
         },
     }
+    export_crest(OUT_DATA, WORK, terrain_meta)
     (WORK / "terrain-meta.json").write_text(json.dumps(terrain_meta, indent=2), encoding="utf-8")
     print("[TERRAIN v2] Done!", json.dumps(terrain_meta["glb_sizes_kb"]), "tris:", terrain_meta["triangles"])
     return 0

@@ -50,15 +50,36 @@ export function sunStudyReceiver(meta: SceneMetadata, project: Project1961Data, 
 }
 
 const DEG = Math.PI / 180;
-const MAX_RANGE_M = 2400;
 const includes = (b: Bounds, x: number, z: number) => x >= b[0] && x <= b[2] && -z >= b[1] && -z <= b[3];
 const FIRST_BEARING = Math.floor(Math.min(...(['summer', 'equinox', 'winter'] as const).map(season =>
   solarAngles(season, getSeasonSolarPresets(season).sunrise).azimuthCompassDeg)));
 
-// Bound each ray at the shipped regional mesh edge. Gaps are unknown, not flat ground.
+/** Only intervals containing rendered faces; the two tiles do not form one big rectangle. */
+export function modeledRaySegments(bounds: Bounds[], x: number, z: number, dx: number, dz: number) {
+  const intervals = bounds.map(([w,s,e,n]) => {
+    let start = 0, end = Infinity;
+    for (const [pos, d, min, max] of [[x,dx,w,e], [z,dz,-n,-s]]) {
+      if (Math.abs(d) < 1e-10) {
+        if (pos < min || pos > max) return null;
+      } else {
+        const a = (min-pos)/d, b = (max-pos)/d;
+        start = Math.max(start, Math.min(a,b)); end = Math.min(end, Math.max(a,b));
+      }
+    }
+    return end >= start ? [start,end] : null;
+  }).filter((v): v is number[] => v !== null).sort((a,b) => a[0]-b[0]);
+  const result: [number, number][] = [];
+  for (const [start, end] of intervals) {
+    const last = result.at(-1);
+    if (last && start <= last[1]+1e-7) last[1] = Math.max(end, last[1]);
+    else result.push([start,end]);
+  }
+  return result;
+}
+
 function sampleProfile(receiver: Receiver, terrain: Terrain, heightAt: (x: number, z: number) => number | null): Profile | null {
-  const { x, z } = receiver, bounds = terrain.regional_bounds_local;
-  if (!includes(bounds, x, z)) return null;
+  const { x, z } = receiver, bounds = [terrain.regional_bounds_local, terrain.carmel_crest.bounds_local];
+  if (!bounds.some(b => includes(b, x, z))) return null;
   const ground = heightAt(x, z);
   if (ground === null || !Number.isFinite(ground)) return null;
   const eye = receiver.eyeASL ?? ground + 1.6;
@@ -66,26 +87,27 @@ function sampleProfile(receiver: Receiver, terrain: Terrain, heightAt: (x: numbe
   const siteStep = terrain.site_grid_step_m, regionStep = terrain.regional_grid_step_m/2;
   if (![siteStep, regionStep].every(step => Number.isFinite(step) && step > 0)) return null;
   const angles = new Float64Array(181 - FIRST_BEARING).fill(NaN);
-  for (let bearing = FIRST_BEARING; bearing <= 180; bearing++) {
+  rays: for (let bearing = FIRST_BEARING; bearing <= 180; bearing++) {
     const dx = Math.sin(bearing * DEG), dz = -Math.cos(bearing * DEG);
-    const reachX = dx > 1e-8 ? (bounds[2]-x)/dx : Infinity;
-    const reachZ = Math.abs(dz) < 1e-8 ? Infinity : ((dz > 0 ? -bounds[1] : -bounds[3])-z)/dz;
     // Stay just inside the triangulated outer edge; don't infer a skyline from a sliver of data.
-    const end = Math.min(MAX_RANGE_M, reachX, reachZ) - 0.01;
-    if (end < 300) continue;
-    let maxSlope = 0;
-    for (let r = Math.min(end, Math.max(3, siteStep)); ; ) {
-      const rx = x + r*dx, rz = z + r*dz;
-      const y = heightAt(rx, rz);
-      if (y === null || !Number.isFinite(y)) break;
-      maxSlope = Math.max(maxSlope, (y-eye)/r);
-      if (r >= end) {
-        angles[bearing-FIRST_BEARING] = Math.atan(maxSlope)/DEG;
-        break;
+    const spans = modeledRaySegments(bounds, x, z, dx, dz);
+    if (!spans.length || spans[spans.length-1][1] < 300) continue;
+    let maxSlope = 0, measured = false;
+    for (const [start, exit] of spans) {
+      if (exit-start <= .02) continue;
+      const end = exit-.01;
+      for (let r = Math.min(end, start > 0 ? start+.01 : Math.max(3, siteStep)); ; ) {
+        const rx = x + r*dx, rz = z + r*dz;
+        const y = heightAt(rx, rz);
+        if (y === null || !Number.isFinite(y)) continue rays;
+        measured = true;
+        maxSlope = Math.max(maxSlope, (y-eye)/r);
+        if (r >= end) break;
+        const step = includes(terrain.site_bounds_local, rx, rz) ? siteStep : regionStep;
+        r = Math.min(end, r + Math.max(3, step));
       }
-      const step = includes(terrain.site_bounds_local, rx, rz) ? siteStep : regionStep;
-      r = Math.min(end, r + Math.max(3, step));
     }
+    if (measured) angles[bearing-FIRST_BEARING] = Math.atan(maxSlope)/DEG;
   }
   return angles.some(Number.isFinite) ? { firstBearing: FIRST_BEARING, angles } : null;
 }
@@ -116,7 +138,7 @@ export function firstMorningSun(profile: Profile, season: SeasonId): number | nu
   return null;
 }
 
-/** One cache per terrain pair; slider/playback only interpolates two stored angles. */
+/** One cache per terrain assembly; slider/playback only interpolates two stored angles. */
 export function createSunStudyCache(terrain: Terrain, heightAt: (x: number, z: number) => number | null) {
   type Entry = { profile: Profile; times: Map<SeasonId, number | null> };
   const profiles = new Map<string, Entry | null>();
@@ -135,10 +157,10 @@ export function createSunStudyCache(terrain: Terrain, heightAt: (x: number, z: n
   };
 }
 
-export function terrainSunCache(terrain: Terrain, mode: TerrainMode, site?: Object3D, region?: Object3D) {
-  if (!site || !region) return null;
+export function terrainSunCache(terrain: Terrain, mode: TerrainMode, site?: Object3D, region?: Object3D, crest?: Object3D) {
+  if (!site || !region || !crest) return null;
   const elevations = new TerrainElevationIndex(terrain, mode, new Map([
-    [`site-${mode}`, site], ['terrain-regional', region],
+    [`site-${mode}`, site], ['terrain-regional', region], ['terrain-carmel-crest', crest],
   ]));
   return createSunStudyCache(terrain, (x, z) => {
     const y = elevations.groundY(x, z);

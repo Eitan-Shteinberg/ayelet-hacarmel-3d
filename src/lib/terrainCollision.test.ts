@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh, Object3D, Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { SEA_SURFACE_Y } from './coast';
+import { setTerrainNormals } from '../scene/terrainMaps';
 import { CAMERA_CLEARANCE_M, constrainFreeCamera, MAX_ALTITUDE_M, TerrainElevationIndex } from './terrainCollision';
 import type { SceneMetadata } from '../types';
 
@@ -13,7 +14,7 @@ const roots = new Map<string, Object3D>();
 let proposed: TerrainElevationIndex, existing: TerrainElevationIndex;
 beforeAll(async () => {
   const loader = new GLTFLoader();
-  for (const [key, file] of [['site-proposed', 'site-proposed'], ['site-existing', 'site-existing'], ['terrain-regional', 'regional']]) {
+  for (const [key, file] of [['site-proposed', 'site-proposed'], ['site-existing', 'site-existing'], ['terrain-regional', 'regional'], ['terrain-carmel-crest', 'carmel-crest']]) {
     const bytes = Uint8Array.from(readFileSync(resolve(dir, `terrain-${file}.glb`)));
     roots.set(key, (await loader.parseAsync(bytes.buffer, '')).scene);
   }
@@ -49,8 +50,32 @@ it('matches a barycentric interior sample of every shipped terrain triangle', ()
         worst = Math.max(worst, Math.abs(terrain.groundY(x,z) - Math.max(SEA_SURFACE_Y, y)));
       }
     });
+
   }
   expect(worst).toBeLessThan(1e-6);
+});
+
+it('gives both sides of the physical 4.44 km join identical positions and lighting normals', () => {
+  const { terrain } = meta;
+  const [,s,e,n] = terrain.regional_bounds_local;
+  const seams = ['terrain-regional','terrain-carmel-crest'].map(key => {
+    const rim = new Map<number, number[]>();
+    roots.get(key)!.traverse(obj => {
+      if (!(obj instanceof Mesh)) return;
+      setTerrainNormals(obj.geometry, terrain);
+      const { position: p, normal } = obj.geometry.attributes;
+      for (let i=0; i<p.count; i++) {
+        const north = -p.getZ(i);
+        if (p.getX(i) === e && north >= s && north <= n) {
+          rim.set(north, [p.getY(i), ...new Vector3().fromBufferAttribute(normal, i).toArray()]);
+        }
+      }
+    });
+    return rim;
+  });
+  expect(seams[0].size).toBe(149);
+  expect(seams[1]).toEqual(seams[0]);
+  for (const [,x,y,z] of seams[0].values()) expect(Math.hypot(x,y,z)).toBeCloseTo(1,6);
 });
 
 it('uses a conservative bound for an unavailable layer without treating the regional hole as sea', () => {
@@ -64,6 +89,20 @@ it('uses a conservative bound for an unavailable layer without treating the regi
   const missingRegion = new TerrainElevationIndex(meta.terrain, 'proposed', new Map([['site-proposed', roots.get('site-proposed')!]]));
   expect(missingRegion.groundY(1840, 1060)).toBeGreaterThanOrEqual(351.72049);
   expect(missingRegion.groundY(100, 70)).toBe(proposed.groundY(100, 70));
+});
+
+it('clears both high points at their true heights and only uses the loading ceiling inside the crest', () => {
+  const { carmel_crest: crest } = meta.terrain;
+  const loading = new TerrainElevationIndex(meta.terrain, 'proposed', new Map([...roots].filter(([key]) => key !== 'terrain-carmel-crest')));
+  for (const [[x,n], h] of [[crest.peak_local_en, crest.peak_m], [crest.interior_high_point.local_en, crest.interior_high_point.m]] as const) {
+    expect(proposed.groundY(x,-n)).toBeCloseTo(h, 3);
+    expect(loading.groundY(x,-n)).toBeGreaterThanOrEqual(h);
+    const eye = new Vector3(x, h-10, -n), target = eye.clone().add(new Vector3(3,0,0));
+    constrainFreeCamera(proposed, eye, target);
+    expect(eye.y).toBeGreaterThanOrEqual(h+CAMERA_CLEARANCE_M-.001);
+  }
+  expect(loading.groundY(1950, -3000)).toBe(SEA_SURFACE_Y); // Unmodeled NW notch, not an oversized blanket floor.
+  expect(loading.groundY(1840,1060)).toBeCloseTo(351.72049, 4);
 });
 
 it('protects the entire footprint and short view segment, even when point samples would miss a peak', () => {

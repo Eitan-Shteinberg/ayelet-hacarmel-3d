@@ -107,7 +107,8 @@ function SceneContents({
     const focused = plots.find(p => p.plot === selectedPlot);
     return shadowReceivers(focused ? [focused] : plots);
   }, [scope, selectedPlot, combinedProjects, p1960, p1961]);
-  const shadow = useMemo(() => fitSunShadow(receivers, solar.direction, shadowMapSize), [receivers, solar.direction, shadowMapSize]);
+  const crest = meta.terrain.carmel_crest;
+  const shadow = useMemo(() => fitSunShadow(receivers, solar.direction, shadowMapSize, crest), [receivers, solar.direction, shadowMapSize, crest]);
   const lightTarget = useMemo(() => new THREE.Object3D(), []);
   const light = useMemo(() => new THREE.DirectionalLight(), []);
   useLayoutEffect(() => {

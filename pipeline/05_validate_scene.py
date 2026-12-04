@@ -25,6 +25,7 @@ from context_checks import validate_context
 from city_sightline_audit import validate_blocker_audit
 from infrastructure import validate_infrastructure
 from terrain_checks import print_report as print_terrain_report, validate_terrain
+from crest_checks import validate_crest
 from garage_checks import check_garage
 from garage_geometry import physical_parts, wall_footprint
 from garage_routes import apartment_neighbors, audit_cells, fixture_mask, plan_masks
@@ -222,6 +223,7 @@ def main() -> int:
     terrain_checks = validate_terrain(OUT_DATA, ROOT / "pipeline" / "work")
     print_terrain_report(terrain_checks)
     errors.extend(terrain_checks["errors"])
+    errors.extend(validate_crest(OUT_DATA, meta, ROOT / "pipeline" / "work"))
     if terrain_checks.get("marine"):
         print("Mediterranean seabed and shoreline:", terrain_checks["marine"])
 

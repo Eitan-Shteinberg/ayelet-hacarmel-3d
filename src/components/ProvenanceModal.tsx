@@ -193,6 +193,18 @@ export function ProvenanceModal({ meta }: ProvenanceModalProps) {
               </li>)}</ul>
             </details>}
             <div className="rounded-xl bg-slate-900/70 border border-slate-800 p-3 space-y-1.5">
+              <span className="font-semibold text-white">{lang === 'he' ? 'רכס הכרמל ממזרח לאתר' : 'Carmel crest east of the site'}</span>
+              <p>{lang === 'he'
+                ? `המשטח הקרוב מסתיים 1.99 ק״מ ממזרח לראשית המודל ומגיע ל־${meta.terrain.carmel_peak_m.toFixed(1)} מ׳ מעל פני הים. ההרחבה ממשיכה את המשטח, ללא הגבהה מלאכותית.`
+                : `The near-region mesh ends 1.99 km east of the model origin and peaks at ${meta.terrain.carmel_peak_m.toFixed(1)} m ASL. The extension adds terrain beyond it; it does not raise the existing hillside.`}</p>
+              <p>{lang === 'he'
+                ? `הגובה המרבי בשטח הממודל הוא ${meta.terrain.carmel_crest.peak_m.toFixed(1)} מ׳ בגבול המזרחי. נקודת שיא פנימית מגיעה ל־${meta.terrain.carmel_crest.interior_high_point.m.toFixed(1)} מ׳. הגבהים מבוססים על דגימות Copernicus GLO-30 במרווח 30 מ׳ ובקנה מידה אנכי 1:1, ביחס ל־EGM2008. זהו מודל פני שטח הכולל גם צמחייה ומבנים, ולא מדידת קרקע או מדידת פסגה. המודל אינו מתאר את השטח שמעבר לגבולותיו.`
+                : `The modeled maximum is ${meta.terrain.carmel_crest.peak_m.toFixed(1)} m at the eastern edge; an interior high point reaches ${meta.terrain.carmel_crest.interior_high_point.m.toFixed(1)} m. Heights use 30 m Copernicus GLO-30 samples (EGM2008), at 1:1 vertical scale. The surface includes canopy and buildings: it is not a bare-earth or summit survey. Terrain beyond the tiles is unknown.`}</p>
+              <a href="https://registry.opendata.aws/copernicus-dem/" target="_blank" rel="noreferrer" className="text-sky-400 underline">
+                Copernicus GLO-30 · N32 E034 / E035</a>
+              <p lang="en" dir="ltr" className="text-[10px] text-slate-400">{meta.terrain.carmel_crest.attribution}</p>
+            </div>
+            <div className="rounded-xl bg-slate-900/70 border border-slate-800 p-3 space-y-1.5">
               <span className="font-semibold text-white">{t(lang, 'satelliteToggle')}</span>
               <p className="text-slate-300 leading-snug">{t(lang, 'aerialSource')}</p>
               <a href={ESRI_WORLD_IMAGERY} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-sky-400 hover:underline">

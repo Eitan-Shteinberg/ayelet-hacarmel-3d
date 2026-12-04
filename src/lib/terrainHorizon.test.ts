@@ -7,7 +7,7 @@ import SunCalc from 'suncalc';
 import type { Project1961Data, SceneMetadata } from '../types';
 import { formatHour, solarAngles, SITE_LAT, SITE_LON } from './solar';
 import { TerrainElevationIndex } from './terrainCollision';
-import { createSunStudyCache, firstMorningSun, morningHorizonDeg, morningTerrainStatus, sunStudyReceiver, terrainSunCache } from './terrainHorizon';
+import { createSunStudyCache, firstMorningSun, modeledRaySegments, morningHorizonDeg, morningTerrainStatus, sunStudyReceiver, terrainSunCache } from './terrainHorizon';
 
 const dir = resolve('public', 'data');
 const json = (file: string) => JSON.parse(readFileSync(resolve(dir, file), 'utf8'));
@@ -16,7 +16,7 @@ const { terrain } = meta, receiver = { kind: 'site', x: 0, z: 0 } as const;
 const roots = new Map<string, Object3D>();
 beforeAll(async () => {
   const loader = new GLTFLoader();
-  for (const [key, file] of [['site-proposed','site-proposed'], ['site-existing','site-existing'], ['terrain-regional','regional']]) {
+  for (const [key, file] of [['site-proposed','site-proposed'], ['site-existing','site-existing'], ['terrain-regional','regional'], ['terrain-carmel-crest','carmel-crest']]) {
     const bytes = Uint8Array.from(readFileSync(resolve(dir, `terrain-${file}.glb`)));
     roots.set(key, (await loader.parseAsync(bytes.buffer, '')).scene);
   }
@@ -56,7 +56,8 @@ it('samples bounded terrain once per eye, not per season/time; refuses an unmeas
   const count = samples;
   expect(count).toBeGreaterThan(1000);
   expect(count).toBeLessThan(100_000);
-  expect(maxRange).toBeLessThanOrEqual(2400);
+  expect(maxRange).toBeGreaterThan(7100);
+  expect(maxRange).toBeLessThanOrEqual(Math.hypot(7150, 3320));
   expect(morningHorizonDeg(study.profile, 90)).toBeCloseTo(Math.atan(.25)*180/Math.PI, 1);
   expect(morningHorizonDeg(study.profile, 180)).toBe(0);
   expect(cache(receiver, 'winter')!.profile).toBe(study.profile);
@@ -71,6 +72,19 @@ it('samples bounded terrain once per eye, not per season/time; refuses an unmeas
   expect(createSunStudyCache(terrain, () => null)(receiver, 'winter')).toBeNull();
   expect(terrainSunCache(terrain, 'existing', undefined, roots.get('terrain-regional'))).toBeNull();
   expect(terrainSunCache(terrain, 'proposed', roots.get('site-proposed'))).toBeNull();
+  expect(terrainSunCache(terrain, 'proposed', roots.get('site-proposed'), roots.get('terrain-regional'))).toBeNull();
+});
+
+it('crosses a shared tile edge, but never invents terrain across a gap', () => {
+  const adjacent: [number,number,number,number][] = [[0,0,10,10],[10,-5,20,15]];
+  expect(modeledRaySegments(adjacent, 5,-5,1,0)).toEqual([[0,15]]);
+  expect(modeledRaySegments(adjacent, 5,-9,.6,-.8)).toEqual([[0,1.25]]);
+  const cache = createSunStudyCache(terrain, (x) => x > 4900 ? 530 : 100);
+  const result = cache(receiver, 'equinox')!;
+  expect(morningHorizonDeg(result.profile,90)).toBeCloseTo(Math.atan((530-101.6)/4900)*180/Math.PI, 1);
+  const separated = { ...terrain, regional_bounds_local: [-1000,-1000,1500,1000] as typeof terrain.regional_bounds_local };
+  const beyondGap = createSunStudyCache(separated, x => x > 1500 && x < 1990 ? null : x >= 1990 ? 530 : 100);
+  expect(morningHorizonDeg(beyondGap(receiver,'summer')!.profile,90)).toBeCloseTo(Math.atan((530-101.6)/1990)*180/Math.PI, 2);
 });
 
 it('tracks the active plotted ground, street, section, preset subject and exact balcony eye', () => {
@@ -86,9 +100,23 @@ it('tracks the active plotted ground, street, section, preset subject and exact 
   expect(get('west_uphill', null)).toEqual({ kind: 'site', x: 26, z: 58 });
 });
 
+it('resolves a distant crest above the old uphill skyline but leaves the near Street 5 slope dominant', () => {
+  const c = terrainSunCache(terrain, 'proposed', roots.get('site-proposed'), roots.get('terrain-regional'), roots.get('terrain-carmel-crest'))!;
+  for (const key of ['west_uphill','street5_eye'] as const) {
+    const audit = terrain.carmel_crest.skyline_audit.receivers[key];
+    const [x,eyeASL,z] = audit.eye_3js;
+    const profile = c({kind:'site', x, z, eyeASL}, 'summer')!.profile;
+    const [az, before, after] = audit.samples.find(([az]) => az === 75)!;
+    const modeled = morningHorizonDeg(profile, az)!;
+    expect(Math.abs(modeled-after)).toBeLessThan(.12);
+    if (key === 'west_uphill') expect(modeled-before).toBeGreaterThan(.5);
+    else expect(after).toBe(before);
+  }
+});
+
 it('places first sun at the crossing of the shipped Carmel terrain on each seasonal solar path', () => {
   const location = sunStudyReceiver(meta, project, 'west_uphill', null, null, 0)!;
-  const cache = terrainSunCache(terrain, 'proposed', roots.get('site-proposed'), roots.get('terrain-regional'))!;
+  const cache = terrainSunCache(terrain, 'proposed', roots.get('site-proposed'), roots.get('terrain-regional'), roots.get('terrain-carmel-crest'))!;
   const index = new TerrainElevationIndex(terrain, 'proposed', roots);
   const eye = index.groundY(location.x, location.z)+1.6;
   for (const season of ['summer','equinox','winter'] as const) {
@@ -99,9 +127,9 @@ it('places first sun at the crossing of the shipped Carmel terrain on each seaso
     const az = azimuthCompassDeg*Math.PI/180;
     let slope = 0;
     // Independent fine radial scan at the actual crossing, not the two cached bearings.
-    for (let r=1; r<=2400; r++) {
+    for (let r=1; r<=8500; r++) {
       const x = location.x+r*Math.sin(az), z = location.z-r*Math.cos(az);
-      if (x > terrain.regional_bounds_local[2] || -z < terrain.regional_bounds_local[1] || -z > terrain.regional_bounds_local[3]) break;
+      if (![terrain.regional_bounds_local, terrain.carmel_crest.bounds_local].some(([w,s,e,n]) => x>=w && x<=e && -z>=s && -z<=n)) break;
       slope = Math.max(slope, (index.groundY(x,z)-eye)/r);
     }
     expect(Math.abs(Math.atan(slope)*180/Math.PI-horizon)).toBeLessThan(.5);
@@ -111,6 +139,6 @@ it('places first sun at the crossing of the shipped Carmel terrain on each seaso
     expect(morningTerrainStatus(profile, prev.altitudeDeg, prev.azimuthCompassDeg)).toBe('behind');
   }
   const street = sunStudyReceiver(meta, project, 'street3_eye', null, null, 0)!;
-  const existing = terrainSunCache(terrain, 'existing', roots.get('site-existing'), roots.get('terrain-regional'))!;
+  const existing = terrainSunCache(terrain, 'existing', roots.get('site-existing'), roots.get('terrain-regional'), roots.get('terrain-carmel-crest'))!;
   expect(existing(street, 'equinox')!.profile.angles).not.toEqual(cache(street, 'equinox')!.profile.angles);
 });

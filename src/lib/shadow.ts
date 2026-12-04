@@ -1,5 +1,5 @@
 import { Box3, Vector3 } from 'three';
-import type { Plot1961 } from '../types';
+import type { Plot1961, SceneMetadata } from '../types';
 
 /** Bounds include the full rotated decks and roof crests, not just plot centroids. */
 export function shadowReceivers(plots: Plot1961[]): Vector3[] {
@@ -22,7 +22,8 @@ export function shadowReceivers(plots: Plot1961[]): Vector3[] {
   return points;
 }
 
-export function fitSunShadow(points: Vector3[], direction: [number, number, number], resolution: number) {
+export function fitSunShadow(points: Vector3[], direction: [number, number, number], resolution: number,
+  crest?: Pick<SceneMetadata['terrain']['carmel_crest'], 'bounds_local' | 'peak_m'>) {
   if (!points.length) throw new Error('Cannot fit sunlight to empty project geometry');
   const sun = new Vector3(...direction).normalize();
   const right = new Vector3().crossVectors(new Vector3(0, 1, 0), sun).normalize();
@@ -40,7 +41,15 @@ export function fitSunShadow(points: Vector3[], direction: [number, number, numb
   // Plot-center skylines on the study dates reach ~25°. Keep full reach
   // through that crossing, then ease back to the ordinary midday fit.
   const carmel = sun.y > 0 ? ramp((36-altitude)/8)*ramp(sun.x/0.4) : 0;
-  const upstream = 220 + 780*carmel;
+  let casterReach = 1000;
+  if (crest && carmel > 0) {
+    const [w,s,e,n] = crest.bounds_local;
+    const front = (sun.x > 0 ? e : w)*sun.x + (sun.z > 0 ? -s : -n)*sun.z + crest.peak_m*sun.y;
+    // At higher sun angles a 542 m ridge cannot shadow a low receiver from 7 km.
+    const byHeight = (crest.peak_m-Math.min(...points.map(p => p.y)))/sun.y;
+    casterReach = Math.max(casterReach, Math.min(byHeight, front-bounds.max.z) + 2);
+  }
+  const upstream = 220 + (casterReach-220)*carmel;
   const near = 1, far = size.z + upstream + near + 30;
   const eye = target.clone().addScaledVector(sun, size.z/2 + upstream + near);
   const texel = Math.max(width, height)/resolution;
