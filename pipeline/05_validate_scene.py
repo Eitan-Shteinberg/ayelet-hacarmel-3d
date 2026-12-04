@@ -23,6 +23,7 @@ from roads import ROUNDABOUTS_LOCAL, CURB, APPROACH_BEARINGS, road_surfaces
 from vegetation import validate_vegetation
 from context_checks import validate_context
 from infrastructure import validate_infrastructure
+from terrain_checks import print_report as print_terrain_report, validate_terrain
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT_DATA = ROOT / "public" / "data"
@@ -92,6 +93,10 @@ def main() -> int:
             if p["statutory"]["units"] != statutory_map[pid]:
                 errors.append(f"[{tag}] Plot {pid}: base statutory rights changed")
 
+            apts = {a["id"]: a for a in p["apartments"]}
+            slab_ids = [v["slot_id"] for b in p["buildings"] for v in b["volumes"] if v["kind"] == "unit_slab"]
+            if len(apts) != len(p["apartments"]) or Counter(slab_ids) != Counter(apts.keys()):
+                errors.append(f"[{tag}] Plot {pid}: a standing position does not map to exactly one physical slab")
             for b in p["buildings"]:
                 if b["height_above_datum_m"] > p["statutory"]["max_height_m"] + 0.01:
                     errors.append(
@@ -104,12 +109,13 @@ def main() -> int:
                 ang = b["angle_rad"]
                 ca, sa = math.cos(ang), math.sin(ang)
                 solid_vols = [v for v in b["volumes"] if v["kind"] in ("foundation", "parking", "unit_slab", "core")]
-                apts = {a["id"]: a for a in p["apartments"]}
                 for vol in solid_vols:
                     if vol["kind"] not in ("unit_slab", "parking"):
                         continue
                     y_need = vol["y0"]
                     if vol["kind"] == "unit_slab":
+                        if vol["slot_id"] not in apts:
+                            continue  # Reported above as an unmatched slab.
                         apt = apts[vol["slot_id"]]
                         x, y, z = apt["balcony_world_3js"]
                         u = (x-cx)*ca + (-z-cn)*sa
@@ -182,6 +188,9 @@ def main() -> int:
             errors.append(f"Georef {sheet_key} RMS too high: E={s['rms_e_m']}m, N={s['rms_n_m']}m")
 
     # 4. Validate coastline elevation sanity
+    terrain_checks = validate_terrain(OUT_DATA, ROOT / "pipeline" / "work")
+    print_terrain_report(terrain_checks)
+    errors.extend(terrain_checks["errors"])
     regional = trimesh.load(OUT_DATA / "terrain-regional.glb", force="mesh", process=False).vertices
     west_sea_z = float(regional[regional[:, 0] == regional[:, 0].min(), 1].mean())
     if west_sea_z > 0.5:
@@ -304,6 +313,8 @@ def main() -> int:
     print("\n=== VALIDATION SUMMARY ===")
     print(f"  Project 1961: {len(found_1961)} plots, Base={total_apts}u / Sheves+19%={sheves_apts}u, {total_1961_sqm:,} m2 statutory rights")
     print(f"  Project 1960: {len(found_1960)} plots, Base={base_1960_apts}u (8fl) / SI 5281={si_1960_apts}u (9fl), {total_1960_sqm:,} m2 statutory rights")
+    slots = total_apts + sheves_apts + base_1960_apts + si_1960_apts
+    print(f"  Apartment grounding: {slots} standing positions and {9*slots} slab support probes across all variants")
     print(f"  Context: {len(buildings)} mapped buildings ({len(polygons)} polygon footprints); vegetation {plants['by_species']}")
     print(f"  Crown-clearance violations: {plants['violations']} (full source masks: {plants['full_source_masks']})")
     print(f"  Georef RMS: sheet1=({meta['georeferencing']['sheet_1']['rms_e_m']}m, {meta['georeferencing']['sheet_1']['rms_n_m']}m), "

@@ -13,7 +13,7 @@ class InfrastructureTests(unittest.TestCase):
         axis = np.arange(4.)
         heights = np.zeros((4, 4))
         heights[2, 1] = 2.
-        ground.grids = [(axis, axis, heights)]
+        ground.site = (axis, axis, heights)
         quad = np.array([[.15, .55], [2.85, .55], [2.85, 2.4], [.15, 2.4]])
         h, weights = ground.panel_samples(quad)
         self.assertAlmostEqual(max(h), 2.)

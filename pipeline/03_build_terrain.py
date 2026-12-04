@@ -14,14 +14,15 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw
 from pyproj import Transformer
-from scipy.interpolate import LinearNDInterpolator, RegularGridInterpolator
+from scipy.interpolate import RegularGridInterpolator
 from scipy.ndimage import distance_transform_edt, gaussian_filter
-from scipy.spatial import cKDTree
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, shape
 from shapely.ops import unary_union
 import trimesh
 import tifffile
 from section_controls import road_controls
+from terrain_fusion import MAX_SURVEY_EDGE_M, SurveyResiduals
+from terrain_surface import stitch_regional, rim_normals
 from city_context import lower_city_roof_cells
 from roads import ROUNDABOUTS_LOCAL, CURB, road_surfaces, paint_roads, aerial_road_overlay
 
@@ -59,17 +60,11 @@ SECTION_ROAD_ANCHORS = [
 
 class HybridElevationModel:
     def __init__(self, survey_pts: np.ndarray, dem_npz: dict):
-        self.survey_pts = survey_pts
         self.dem_z = dem_npz["elev"]
         self.dem_lons = dem_npz["lons"]
         self.dem_lats = dem_npz["lats"]
-        self.srv_tree = cKDTree(survey_pts[:, :2])
-        self.srv_lin = LinearNDInterpolator(survey_pts[:, :2], survey_pts[:, 2])
-
-        # Compute local datum bias between survey and Copernicus on open site perimeter
-        # (Use a gentle positive bias of +2.5m on hills where DSM includes low canopy/slope smoothing,
-        # tapering to 0.0m at sea level so coastline stays strictly at 0.0m)
-        self.dem_bias = 0.0
+        xy = survey_pts[:, :2]
+        self.survey = SurveyResiduals(xy, survey_pts[:, 2] - self.sample_dem_grid(*xy.T))
 
     def sample_dem_grid(self, xs: np.ndarray, ns: np.ndarray) -> np.ndarray:
         """Vectorized bilinear sample of Copernicus GLO-30 for local (x, n) arrays."""
@@ -94,30 +89,10 @@ class HybridElevationModel:
         return z.reshape(xs.shape).astype(np.float32)
 
     def sample_existing_grid(self, xs: np.ndarray, ns: np.ndarray) -> np.ndarray:
-        """
-        Blend licensed-surveyor spot elevations (inside site) smoothly into Copernicus GLO-30
-        outside the survey envelope with C1 smoothstep feathering.
-        """
+        """Correct the local DEM; never interpolate absolute heights across an unsupported ridge."""
         z_dem = self.sample_dem_grid(xs, ns)
         pts_q = np.column_stack([xs.ravel(), ns.ravel()])
-
-        # Distance to nearest survey spot
-        dists, idxs = self.srv_tree.query(pts_q, k=6)
-        d_min = dists[:, 0]
-
-        # Linear Delaunay interpolation inside survey convex hull, IDW fallback near edges
-        z_lin = self.srv_lin(pts_q)
-        w = 1.0 / np.maximum(dists, 0.5) ** 2
-        z_idw = np.sum(w * self.survey_pts[idxs, 2], axis=1) / np.sum(w, axis=1)
-        z_srv = np.where(np.isnan(z_lin), z_idw, z_lin)
-
-        # Compute smooth local offset between survey & DEM along the 25..90m transition ring
-        # Blend weight: 1.0 within 25m of survey points, smoothly tapering to 0.0 at 150m
-        t = np.clip((d_min - 25.0) / 125.0, 0.0, 1.0)
-        alpha = 1.0 - (3.0 * t * t - 2.0 * t * t * t)  # smoothstep 1 -> 0
-
-        z_blend = alpha * z_srv + (1.0 - alpha) * z_dem.ravel()
-        return z_blend.reshape(xs.shape).astype(np.float32)
+        return (z_dem + self.survey.sample(pts_q).reshape(xs.shape)).astype(np.float32)
 
 
 def rasterize_polygon_mask(poly, xs_1d: np.ndarray, ns_1d: np.ndarray) -> np.ndarray:
@@ -253,7 +228,12 @@ def build_proposed_terrain_grid(
             w_r = 3 * w_r**2 - 2 * w_r**3
             z_prop = (1.0 - w_r) * z_prop + w_r * r_z
 
-    cut_fill = z_prop - z_existing
+    # Both terrain modes must meet the same physical seam, without a drop
+    # skirt. Fade only the *grading delta* over the last 18 m of the site.
+    edge = np.minimum.reduce([XX-xs_1d[0], xs_1d[-1]-XX, NN-ns_1d[0], ns_1d[-1]-NN])
+    t = np.clip(edge/18., 0, 1)
+    cut_fill = (z_prop-z_existing)*t*t*(3-2*t)
+    z_prop = z_existing + cut_fill
 
     stats = {
         "section_road_crowns": crowns,
@@ -432,7 +412,6 @@ def grid_to_trimesh(
     z_grid: np.ndarray,
     texture_path: pathlib.Path | None = None,
     vertex_colors: np.ndarray | None = None,
-    cutout_box: tuple[float, float, float, float] | None = None,
 ) -> trimesh.Trimesh:
     """
     Convert (H, W) height grid in local ITM (E-E0, N-N0, Z) to right-handed Y-up Three.js Trimesh:
@@ -461,15 +440,6 @@ def grid_to_trimesh(
     i10 = i00 + 1
     i01 = i00 + W
     i11 = i01 + 1
-
-    if cutout_box is not None:
-        cx0, cx1, cn0, cn1 = cutout_box
-        cell_x = 0.5 * (xs_1d[CC.ravel()] + xs_1d[CC.ravel() + 1])
-        cell_n = 0.5 * (ns_1d[RR.ravel()] + ns_1d[RR.ravel() + 1])
-        # Only remove quads strictly well inside the site box (leave a 15m overlap skirt dropped slightly)
-        inside = (cell_x > cx0 + 14.0) & (cell_x < cx1 - 14.0) & (cell_n > cn0 + 14.0) & (cell_n < cn1 - 14.0)
-        keep = ~inside
-        i00, i10, i01, i11 = i00[keep], i10[keep], i01[keep], i11[keep]
 
     f1 = np.column_stack([i00, i10, i11])
     f2 = np.column_stack([i00, i11, i01])
@@ -527,6 +497,10 @@ def regional_ground(
     slope = np.hypot(*np.gradient(z, 10, 10))
     inland = xx - np.interp(ns, ns_reg, coast_x)[:, None]
     rock = np.clip((slope-0.18)/0.6, 0, 1) * np.isin(classes, [20, 30, 60])
+    # Local contrast from the measured 10 m imagery, not baked ridges or
+    # synthetic landform shadows. Apply only on vegetated/sparse Carmel slopes.
+    upland = np.clip(xx.astype(float)/220., 0, 1)*np.clip(slope/0.4, 0, 1)*np.isin(classes, [10, 20, 30, 60])
+    rgb += .34*upland[:, :, None]*(rgb-gaussian_filter(rgb, sigma=(1., 1., 0.)))
     rgb += rock[:, :, None]*np.array([17, 15, 13])
     beach = ((inland >= 0) & (inland <= 90) & (z < 8) & np.isin(classes, [60, 80, 30]))
     rgb[beach] = 0.55*rgb[beach] + 0.45*np.array([215, 192, 148])
@@ -632,12 +606,6 @@ def main() -> int:
                                   (SITE_X_MIN-30, SITE_N_MIN-30, SITE_X_MAX+30, SITE_N_MAX+30))
     coast_x = mapped_coast(xs_reg, ns_reg)
     z_reg[XX_r < coast_x[:, None]] = 0
-    in_overlap = (
-        (XX_r >= SITE_X_MIN - 24.0) & (XX_r <= SITE_X_MAX + 24.0)
-        & (NN_r >= SITE_N_MIN - 24.0) & (NN_r <= SITE_N_MAX + 24.0)
-    )
-    z_reg_mesh = np.where(in_overlap, z_reg - 0.75, z_reg)
-
     np.savez_compressed(
         WORK / "terrain-grids.npz",
         xs_site=xs_site,
@@ -679,13 +647,8 @@ def main() -> int:
     print("[TERRAIN v2] Exporting GLB meshes...")
     mesh_prop = grid_to_trimesh(xs_site, ns_site, z_site_proposed, texture_path=tex_prop)
     mesh_exist = grid_to_trimesh(xs_site, ns_site, z_site_existing, texture_path=tex_exist)
-    mesh_reg = grid_to_trimesh(
-        xs_reg,
-        ns_reg,
-        z_reg_mesh,
-        texture_path=tex_reg,
-        cutout_box=(SITE_X_MIN, SITE_X_MAX, SITE_N_MIN, SITE_N_MAX),
-    )
+    mesh_reg = stitch_regional(grid_to_trimesh(xs_reg, ns_reg, z_reg, texture_path=tex_reg),
+                               xs_reg, ns_reg, xs_site, ns_site, z_site_existing)
     mesh_rb = build_roundabout_islands_mesh(z_site_proposed, xs_site, ns_site)
 
     out_prop = OUT_DATA / "terrain-site-proposed.glb"
@@ -699,6 +662,10 @@ def main() -> int:
     mesh_rb.export(out_rb)
 
     terrain_meta = {
+        "rim_normals_xz_1000": rim_normals(model, xs_site, ns_site),
+        "survey_fusion": {"method": "short-edge TIN of survey-minus-DEM residuals", "max_edge_m": MAX_SURVEY_EDGE_M,
+                          "feather_m": model.survey.feather_m, "accepted_triangles": int(model.survey.valid.sum()),
+                          "rejected_triangles": int((~model.survey.valid).sum())},
         "roads_overlay": overlay,
         "site_bounds_local": [float(xs_site[0]), float(ns_site[0]), float(xs_site[-1]), float(ns_site[-1])],
         "site_grid_step_m": SITE_STEP,

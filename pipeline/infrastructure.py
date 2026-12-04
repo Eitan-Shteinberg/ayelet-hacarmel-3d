@@ -16,7 +16,8 @@ from shapely.ops import linemerge, nearest_points, unary_union
 import trimesh
 
 from roads import crosswalk_layout, road_surfaces
-from vegetation import Obstacles, _grid_height
+from vegetation import Obstacles
+from terrain_surface import MeshHeights, grid_height
 
 
 ASSET = "proposed-infrastructure.json"
@@ -53,19 +54,21 @@ def local_plan(cells):
 class Ground:
     """Use delivered triangle elevations, including the regional mesh beyond the site."""
     def __init__(self, out):
-        self.grids = []
-        for name in ("terrain-site-proposed", "terrain-regional"):
-            v = trimesh.load(out / f"{name}.glb", force="mesh", process=False).vertices
-            xs, ns = np.unique(v[:, 0]), np.unique(-v[:, 2])
-            h = np.full((len(ns), len(xs)), np.nan)
-            h[np.searchsorted(ns, -v[:, 2]), np.searchsorted(xs, v[:, 0])] = v[:, 1]
-            self.grids.append((xs, ns, h))
+        v = trimesh.load(out / "terrain-site-proposed.glb", force="mesh", process=False).vertices
+        xs, ns = np.unique(v[:, 0]), np.unique(-v[:, 2])
+        h = np.full((len(ns), len(xs)), np.nan)
+        h[np.searchsorted(ns, -v[:, 2]), np.searchsorted(xs, v[:, 0])] = v[:, 1]
+        self.site = xs, ns, h
+        self.region = MeshHeights(trimesh.load(out / "terrain-regional.glb", force="mesh", process=False))
 
     def at(self, x, n):
-        for xs, ns, h in self.grids:
-            if xs[0] <= x <= xs[-1] and ns[0] <= n <= ns[-1]:
-                return _grid_height(xs, ns, h, x, n)
-        raise ValueError("Infrastructure outside terrain")
+        xs, ns, h = self.site
+        if xs[0] <= x <= xs[-1] and ns[0] <= n <= ns[-1]:
+            return grid_height(xs, ns, h, x, n)
+        y = float(self.region.sample(x, n))
+        if not math.isfinite(y):
+            raise ValueError("Infrastructure outside terrain")
+        return y
 
     def panel_samples(self, quad):
         """Extrema of top-minus-ground occur at vertices of the triangle overlay.
@@ -74,7 +77,7 @@ class Ground:
         that cut across a tread or expose its downhill side. Return ground and
         the longitudinal interpolation weight of each *rendered* top triangle.
         """
-        xs, ns, _ = self.grids[0]
+        xs, ns, _ = self.site
         result = []
         for ids, weights in (([0, 1, 2], [0, 1, 1]), ([0, 2, 3], [0, 1, 0])):
             tri = quad[ids]

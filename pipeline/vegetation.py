@@ -7,6 +7,7 @@ Coordinates here are local ITM (east, north); the output tuple is Three.js
 from collections import Counter, defaultdict
 import json
 import math
+from pathlib import Path
 
 import numpy as np
 from scipy.ndimage import distance_transform_edt, gaussian_filter
@@ -19,13 +20,14 @@ from shapely.ops import unary_union
 import trimesh
 
 from roads import road_surfaces
+from terrain_surface import MeshHeights
 
 
 PINE, CYPRESS, OLIVE, MAQUIS = range(4)
 CAD, PLAN_STREET, OSM_STREET, OSM_GREEN, WC_TREE, WC_SCRUB = range(6)
 SOURCES = ("cad", "plan_street", "osm_street", "osm_green", "worldcover_10", "worldcover_20")
 SPECIES = ("aleppo_pine", "cypress", "olive_oak", "maquis")
-TARGET = 3900
+TARGET = 4050
 
 # Illustrative right-of-way half widths, not surveyed road edges. Include the
 # full painted regional road, especially the divided Route 4 / Highway 2 links.
@@ -152,21 +154,21 @@ class Cover:
                 and self.ns[0]+radius <= n <= self.ns[-1]-radius)
 
 
-def _grid_height(xs, ns, grid, x, n):
-    # Barycentric interpolation on the two actual (southwest→northeast) faces.
-    i = max(0, min(len(xs)-2, int(np.searchsorted(xs, x) - 1)))
-    j = max(0, min(len(ns)-2, int(np.searchsorted(ns, n) - 1)))
-    a, b = (x-xs[i])/(xs[i+1]-xs[i]), (n-ns[j])/(ns[j+1]-ns[j])
-    return float((1-max(a, b))*grid[j, i] + min(a, b)*grid[j+1, i+1]
-                 + max(0, a-b)*grid[j, i+1] + max(0, b-a)*grid[j+1, i])
+def _habitat_weights(cover, rng):
+    # Sampling effort is a smooth field in metres, independent of the site mesh.
+    # Reserve regional context while giving mapped stands along the near ridge
+    # enough stems to read at balcony distance. Neither lobe creates habitat.
+    x, n = np.meshgrid(cover.xs, cover.ns)
+    nearby = np.exp(-((x-100)/650)**2 - (n/850)**2)
+    ridge = np.exp(-((x-420)/370)**2 - ((n-30)/750)**2)
+    texture = gaussian_filter(rng.normal(size=x.shape), 3.5)
+    groves = np.exp(0.65*np.clip(texture / max(texture.std(), 1e-9), -1.6, 1.6))
+    return groves * (0.07 + 1.3*nearby + 4.2*ridge)
 
 
-def _regional_surface(out, terrain):
-    # The shipped overlap skirt can be lower than the DEM samples.
-    verts = trimesh.load(out / "terrain-regional.glb", force="mesh", process=False).vertices
-    heights = terrain.z_reg.copy()
-    heights[np.searchsorted(terrain.ns_reg, -verts[:, 2]), np.searchsorted(terrain.xs_reg, verts[:, 0])] = verts[:, 1]
-    return heights
+def _developed_land(cells):
+    return unary_union([shape(c["geometry_local"]) for c in cells
+                        if c["group"] not in ("open_space", "nature_reserve")])
 
 
 def _size(rng, species):
@@ -180,10 +182,8 @@ def place_vegetation(cells, cad_trees, terrain, osm, coast, instances, out, work
     rng = np.random.default_rng(19612021)
     obstacles = Obstacles(out, coast, instances, cells, osm)
     cover = Cover(work / "worldcover-local.npz")
-    z_region = _regional_surface(out, terrain)
     trees, bins, counts = [], defaultdict(list), Counter()
-    developed = unary_union([shape(c["geometry_local"]) for c in cells
-                            if c["group"] not in ("open_space", "nature_reserve")])
+    developed = _developed_land(cells)
     shapely.prepare(developed)
 
     def plant(x, n, radius, height, species, source):
@@ -201,24 +201,22 @@ def place_vegetation(cells, cad_trees, terrain, osm, coast, instances, out, work
         p = Point(x, n)
         if len(obstacles.index.query(p, predicate="dwithin", distance=radius + 0.08)):
             return False
-        # One spatial hash for every source; prevent duplicate trunks and thick
-        # crown interpenetration, while letting the edges of forest crowns meet.
+        # All drawn crowns fit their serialized radius; even the two largest
+        # radii sum to <10 m, so adjacent hash buckets cover every possible hit.
         bx, bn = math.floor(x/10), math.floor(n/10)
         for sx in range(bx-1, bx+2):
             for sn in range(bn-1, bn+2):
                 for px, pn, pr in bins.get((sx, sn), ()):
-                    if math.hypot(x-px, n-pn) < 0.84*(radius+pr):
+                    if math.hypot(x-px, n-pn) < radius+pr:
                         return False
-        if terrain._in_site(x, n):
-            ground = _grid_height(terrain.xs_site, terrain.ns_site, terrain.z_prop, x, n)
-            existing = _grid_height(terrain.xs_site, terrain.ns_site, terrain.z_exist, x, n)
-        else:
-            ground = existing = _grid_height(terrain.xs_reg, terrain.ns_reg, z_region, x, n)
+        ground, existing = terrain.proposed(x, n), terrain.existing(x, n)
+        if not (math.isfinite(ground) and math.isfinite(existing)):
+            raise ValueError(f"No terrain face under vegetation at ({x}, {n})")
         if min(ground, existing) < 5 and x < -2100:
             return False
-        row = [x, round(ground, 1), -n, radius, height, species, source]
-        if round(existing, 1) != row[1]:
-            row.append(round(existing, 1))
+        row = [x, round(ground, 2), -n, radius, height, species, source]
+        if round(existing, 2) != row[1]:
+            row.append(round(existing, 2))
         trees.append(row)
         bins[bx, bn].append((x, n, radius))
         counts[source] += 1
@@ -229,7 +227,7 @@ def place_vegetation(cells, cad_trees, terrain, osm, coast, instances, out, work
     for (x, n, symbol), separation in zip(cad, spacing):
         # On closely planted rows the drawn canopy symbols overlap. Size both
         # neighbours to the spacing rather than silently dropping alternate stems.
-        r = max(1.45, min(symbol, 4.2, 0.56*separation))
+        r = max(1.45, min(symbol, 4.2, 0.48*separation))
         height = max(3.2, min(symbol, 4.2)*rng.uniform(1.8, 2.35))
         for scale in (1, 0.81, 0.64):
             if plant(x, n, max(1.35, r*scale), height*(0.6 + 0.4*scale), OLIVE if symbol < 3.3 else PINE, CAD):
@@ -288,24 +286,80 @@ def place_vegetation(cells, cad_trees, terrain, osm, coast, instances, out, work
     # Area sampling stays inside mapped 10 m pixels, not circular "forests".
     # A local-density falloff gives balcony views more detail; correlated
     # density makes groves, openings and scrub patches instead of a uniform lawn.
-    noise = gaussian_filter(rng.normal(size=cover.classes.shape), 3.5)
-    groves = np.exp(np.clip(noise / max(noise.std(), 1e-9), -1.6, 1.6))
-    xx, nn = np.meshgrid(cover.xs, cover.ns)
-    density = groves * (0.08 + 2.6*np.exp(-((xx-100)/650)**2-(nn/800)**2))
-    for cls, source, limit in ((20, WC_SCRUB, 760), (10, WC_TREE, TARGET)):
+    density = _habitat_weights(cover, rng)
+    for cls, source, limit in ((20, WC_SCRUB, 800), (10, WC_TREE, TARGET)):
         rows, cols = np.nonzero(cover.classes == cls)
         ranks = rng.exponential(size=len(rows)) / density[rows, cols]
         for k in np.argsort(ranks):
             if counts[source] >= limit or len(trees) >= TARGET:
                 break
             j, i = rows[k], cols[k]
-            species = MAQUIS if cls == 20 else int(rng.choice([PINE, CYPRESS, OLIVE], p=[0.76, 0.12, 0.12]))
+            species = MAQUIS if cls == 20 else (PINE if rng.random() < 0.88 else OLIVE)
             plant(cover.xs[i]+rng.uniform(-0.45, 0.45)*cover.dx, cover.ns[j]+rng.uniform(-0.45, 0.45)*cover.dn,
                   *_size(rng, species), species, source)
-    if not (3000 <= len(trees) <= 4200 and counts[WC_TREE] and counts[WC_SCRUB]):
+    if not (3900 <= len(trees) <= 4200 and counts[WC_TREE] and counts[WC_SCRUB]):
         raise ValueError(f"Insufficient eligible mapped habitat; {len(trees)} accepted: {counts}")
     print("[VEGETATION] Accepted by source:", {s: counts[i] for i, s in enumerate(SOURCES)})
     return trees
+
+
+def _overlapping_crowns(x, n, r):
+    pairs = cKDTree(np.column_stack([x, n])).query_pairs(2*r.max(), output_type="ndarray")
+    i, j = pairs.T
+    clash = np.hypot(x[i]-x[j], n[i]-n[j]) < r[i]+r[j]-1e-6
+    return len(np.unique(pairs[clash]))
+
+
+def _ridge_audit(x, n, species, source, cover):
+    # Measure per hectare of mapped habitat, not per hectare of the rectangle:
+    # broad clearings west of the ridge are mapped, and class 10 is not a tree census.
+    reference = _read(Path(__file__).with_name("vegetation-ridge-habitat.json"))
+    east, north = reference["east_edges_m"], reference["north_edges_m"]
+
+    def histogram(px, pn):
+        return np.histogram2d(px, pn, bins=(east, north))[0]
+
+    report, errors = {"east_edges_m": east, "north_edges_m": north}, []
+    for label, src, kind, cls in (("pine", WC_TREE, PINE, 10), ("maquis", WC_SCRUB, MAQUIS, 20)):
+        wild = (source == src) & (species == kind)
+        count = histogram(x[wild], n[wild])
+        report[label] = {"stems": count.astype(int).tolist()}
+        if cover is None:
+            # Keep density checks live on an asset-only checkout. The reference
+            # counts are source pixel areas, not targets learned from the trees.
+            hectares = np.array(reference["pixel_counts"][str(cls)]) * reference["pixel_area_m2"] / 1e4
+        else:
+            j, i = np.nonzero(cover.classes == cls)
+            hectares = histogram(cover.xs[i], cover.ns[j]) * cover.dx * cover.dn / 1e4
+        report[label]["habitat_ha"] = hectares.round(3).tolist()
+        # Test substantial stands only; lower the minimum beyond the focus ridge
+        # rather than forcing identical density at a single outer boundary.
+        area = hectares.sum(axis=1)
+        min_per_ha = np.where(np.array(east[:-1]) < 650, 10, 6)
+        for b in np.flatnonzero((area >= 1) & (count.sum(axis=1) < area*min_per_ha)):
+            errors.append(f"Sparse mapped {label} at X={east[b]}..{east[b+1]}")
+        for b, k in zip(*np.nonzero((hectares >= 1) & (count < 4*hectares))):
+            errors.append(f"Gap in mapped {label} at X={east[b]}..{east[b+1]}, N={north[k]}..{north[k+1]}")
+    return report, errors
+
+
+def _grounding_audit(trees, x, n, out):
+    def surface(name):
+        return MeshHeights(trimesh.load(out / f"terrain-{name}.glb", force="mesh", process=False)).sample(x, n)
+
+    regional = surface("regional")
+    report = {}
+    for mode in ("proposed", "existing"):
+        roots = [t[7] if mode == "existing" and len(t) == 8 else t[1] for t in trees]
+        # MeshHeights returns NaN outside faces, including the regional cutout.
+        residual = np.abs(roots - np.fmax(regional, surface(f"site-{mode}")))
+        finite = np.isfinite(residual)
+        report[mode] = {
+            "missing_surface": int(np.sum(~finite)),
+            "off_ground": int(np.sum(residual > 0.006)),  # half the serialized centimetre + float tolerance
+            "max_error_m": round(float(np.max(residual[finite])), 5) if finite.any() else None,
+        }
+    return report
 
 
 def validate_vegetation(trees, out, work):
@@ -315,8 +369,8 @@ def validate_vegetation(trees, out, work):
     remain auditable; full pipeline runs additionally check all original vectors and pixels.
     """
     errors = []
-    if not 3000 <= len(trees) <= 4200:
-        errors.append(f"Vegetation count {len(trees)} outside [3000, 4200]")
+    if not 3900 <= len(trees) <= 4200:
+        errors.append(f"Vegetation count {len(trees)} outside [3900, 4200]")
     valid = [t for t in trees if isinstance(t, list) and len(t) in (7, 8)
              and all(isinstance(v, (int, float)) and math.isfinite(v) for v in t)
              and t[3] > 0 and t[4] > 0 and t[5] in range(4) and t[6] in range(6)]
@@ -333,15 +387,23 @@ def validate_vegetation(trees, out, work):
     obstacles = Obstacles(out, coast, _read(out / "osm-buildings.json"), cells, osm)
     violations = {str(label): 0 for label in np.unique(obstacles.labels)}
     wc_path = work / "worldcover-local.npz"
+    ridge, grounding = {}, {}
     if valid:
         a = np.array([t[:7] for t in valid])
         x, z, n, r, species, source = a[:, 0], a[:, 1], -a[:, 2], a[:, 3], a[:, 5], a[:, 6]
+        violations["overlapping_crowns"] = _overlapping_crowns(x, n, r)
+        grounding = _grounding_audit(valid, x, n, out)
+        for mode, check in grounding.items():
+            if check["missing_surface"] or check["off_ground"]:
+                errors.append(f"Vegetation roots disagree with {mode} terrain faces: {check}")
         rows, hits = obstacles.index.query(shapely.points(x, n), predicate="dwithin", distance=r)
         for label in np.unique(obstacles.labels[hits]):
             violations[str(label)] = len(np.unique(rows[obstacles.labels[hits] == label]))
         violations["low_coastal_sand"] = int(np.sum((x < -2100) & (z < 4.95)))
-        if wc_path.exists():
-            cover = Cover(wc_path)
+        cover = Cover(wc_path) if wc_path.exists() else None
+        ridge, gaps = _ridge_audit(x, n, species, source, cover)
+        errors.extend(gaps)
+        if cover is not None:
             j, i = cover.index(x, n)
             inside = ((j >= 0) & (j < len(cover.ns)) & (i >= 0) & (i < len(cover.xs)))
             violations["outside_worldcover"] = int(np.sum(~inside))
@@ -370,8 +432,12 @@ def validate_vegetation(trees, out, work):
                 violations["outside_mapped_green"] = int(np.sum(source == OSM_GREEN)) - len(np.unique(matched))
         if cells and not by_source["plan_street"]:
             errors.append("No proposed streetside vegetation")
+        if cells:
+            wild = np.isin(source, (WC_TREE, WC_SCRUB))
+            violations["wild_in_development"] = int(np.sum(shapely.contains_xy(_developed_land(cells), x[wild], n[wild])))
         if osm and osm["roads"] and not by_source["osm_street"]:
             errors.append("No OSM streetside vegetation")
     errors.extend(f"{count} vegetation crown(s) violate {label}" for label, count in violations.items() if count)
     return {"errors": errors, "count": len(trees), "by_species": dict(by_species), "by_source": dict(by_source),
-            "violations": violations, "full_source_masks": cells is not None and osm is not None and wc_path.exists()}
+            "violations": violations, "grounding": grounding, "ridge": ridge,
+            "full_source_masks": cells is not None and osm is not None and wc_path.exists()}

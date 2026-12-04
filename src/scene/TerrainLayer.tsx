@@ -7,7 +7,7 @@ import { MediterraneanSea } from './MediterraneanSea';
 import { GlbErrorBoundary } from './GlbErrorBoundary';
 import { useOccluder } from './Occluders';
 import { AERIAL_PIXELS_PER_METRE, detailWindow, imageryExport, type BoundsEN } from '../lib/geo';
-import { terrainSurface } from './terrainMaps';
+import { setTerrainNormals, terrainSurface } from './terrainMaps';
 import type { SceneMetadata } from '../types';
 
 const BASE = import.meta.env.BASE_URL;
@@ -87,7 +87,7 @@ function TexturedTerrainMesh({
   texUrl,
   satelliteTex,
   bumpTex,
-  roadTex, roadBounds, detailTex = null, detailBounds = null,
+  roadTex, terrain, detailTex = null, detailBounds = null,
   name,
   clippingPlanes,
 }: {
@@ -96,7 +96,7 @@ function TexturedTerrainMesh({
   satelliteTex: THREE.Texture | null;
   bumpTex: THREE.Texture | null;
   roadTex: THREE.Texture | null;
-  roadBounds: BoundsEN;
+  terrain: SceneMetadata['terrain'];
   detailTex?: THREE.Texture | null;
   detailBounds?: BoundsEN | null;
   name: string;
@@ -114,14 +114,14 @@ function TexturedTerrainMesh({
       if ((obj as THREE.Mesh).isMesh) {
         const mesh = obj as THREE.Mesh;
         mesh.name = name;
-        mesh.geometry.computeVertexNormals();
+        setTerrainNormals(mesh.geometry, terrain);
         mesh.receiveShadow = true;
         mesh.castShadow = name.startsWith('site-');
         mesh.material = surface.material;
       }
     });
     return clone;
-  }, [gltf.scene, name, surface]);
+  }, [gltf.scene, name, surface, terrain]);
 
   useLayoutEffect(() => {
     surface.material.map = activeTex;
@@ -130,8 +130,8 @@ function TexturedTerrainMesh({
     surface.material.needsUpdate = true;
   }, [surface, activeTex, bumpTex, clippingPlanes]);
   useLayoutEffect(() => {
-    surface.setOverlays(roadTex, roadBounds, detailTex, detailBounds);
-  }, [surface, roadTex, roadBounds, detailTex, detailBounds]);
+    surface.setOverlays(roadTex, terrain.roads_overlay.bounds_local, detailTex, detailBounds, !satelliteTex);
+  }, [surface, roadTex, terrain, detailTex, detailBounds, satelliteTex]);
   useEffect(() => () => surface.material.dispose(), [surface]);
 
   const flyToPoint = useAppStore((s) => s.flyToPoint);
@@ -217,7 +217,7 @@ export function TerrainLayer({
             texUrl={`${BASE}data/${zoning ? 'terrain-site' : 'ground'}-${terrainMode}.webp`}
             satelliteTex={canShowAerial ? site?.texture ?? null : null}
             roadTex={canShowAerial && site?.texture ? roads?.texture ?? null : null}
-            roadBounds={terrain.roads_overlay.bounds_local}
+            terrain={terrain}
             bumpTex={relief}
             clippingPlanes={clippingPlanes}
           />
@@ -240,7 +240,7 @@ export function TerrainLayer({
             texUrl={`${BASE}data/terrain-regional${terrainMode === 'proposed' ? '-proposed' : ''}.webp`}
             satelliteTex={canShowAerial ? region?.texture ?? null : null}
             roadTex={canShowAerial && region?.texture ? roads?.texture ?? null : null}
-            roadBounds={terrain.roads_overlay.bounds_local}
+            terrain={terrain}
             detailTex={canShowAerial && region?.texture ? detail?.texture ?? null : null}
             detailBounds={tile}
             bumpTex={relief}

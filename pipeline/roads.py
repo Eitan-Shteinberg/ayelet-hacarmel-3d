@@ -135,6 +135,20 @@ def center_dashes(asphalt, exclusion):
                 yield substring(line, d, min(d+2.7, line.length))
 
 
+def _paint_site_crossing(image, stripes, to_px):
+    # At 3 pixels/metre PIL's inclusive integer polygon edges can completely
+    # fill the gaps between 0.5 m stripes. Supersample only this small marking.
+    rings = [np.asarray(to_px(p.exterior.coords)) for p in stripes]
+    points = np.concatenate(rings)
+    lo = np.floor(points.min(axis=0)).astype(int) - 1
+    size = np.ceil(points.max(axis=0)).astype(int) + 2 - lo
+    mask = Image.new("L", tuple(size * 4))
+    brush = ImageDraw.Draw(mask)
+    for ring in rings:
+        brush.polygon([tuple(pt) for pt in ((ring - lo + 0.5)*4 - 0.5)], fill=255)
+    image.paste((225, 222, 204), (*lo, *(lo+size)), mask.resize(tuple(size), Image.Resampling.BOX))
+
+
 def paint_roads(image, surfaces, to_px, grain=None, *, parking=(), detailed=False):
     corridor, asphalt, clear = surfaces
     for surface, base in ((corridor, (177, 174, 163)), (asphalt, (70, 72, 72))):
@@ -157,8 +171,11 @@ def paint_roads(image, surfaces, to_px, grain=None, *, parking=(), detailed=Fals
         for dash in center_dashes(asphalt, unary_union([clear, *(band.buffer(1) for _, band, _ in crosswalks)])):
             draw.line(to_px(dash.coords), fill=(186, 184, 168), width=1)
         for _, _, stripes in crosswalks:
-            for stripe in stripes:
-                draw.polygon(to_px(stripe.exterior.coords), fill=(225, 222, 204))
+            if grain is not None:
+                _paint_site_crossing(image, stripes, to_px)
+            else:  # The stand-alone overlay is already drawn at double resolution.
+                for stripe in stripes:
+                    draw.polygon(to_px(stripe.exterior.coords), fill=(225, 222, 204))
         for line in parking_bays(parking):
             draw.line(to_px(line.coords), fill=(212, 211, 194), width=1)
     for rx, rn, _, island in ROUNDABOUTS_LOCAL:

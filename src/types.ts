@@ -230,6 +230,7 @@ export interface SceneMetadata {
   terrain: {
     site_bounds_local: [number, number, number, number];
     site_grid_step_m: number;
+    rim_normals_xz_1000: [east: number, north: number, normalXMilli: number, normalZMilli: number][];
     roads_overlay: { bounds_local: [number, number, number, number]; pixel_size_m: number; size_px: [number, number] };
     regional_bounds_local: [number, number, number, number];
     coastline_local_en: [number, number][];

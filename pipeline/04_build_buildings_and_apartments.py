@@ -13,11 +13,11 @@ import sys
 from datetime import datetime, timezone
 
 import numpy as np
-from scipy.interpolate import RegularGridInterpolator
 from shapely.geometry import LineString, Point, Polygon, shape
 import trimesh
 from context_meshes import REGISTRY_8391
 from section_controls import TRACES, section_line
+from terrain_surface import MeshHeights, grid_height
 from worldcover import CREDIT, MAP_URL, S2_URL
 from infrastructure import export_infrastructure, PROVENANCE as INFRA_PROVENANCE
 
@@ -35,17 +35,8 @@ class TerrainSampler:
         self.z_exist = grids_npz["z_site_existing"]
         self.xs_reg = grids_npz["xs_reg"]
         self.ns_reg = grids_npz["ns_reg"]
-        self.z_reg = grids_npz["z_reg"]
 
-        self.itp_prop = RegularGridInterpolator(
-            (self.ns_site, self.xs_site), self.z_prop, bounds_error=False, fill_value=None
-        )
-        self.itp_exist = RegularGridInterpolator(
-            (self.ns_site, self.xs_site), self.z_exist, bounds_error=False, fill_value=None
-        )
-        self.itp_reg = RegularGridInterpolator(
-            (self.ns_reg, self.xs_reg), self.z_reg, bounds_error=False, fill_value=None
-        )
+        self.region = MeshHeights(trimesh.load(OUT_DATA / "terrain-regional.glb", force="mesh", process=False))
 
     def _in_site(self, x: float, n: float) -> bool:
         return (
@@ -55,13 +46,19 @@ class TerrainSampler:
 
     def proposed(self, x: float, n: float) -> float:
         if self._in_site(x, n):
-            return float(self.itp_prop([[n, x]])[0])
-        return float(self.itp_reg([[n, x]])[0])
+            return grid_height(self.xs_site, self.ns_site, self.z_prop, x, n)
+        return self._regional_height(x, n)
 
     def existing(self, x: float, n: float) -> float:
         if self._in_site(x, n):
-            return float(self.itp_exist([[n, x]])[0])
-        return float(self.itp_reg([[n, x]])[0])
+            return grid_height(self.xs_site, self.ns_site, self.z_exist, x, n)
+        return self._regional_height(x, n)
+
+    def _regional_height(self, x, n):
+        height = float(self.region.sample(x, n))
+        if not math.isfinite(height):
+            raise ValueError(f"No rendered regional terrain at {x}, {n}")
+        return height
 
 
 def local_to_world_2d(cx: float, cn: float, angle_rad: float, u: float, v: float) -> tuple[float, float]:
@@ -1391,8 +1388,8 @@ def main() -> int:
                 "confidence": "scenario_estimate",
                 "source": "Georeferenced 1:1250 Zoning Sheets 1 & 2 (RMS 0.016 m) + Sections 03 (4_3.pdf)",
                 "url": "https://apps.land.gov.il/IturTabotData/nispachim/haifa/3050783/4_3.pdf",
-                "notes_en": "Existing ground interpolates survey spots; proposed ground interpolates seven printed street levels. Sheet-fit RMS is horizontal registration error, not vertical terrain accuracy.",
-                "notes_he": "הקרקע הקיימת מחושבת בין נקודות המדידה. הקרקע המוצעת מחושבת לפי שבעה מפלסי רחוב מסומנים. שגיאת התאמת הגיליון היא אופקית ואינה דיוק הגובה.",
+                "notes_en": "Local survey-minus-DEM differences are interpolated on triangles with edges at most 75 m and fade to zero within 100 m of the survey boundary. Proposed grades use seven printed street levels. Sheet-fit RMS is horizontal registration error; the fit at input spots is not independent vertical accuracy.",
+                "notes_he": "הפרשי הגובה בין המדידות למודל האזורי מחושבים בתוך משולשים שצלעותיהם עד 75 מ׳ ודועכים לאפס עד 100 מ׳ מגבול המדידה. בדירוג המוצע משמשים שבעה מפלסי רחוב. שגיאת התאמת הגיליון היא אופקית; ההתאמה לנקודות המקור אינה מדד בלתי תלוי לדיוק הגובה.",
             },
             {
                 "layer_he": "צבע קרקע וסיווג כיסוי הקרקע (2021)",

@@ -13,7 +13,8 @@ import {
   threeToItm,
 } from './geo';
 import { computeSolarPosition, formatHour } from './solar';
-import { BoxGeometry, Group, Mesh, OrthographicCamera } from 'three';
+import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Mesh, OrthographicCamera, Vector3 } from 'three';
+import { setTerrainNormals } from '../scene/terrainMaps';
 import { fitSunShadow, shadowReceivers } from './shadow';
 import { nearshoreTarget, requiredOccluders, type Coast } from './coast';
 import { analyzeSightline } from './sightline';
@@ -75,6 +76,23 @@ describe('Focused sunlight', () => {
       expect(s.width*s.height).toBeLessThan(720*960/2);
       expect(s.normalBias).toBeLessThan(.08);
     }
+  });
+
+  it('lights coincident fine and coarse seam vertices with the same unit normal', () => {
+    const { terrain }: SceneMetadata = JSON.parse(readFileSync(resolve('public', 'data', 'scene-metadata.json'), 'utf8'));
+    const [x, n, dx, dz] = terrain.rim_normals_xz_1000[0];
+    const [site, region] = [3, -30].map(step => {
+      const geo = new BufferGeometry();
+      geo.setAttribute('position', new Float32BufferAttribute([x, 50, -n, x+step, 52, -n, x, 55, -n-step], 3));
+      setTerrainNormals(geo, terrain);
+      const value = new Vector3().fromBufferAttribute(geo.getAttribute('normal'), 0);
+      geo.dispose();
+      return value;
+    });
+    expect(site.toArray()).toEqual(region.toArray());
+    expect(site.length()).toBeCloseTo(1, 6);
+    expect(site.x).toBeCloseTo(dx/1000, 6);
+    expect(site.z).toBeCloseTo(dz/1000, 6);
   });
 });
 

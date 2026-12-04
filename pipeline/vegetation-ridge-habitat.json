@@ -1,0 +1,12 @@
+{
+  "source": "ESA WorldCover 2021 v200, CC BY 4.0",
+  "url": "https://esa-worldcover.org/en/data-access",
+  "method": "Count centres of 10 m local ITM pixels, using the same north-increasing grid as worldcover-local.npz. Rows are east bands, columns are north bands. Bins are half-open except the last bin includes its upper edge.",
+  "east_edges_m": [220, 320, 420, 550, 650, 800],
+  "north_edges_m": [-650, -325, 0, 325, 650],
+  "pixel_area_m2": 100,
+  "pixel_counts": {
+    "10": [[309, 95, 6, 253], [297, 96, 36, 257], [368, 163, 231, 352], [328, 142, 226, 227], [523, 356, 357, 322]],
+    "20": [[8, 151, 65, 69], [33, 129, 56, 70], [59, 191, 40, 61], [2, 94, 67, 23], [5, 61, 81, 15]]
+  }
+}
