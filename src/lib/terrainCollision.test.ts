@@ -85,6 +85,28 @@ it('protects the entire footprint and short view segment, even when point sample
 });
 
 describe('free-camera clearance', () => {
+  it('raises a buried hillside pivot without lifting a level eye over lower terrain', () => {
+    const eye = new Vector3(-150, 180, -110), pivot = new Vector3(200, 160, -110);
+    expect(eye.y - proposed.groundY(eye.x, eye.z)).toBeGreaterThan(100);
+    const applied = constrainFreeCamera(proposed, eye, pivot);
+    expect(applied).toBe(0);
+    expect(eye.y).toBe(180);
+    expect(pivot.y).toBeCloseTo(proposed.groundY(pivot.x, pivot.z) - 1, 8);
+  });
+
+  it('applies the full requested descent until the eye footprint, not the uphill pivot, hits its floor', () => {
+    const eye = new Vector3(-150, 220, -110), pivot = new Vector3(200, 0, -110);
+    const pivotFloor = proposed.groundY(pivot.x, pivot.z) - 1;
+    pivot.y = pivotFloor;
+    const floor = proposed.cameraFloor(eye, pivot);
+    expect(constrainFreeCamera(proposed, eye, pivot, -16)).toBe(-16);
+    expect(pivot.y).toBe(pivotFloor);
+    expect(constrainFreeCamera(proposed, eye, pivot, -200)).toBeCloseTo(floor - 204, 9);
+    expect(eye.y).toBe(floor);
+    expect(constrainFreeCamera(proposed, eye, pivot, -1)).toBe(0);
+    expect(pivot.y).toBe(pivotFloor);
+  });
+
   it('restores a safe eye and pivot after orbit, pan, zoom and uphill flight', () => {
     const eye = new Vector3(), pivot = new Vector3();
     for (const x of [-2700, -2000, -100, 100, 318, 321, 340, 900, 1840]) {

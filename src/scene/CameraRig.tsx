@@ -26,6 +26,46 @@ type Steps = Record<(typeof NAV_BINDINGS)[keyof typeof NAV_BINDINGS]['axis'], nu
 const clearSteps = (s: Steps) => { s.forward = s.strafe = s.yaw = s.lift = 0; };
 const glideSpeed = (range: number) => THREE.MathUtils.clamp(range * 0.55, 32, 340);
 const TURN_SPEED = 1.15;
+const FREE_MIN_DISTANCE = 20;
+const FREE_MAX_POLAR = Math.PI * 0.65;
+const MAX_GAZE_SLOPE = Math.tan(FREE_MAX_POLAR - Math.PI / 2);
+
+function guardFreeOrbit(index: TerrainElevationIndex, camera: THREE.Camera, ctrl: OrbitControlsImpl,
+  deltaY: number, section: boolean, nearRadius: number) {
+  const eye = camera.position, pivot = ctrl.target;
+  const oldRise = pivot.y - eye.y;
+  const applied = constrainFreeCamera(index, eye, pivot, deltaY, section, nearRadius);
+  const rise = pivot.y - eye.y;
+  const pivotClamped = Math.abs(rise - oldRise) > 1e-8;
+  if (pivotClamped) {
+    const dx = pivot.x - eye.x, dz = pivot.z - eye.z;
+    const maxRise = Math.hypot(dx, dz) * MAX_GAZE_SLOPE;
+    if (rise > maxRise || eye.distanceToSquared(pivot) > ctrl.maxDistance ** 2) {
+      // The grounded target is outside the orbit's reach. Shorten the sight
+      // ray to a reachable, above-ground pivot instead of snapping the eye.
+      const dy = Math.min(rise, maxRise);
+      let t = Math.min(1, ctrl.maxDistance / Math.hypot(dx, dy, dz));
+      if (eye.y + t * dy < index.groundY(eye.x + t * dx, eye.z + t * dz) - 1) {
+        let lo = 0, hi = t;
+        for (let i = 0; i < 16; i++) {
+          const mid = (lo + hi) / 2;
+          if (eye.y + mid * dy >= index.groundY(eye.x + mid * dx, eye.z + mid * dz) - 1) lo = mid;
+          else hi = mid;
+        }
+        t = lo;
+      }
+      pivot.set(eye.x + t * dx, eye.y + t * dy, eye.z + t * dz);
+    }
+    camera.lookAt(pivot);
+  }
+  // A steep bank can be closer than the normal zoom stop. Restore the stop
+  // as the user backs away; never dolly the eye to enforce it after contact.
+  if (pivotClamped || ctrl.minDistance < FREE_MIN_DISTANCE) {
+    ctrl.minDistance = Math.min(FREE_MIN_DISTANCE, eye.distanceTo(pivot));
+  }
+  return applied;
+}
+
 function takeStep(s: Steps, axis: keyof Steps, alpha: number) {
   const remaining = s[axis];
   const step = Math.abs(remaining) < 0.0001 ? remaining : remaining * alpha;
@@ -78,10 +118,7 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
       ctrl.target.copy(desiredTarget.current);
       ctrl.update();
       const free = !cameraPreset.startsWith('balcony');
-      if (free) {
-        constrainFreeCamera(terrain, camera.position, ctrl.target, 0, cameraPreset === 'section', nearRadius);
-        camera.lookAt(ctrl.target);
-      }
+      if (free) guardFreeOrbit(terrain, camera, ctrl, 0, cameraPreset === 'section', nearRadius);
       // Retain the requested destination until the real surface replaces the loading ceiling.
       animating.current = free && !terrain.ready;
     } else {
@@ -432,12 +469,8 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
     ctrl.update();
     if (!isBalcony) {
       const deltaY = lift * ALTITUDE_SPEED_MPS * dt + takeStep(s, 'lift', ease);
-      const gazeY = ctrl.target.y-camera.position.y;
-      const applied = constrainFreeCamera(terrain, camera.position, ctrl.target, deltaY, isSection, nearRadius);
+      const applied = guardFreeOrbit(terrain, camera, ctrl, deltaY, isSection, nearRadius);
       if (Math.abs(applied-deltaY) > 1e-6) s.lift = 0;
-      // Normally translation preserves the gaze. At the ceiling the pivot may
-      // need an independent correction; update the orientation before rendering.
-      if (Math.abs(ctrl.target.y-camera.position.y-gazeY) > 1e-8) camera.lookAt(ctrl.target);
     } else if (!animating.current) {
       // OrbitControls rotates about its target. Keep the resulting gaze but
       // move its pivot and camera back together to the actual standing point.
@@ -470,9 +503,9 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
       rotateSpeed={isBalcony ? -0.36 : 0.65}
       zoomSpeed={0.85}
       panSpeed={0.95}
-      minDistance={isBalcony ? 0.2 : 20}
+      minDistance={isBalcony ? 0.2 : FREE_MIN_DISTANCE}
       maxDistance={isBalcony ? 0.65 : 1650}
-      maxPolarAngle={isBalcony ? Math.PI * 0.72 : Math.PI * 0.485}
+      maxPolarAngle={isBalcony ? Math.PI * 0.72 : FREE_MAX_POLAR}
       minPolarAngle={isBalcony ? Math.PI * 0.28 : 0.08}
       touches={{
         ONE: THREE.TOUCH.ROTATE,

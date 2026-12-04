@@ -2,7 +2,7 @@ import { Mesh, Object3D, Vector3 } from 'three';
 import type { SceneMetadata, TerrainMode } from '../types';
 import { SEA_SURFACE_Y } from './coast';
 
-export const CAMERA_CLEARANCE_M = 3.5;
+export const CAMERA_CLEARANCE_M = 2.2;
 export const MAX_ALTITUDE_M = 1400;
 export const ALTITUDE_STEP_M = 16;
 export const ALTITUDE_SPEED_MPS = 48;
@@ -175,13 +175,14 @@ export class TerrainElevationIndex {
   }
 }
 
-/** Apply a vertical move (zero for a guard-only pass) to both ends of the gaze. */
+/** Move the eye against its local limits; an uphill pivot can change the gaze, never the eye altitude. */
 export function constrainFreeCamera(index: TerrainElevationIndex, eye: Vector3, pivot: Vector3,
   delta = 0, section = false, radius = FOOTPRINT_M) {
   const floor = index.cameraFloor(eye, pivot, radius);
+  const nextEyeY = Math.min(MAX_ALTITUDE_M, Math.max(floor, eye.y + delta));
+  const eyeDy = nextEyeY - eye.y;
+  eye.y = nextEyeY;
   const pivotFloor = section ? -Infinity : index.groundY(pivot.x, pivot.z) - 1;
-  const dy = Math.max(floor-eye.y, Math.min(MAX_ALTITUDE_M-eye.y, Math.max(delta, pivotFloor-pivot.y)));
-  eye.y += dy;
-  pivot.y = Math.max(pivotFloor, pivot.y+dy);
-  return dy;
+  pivot.y = Math.max(pivotFloor, pivot.y + eyeDy);
+  return eyeDy;
 }
