@@ -24,6 +24,7 @@ from vegetation import validate_vegetation
 from context_checks import validate_context
 from city_sightline_audit import validate_blocker_audit
 from infrastructure import validate_infrastructure
+from wayfinding import validate_wayfinding
 from terrain_checks import print_report as print_terrain_report, validate_terrain
 from crest_checks import validate_crest
 from garage_checks import check_garage
@@ -320,6 +321,9 @@ def main() -> int:
             errors.append(f"{filename}: south roundabout has an unmapped east asphalt spur")
 
     # 5. Audit the entire data tree, including all tile textures.
+    nearby = validate_wayfinding(OUT_DATA, meta)
+    errors.extend(nearby["errors"])
+    print("Nearby wayfinding:", {k: v for k, v in nearby.items() if k != "errors"})
     infra = validate_infrastructure(OUT_DATA, ROOT / "pipeline" / "work")
     errors.extend(infra["errors"])
     print("Proposed infrastructure:", {k: v for k, v in infra.items() if k != "errors"})

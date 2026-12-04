@@ -1,0 +1,58 @@
+.nearby-panel {
+  position: fixed; z-index: 31; top: calc(64px + env(safe-area-inset-top)); inset-inline-end: max(12px,env(safe-area-inset-right));
+  width: 320px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 136px - env(safe-area-inset-top));
+  display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; color: #e2e8f0;
+  font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.nearby-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: 5px 12px; border-bottom: 1px solid #475569; }
+.nearby-heading h2 { font-size: 16px; font-weight: 700; }
+.nearby-heading p, .nearby-inset figcaption, .nearby-category small, .nearby-panel footer { color: #bac6ce; font-size: 11px; }
+.nearby-panel button, .nearby-panel a { cursor: pointer; }
+#nearby-open-map, #nearby-open-plot { min-height: 44px; }
+.nearby-panel button { border-radius: 9px; }
+.nearby-panel :is(button,a,section):focus-visible { outline: 2px solid #b1dbcf; outline-offset: -2px; }
+.nearby-panel button:hover { background: #384954; }
+.nearby-panel button[aria-pressed=true] { background: #334d4a; color: #dcf1e6; }
+.nearby-close { display: grid; place-items: center; width: 44px; height: 44px; }
+.nearby-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 12px; }
+.nearby-inset { overflow: hidden; border: 1px solid #465765; border-radius: 8px; background: #232f39; }
+.nearby-inset svg { display: block; width: 100%; max-height: 156px; }
+.nearby-inset figcaption { padding: 2px 6px; }
+.inset-model { fill: #31433f; stroke: #b2bec1; stroke-width: 1; stroke-dasharray: 4 3; }
+.inset-coast, .inset-road, .inset-distance, .inset-pin { fill: none; }
+.inset-coast { stroke: #73b3c2; stroke-width: 2; }
+.inset-road { stroke: #d3b572; stroke-width: 1.6; }
+.inset-distance { stroke: #e5dfb0; stroke-dasharray: 2 3; stroke-width: 1.5; }
+.inset-pin { stroke: #fff5c3; }
+.inset-callout path { fill: none; stroke: #9e9ab4; stroke-width: .7; }
+.inset-callout text { font-size: 9px; fill: #e5dfef; }
+.inset-junction { fill: #b6d7bf; } .inset-destination { fill: #b4b1ce; } .inset-origin { fill: #f0c576; }
+.inset-north { fill: #e5ecee; font: bold 9px sans-serif; }
+.nearby-filters { display: flex; flex-wrap: wrap; gap: 2px; margin-block: 6px; }
+.nearby-filters button { padding: 4px 8px; font-size: 12px; min-height: 34px; }
+.nearby-detail { border: 1px solid #697b72; background: #293d39; padding: 8px; border-radius: 10px; overflow-wrap: anywhere; }
+.nearby-detail strong, .nearby-distance { display: block; }
+.nearby-outside { display: inline-block; font-size: 11px; margin-block: 4px; background: #45445c; padding: 2px 6px; border-radius: 6px; }
+.nearby-detail a, .nearby-panel footer a { text-decoration: underline; text-underline-offset: 3px; }
+.nearby-detail p, .nearby-detail > a, .nearby-detail > bdi { font-size: 11px; }
+.nearby-directions { margin-block: 6px; border-block-start: 1px solid #52645d; padding-block-start: 6px; }
+.nearby-directions a { display: inline-flex; align-items: center; margin-inline-end: 14px; }
+.nearby-show, .nearby-back { padding-inline: 8px; display: block; min-height: 36px; }
+.nearby-category { margin-block: 6px; }
+.nearby-category h3 { font-weight: 650; color: #b4cebf; border-bottom: 1px solid #475569; padding-block: 5px; }
+.nearby-category button { width: 100%; min-height: 34px; padding: 5px 8px; text-align: start; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.nearby-panel footer { padding-block: 8px; }
+.nearby-panel[data-mobile=true] {
+  inset-inline: max(6px,env(safe-area-inset-left)) max(6px,env(safe-area-inset-right)); top: auto; bottom: 0; width: auto;
+  max-width: none; max-height: min(74dvh,calc(100dvh - 100px)); border-radius: 16px 16px 0 0;
+  padding-bottom: max(6px,env(safe-area-inset-bottom));
+}
+.nearby-panel[data-mobile=true] :is(button, a) { min-height: 44px; }
+.nearby-panel[data-mobile=true] a { display: inline-flex; align-items: center; }
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .nearby-panel { top: calc(86px + env(safe-area-inset-top)); }
+}
+@media (max-height: 440px) {
+  .nearby-panel[data-mobile=true] { max-height: calc(100dvh - 54px); }
+  .nearby-inset svg { max-height: 100px; }
+}

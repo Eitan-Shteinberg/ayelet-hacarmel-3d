@@ -7,6 +7,7 @@ import { t } from '../i18n/translations';
 import { balconyCopy } from '../i18n/balcony';
 import { balconyEntrySlot } from '../lib/balcony';
 import { ConfidenceBadge } from './ConfidenceBadge';
+import { nearbyViewAllowed } from '../lib/nearby';
 import './balconyExplorer.css';
 
 interface PlotInspectorCardProps {
@@ -48,6 +49,9 @@ function Inspector({ plot, projectData, is1960, isMobile, returnTo }: {
   const setHoveredApt = useAppStore((s) => s.setHoveredApt);
   const setLightingMood = useAppStore((s) => s.setLightingMood);
   const setProvenanceOpen = useAppStore((s) => s.setProvenanceOpen);
+  const openNearby = useAppStore(s => s.openNearby);
+  const nearbyAllowed = useAppStore(nearbyViewAllowed);
+  const nearbyOpen = useAppStore(s => s.nearbyPanelOpen);
   const [expanded, setExpanded] = useState(false);
   const detailsId = useId();
   const entryRef = useRef<HTMLButtonElement>(null);
@@ -86,6 +90,7 @@ function Inspector({ plot, projectData, is1960, isMobile, returnTo }: {
 
   return (
     <aside aria-label={`${t(lang, 'plotWord')} ${plot.plot}`} dir={lang === 'he' ? 'rtl' : 'ltr'}
+      hidden={isMobile && nearbyAllowed && nearbyOpen} style={isMobile && nearbyAllowed && nearbyOpen ? {display:'none'} : undefined}
       className={`plot-inspector glass-panel ${isMobile ? 'inspector-sheet' : 'inspector-card'}`}>
       <div className="inspector-header">
         {isMobile ? <button type="button" className="inspector-handle" aria-label={`${copy.details} · ${t(lang, 'plotWord')} ${plot.plot}`}
@@ -109,6 +114,8 @@ function Inspector({ plot, projectData, is1960, isMobile, returnTo }: {
       </div>
 
       <div id={detailsId} hidden={isMobile && !expanded} className="inspector-details custom-scroll p-3 space-y-2.5">
+        {nearbyAllowed && <button type="button" id="nearby-open-plot" aria-haspopup="dialog" className="scene-control min-h-11 border border-slate-700"
+          onClick={() => openNearby('plot')}>{lang === 'he' ? 'בסביבה ומרחקים' : 'Nearby & distances'}</button>}
         {projectData.sheves_scenario && (
           <div className="space-y-1.5">
             <div role="group" aria-label={copy.scenario} className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-slate-900/80 border border-slate-700/80">

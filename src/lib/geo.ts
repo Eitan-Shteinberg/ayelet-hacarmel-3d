@@ -72,6 +72,7 @@ export interface ShareableUrlState {
   terrain?: TerrainMode;
   style?: VisualStyle;
   satelliteOverlay?: boolean;
+  nearbyEnabled?: boolean;
   plan?: PlanMode;
   season?: SeasonId;
   visibilityMode?: VisibilityMode;
@@ -132,6 +133,7 @@ export function decodeUrlState(search: string): ShareableUrlState {
   const style = params.get('style');
   if (style === 'concept' || style === 'zoning') out.style = style;
   const sat = params.get('sat');
+  if (params.get('nearby') === '1') out.nearbyEnabled = true;
   if (sat === '0' || sat === '1') out.satelliteOverlay = sat === '1';
   const plan = params.get('plan');
   if (plan === 'sheves' || plan === 'sheves_2026') out.plan = 'sheves_2026';
@@ -158,6 +160,7 @@ export function encodeUrlState(state: ShareableUrlState): string {
   if (state.terrain && state.terrain !== 'proposed') params.set('terrain', state.terrain);
   if (state.style && state.style !== 'concept') params.set('style', state.style);
   if (state.satelliteOverlay === false) params.set('sat', '0');
+  if (state.nearbyEnabled === true) params.set('nearby','1');
   if (state.plan && state.plan !== 'base_2019') params.set('plan', 'sheves');
   if (state.season && state.season !== 'equinox') params.set('season', state.season);
   if (state.visibilityMode === 'hazy') params.set('vis', 'hazy');

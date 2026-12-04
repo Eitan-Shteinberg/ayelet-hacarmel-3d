@@ -20,6 +20,10 @@ import { ToolsDrawer } from './components/ToolsDrawer';
 import { NavigationHud } from './components/NavigationHud';
 import { BalconyHud } from './components/BalconyHud';
 import { ProvenanceModal } from './components/ProvenanceModal';
+import { NearbyPanel } from './components/NearbyPanel';
+import { NearbyLabelsOverlay } from './components/NearbyLabelsOverlay';
+import { nearbyViewAllowed } from './lib/nearby';
+import { useNearbyDirectory } from './lib/useNearbyDirectory';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -42,6 +46,10 @@ export function App() {
   useSceneClock();
   const lang = useAppStore((s) => s.lang);
   const planMode = useAppStore((s) => s.planMode);
+  const selectedPlot = useAppStore(s => s.selectedPlot);
+  const nearbyActive = useAppStore(s => s.nearbyEnabled && nearbyViewAllowed(s));
+  const {state: nearbyState, retry: retryNearby} = useNearbyDirectory(nearbyActive);
+  const nearby = nearbyActive && nearbyState.status === 'ready' && nearbyState.geometry === 'ready' ? nearbyState.directory : null;
   const aerialVisible = useAppStore(s => s.aerialVisible && s.satelliteOverlay && s.visualStyle === 'concept');
 
   const [meta, setMeta] = useState<SceneMetadata | null>(null);
@@ -51,6 +59,7 @@ export function App() {
   const [trees, setTrees] = useState<TreeTuple[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const badgeElMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const nearbyLabels = useRef(new Map<string,HTMLButtonElement>());
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -153,7 +162,7 @@ export function App() {
     const state = useAppStore.getState();
     if (state.sunsetPlayback === 'playing') state.toggleSunsetPlayback();
     const url = new URL(window.location.href);
-    url.search = shareQuery(useAppStore.getState());
+    url.search = shareQuery(useAppStore.getState(),true);
     if (!navigator.clipboard) return false;
     try { await navigator.clipboard.writeText(url.href); return true; }
     catch (err) { console.warn('Could not copy scene link', err); return false; }
@@ -188,6 +197,8 @@ export function App() {
           osmBuildings={osmBuildings}
           trees={trees}
           badgeElMapRef={badgeElMapRef}
+          nearby={nearby}
+          nearbyLabels={nearbyLabels}
           isMobile={isMobile}
         />
         {aerialVisible && <div className="absolute start-2 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-10">
@@ -199,6 +210,7 @@ export function App() {
 
       {/* Crisp Zero-Portal Screen-Space 3D Plot Badges (z-10, never overlaps drawers/modals!) */}
       <PlotBadgesOverlay badges={activeMeta.plot_badges} elMapRef={badgeElMapRef} />
+      {nearby && <NearbyLabelsOverlay directory={nearby} labelRefs={nearbyLabels}/>}
 
       {/* First-Visit Project Chooser (1961 / 1960 / Both) over live sunlit 3D hillside */}
       <WelcomeChooser />
@@ -214,6 +226,8 @@ export function App() {
 
       {/* On-Demand Unified Tools Drawer (Layers, Sun, Section, Sources — hidden by default) */}
       <ToolsDrawer meta={activeMeta} isMobile={isMobile} />
+      <NearbyPanel crest={activeMeta.terrain.carmel_crest?.bounds_local} state={nearbyState} retry={retryNearby} isMobile={isMobile}
+        plot={combinedProjects.plots.find(p => p.plot === selectedPlot) ?? null}/>
 
       {/* Interactive Compass, Zoom +/- & Mouse/Keyboard Controls Guide */}
       <NavigationHud isMobile={isMobile} />

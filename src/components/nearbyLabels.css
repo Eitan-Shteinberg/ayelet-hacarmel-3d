@@ -1,0 +1,41 @@
+.nearby-scene-labels {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  overflow: hidden;
+  pointer-events: none;
+}
+.nearby-scene-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  width: max-content;
+  max-width: min(13.5rem, 55vw);
+  min-height: 26px;
+  padding: .2rem .55rem;
+  border: 1px solid #718398;
+  border-radius: 999px;
+  background: #243444f2;
+  color: #f1f5f9;
+  font: 600 .73rem/1.2 system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.nearby-scene-label[aria-hidden="false"] { visibility: visible; pointer-events: auto; }
+.nearby-scene-label bdi { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nearby-scene-label svg { flex: none; }
+.nearby-scene-label[data-kind="landmark"] { background: #214841f5; border-color: #77a598; }
+.nearby-scene-label[data-kind="entrance"] { background: #383b5af5; border-color: #979bc0; }
+.nearby-scene-label[data-planned="true"] { border-style: dashed; }
+.nearby-scene-label[data-highlight="true"], .nearby-scene-label:focus-visible {
+  outline: 2px solid #f1f5f9;
+  outline-offset: 1px;
+}
+@media (pointer: coarse), (max-width: 1023px) {
+  .nearby-scene-label { min-height: 44px; }
+}

@@ -13,3 +13,42 @@ it.each([
   useAppStore.getState().setActiveProject('both',true);
   expect(useAppStore.getState()).toMatchObject({activeProject:'both', planMode:scenario, travelPace:'fly'});
 });
+
+it('persists only an explicit Nearby choice; a share opts in for that visit without changing the saved choice', async () => {
+  const key = 'ayelet-nearby-v1';
+  const values = new Map<string,string>();
+  vi.stubGlobal('localStorage',{getItem:(k:string) => values.get(k) ?? null,setItem:(k:string,v:string) => values.set(k,v)});
+  const load = async (q: string) => {
+    window.history.replaceState(null,'',q);
+    vi.resetModules();
+    return (await import('./useAppStore')).useAppStore;
+  };
+  try {
+    let store = await load('?project=1961&plot=16');
+    let get = store.getState;
+    get().selectPlot('16');
+    get().selectApt('example',false);
+    expect(get()).toMatchObject({nearbyEnabled:false,nearbyPanelOpen:false,nearbyFilter:'all'});
+    expect(localStorage.getItem(key)).toBeNull();
+    get().setToolsOpen(true); get().openNearby('tools');
+    expect(get()).toMatchObject({nearbyEnabled:true,nearbyPanelOpen:true,helpOpen:false,toolsOpen:false});
+    expect(localStorage.getItem(key)).toBe('1');
+    get().setHelpOpen(true);
+    expect(get().nearbyPanelOpen).toBe(false);
+    get().openNearby('plot');
+    expect(get().helpOpen).toBe(false);
+    get().setLightingMood('sunset');
+    expect(get()).toMatchObject({nearbyPanelOpen:false, nearbyEnabled:true});
+    get().openNearby(); expect(get().nearbyPanelOpen).toBe(false);
+    store = await load('?project=both'); get=store.getState;
+    expect(get().nearbyEnabled).toBe(true);
+    get().setNearbyEnabled(false);
+    store = await load('?project=1961&plot=16&nearby=1'); get = store.getState;
+    expect(get()).toMatchObject({nearbyEnabled:true,nearbyPanelOpen:false});
+    expect(localStorage.getItem(key)).toBe('0');
+    const shared = (await import('../lib/sceneClock')).shareQuery;
+    expect(shared(get(),true)).toContain('nearby=1');
+    expect(shared(get())).not.toContain('nearby=');
+    expect((await load('?project=1961&plot=16')).getState().nearbyEnabled).toBe(false);
+  } finally {vi.unstubAllGlobals();}
+});

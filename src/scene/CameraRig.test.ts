@@ -421,6 +421,19 @@ it('holds the same pose through an existing/proposed comparison, including the G
   expect(controls.target.distanceTo(pivot)).toBeLessThan(1e-8);
 });
 
+it('keeps Nearby previews and pins stationary, then flies to a north-up map pose only on explicit request', () => {
+  const s = useAppStore.getState();
+  act(() => useAppStore.setState({nearbyEnabled:true}));
+  const eye = camera.position.clone(), pivot = controls.target.clone();
+  act(() => { s.openNearby('map'); s.setHoveredPlace('civic'); s.setSelectedPlace('civic'); });
+  tick(60);
+  expect(camera.position.distanceTo(eye)).toBeLessThan(1e-8);
+  expect(controls.target.distanceTo(pivot)).toBeLessThan(1e-8);
+  act(() => s.showNearbyOnMap([250,206,100],false)); tick(180);
+  expect(controls.target.distanceTo(new Vector3(250,206,100))).toBeLessThan(1e-8);
+  expect(camera.position.distanceTo(new Vector3(250,451,175))).toBeLessThan(1e-8);
+});
+
 it('walks at street pace, accelerates with Shift and takes a 1.5 m tap without changing gaze', () => {
   mountShippedTerrain();
   act(() => useAppStore.getState().setCameraPreset('street3_eye')); tick(180);

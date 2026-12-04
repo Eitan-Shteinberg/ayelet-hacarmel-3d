@@ -18,6 +18,8 @@ import { SightlineAnalyzer } from './SightlineAnalyzer';
 import { Occluders } from './Occluders';
 import { SolarAtmosphere } from './SolarAtmosphere';
 import { TerrainSunProbe } from './TerrainSunProbe';
+import type { NearbyDirectory } from '../lib/nearby';
+import { NearbyProjector } from './NearbyProjector';
 import { t } from '../i18n/translations';
 
 const NO_TREES: TreeTuple[] = [];
@@ -30,6 +32,8 @@ interface SceneCanvasProps {
   osmBuildings: OsmBuildingInstance[];
   trees: TreeTuple[] | null;
   badgeElMapRef: MutableRefObject<Map<string, HTMLDivElement>>;
+  nearby: NearbyDirectory | null;
+  nearbyLabels: MutableRefObject<Map<string,HTMLButtonElement>>;
   isMobile: boolean;
 }
 
@@ -87,6 +91,7 @@ function SceneContents({
   osmBuildings,
   trees,
   badgeElMapRef,
+  nearby, nearbyLabels,
   isMobile,
 }: SceneCanvasProps) {
   const season = useAppStore((s) => s.season);
@@ -167,6 +172,8 @@ function SceneContents({
         />
         <SightlineAnalyzer p1961={combinedProjects} coast={meta.terrain.coastline_local_en} trees={trees} />
         <CameraRig meta={meta} p1961={combinedProjects} />
+        {nearby && <NearbyProjector directory={nearby} labelRefs={nearbyLabels} plotBadgeRefs={badgeElMapRef}
+          isMobile={isMobile} terrain={meta.terrain}/>}
       </Occluders>
 
       <SectionPlaneMarker z3js={sectionZ} slope={slope} visible={sectionEnabled} />

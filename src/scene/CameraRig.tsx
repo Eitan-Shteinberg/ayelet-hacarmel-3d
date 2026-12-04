@@ -184,6 +184,10 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
     const ctrl = controlsRef.current;
     if (!ctrl) return;
     const [fx, fy, fz] = focusPoint.pos;
+    if (focusPoint.map) {
+      applyCameraTarget([fx,fy+245,fz+75],[fx,fy,fz],false);
+      return;
+    }
     OFFSET.copy(camera.position).sub(ctrl.target);
     const dist = Math.min(Math.max(OFFSET.length() * 0.62, 75), 240);
     OFFSET.normalize().multiplyScalar(dist);
@@ -250,13 +254,14 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
       if (code === 'Escape') {
         if (s.provenanceOpen) s.setProvenanceOpen(false);
         else if (s.chooserOpen) s.setChooserOpen(false);
+        else if (s.nearbyPanelOpen) s.closeNearby();
         else if (s.helpOpen) s.setHelpOpen(false);
         else if (s.toolsOpen) s.setToolsOpen(false);
         else if (s.cameraPreset.startsWith('balcony')) s.setCameraPreset('west_uphill');
         else if (s.selectedPlot) s.selectPlot(null);
         return;
       }
-      if (s.chooserOpen || s.provenanceOpen || target?.closest('[role="dialog"],dialog')) return;
+      if (s.chooserOpen || s.provenanceOpen || s.nearbyPanelOpen || target?.closest('[role="dialog"],dialog')) return;
       const balcony = s.cameraPreset.startsWith('balcony');
       if (code === 'KeyH' || e.key === '?' || (code === 'Slash' && e.shiftKey)) {
         if (!balcony && !e.repeat) { e.preventDefault(); s.setHelpOpen(!s.helpOpen); }

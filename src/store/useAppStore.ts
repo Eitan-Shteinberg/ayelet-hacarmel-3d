@@ -17,6 +17,7 @@ import type {
 } from '../types';
 import type { ActiveTerrainSunStudy } from '../lib/terrainHorizon';
 import { decodeUrlState, inferProjectForPlot } from '../lib/geo';
+import { nearbyViewAllowed, type NearbyFilter } from '../lib/nearby';
 import { isNavigationAction, presetPace } from '../lib/navigation';
 import { getSeasonSolarPresets, selectedMood, SUNSET_PLAYBACK_MS, MIN_SOLAR_HOUR, MAX_SOLAR_HOUR, type LightingMood } from '../lib/solar';
 
@@ -36,7 +37,8 @@ interface AppState {
   navigationHeld: ReadonlySet<NavigationAction>;
   setNavigationHeld: (action: NavigationAction, held: boolean) => void;
   stopPadMotion: () => void;
-  focusPoint: { pos: [number, number, number]; seq: number } | null;
+  focusPoint: { pos: [number, number, number]; seq: number; map?: boolean } | null;
+  showNearbyOnMap: (pos: [number, number, number], dismissPanel: boolean) => void;
   compassDeg: number;
   terrainMode: TerrainMode;
   visualStyle: VisualStyle;
@@ -60,6 +62,19 @@ interface AppState {
   sectionId: string;
   sectionZ: number;
   toolsOpen: boolean;
+  nearbyEnabled: boolean;
+  nearbyPanelOpen: boolean;
+  nearbyReturnState: {selectedPlot:string | null; selectedAptId:string | null; cameraPreset:CameraPresetId} | null;
+  nearbyOpener: 'map' | 'plot' | 'tools' | 'label';
+  selectedPlaceId: string | null;
+  hoveredPlaceId: string | null;
+  nearbyFilter: NearbyFilter;
+  setNearbyEnabled: (enabled: boolean) => void;
+  openNearby: (opener?: AppState['nearbyOpener']) => void;
+  closeNearby: () => void;
+  setSelectedPlace: (id: string | null) => void;
+  setHoveredPlace: (id: string | null) => void;
+  setNearbyFilter: (filter: NearbyFilter) => void;
   toolsTab: SidebarTab;
   helpOpen: boolean;
   provenanceOpen: boolean;
@@ -98,6 +113,17 @@ interface AppState {
 
 const initialUrl = typeof window !== 'undefined' ? decodeUrlState(window.location.search) : {};
 const hasDeepLink = Boolean(initialUrl.project || initialUrl.plot || initialUrl.apt);
+const NEARBY_KEY = 'ayelet-nearby-v1';
+const dismissNearby = {nearbyPanelOpen:false, nearbyReturnState:null, hoveredPlaceId:null};
+function savedNearby() {
+  if (typeof window === 'undefined') return false;
+  try { return window.localStorage?.getItem(NEARBY_KEY) === '1'; }
+  catch (error) { console.warn('Nearby preference unavailable on this device', error); return false; }
+}
+function rememberNearby(enabled: boolean) {
+  try { window.localStorage.setItem(NEARBY_KEY, enabled ? '1' : '0'); }
+  catch (error) { console.warn('Nearby preference applies to this visit only', error); }
+}
 
 function presetForProject(scope: ProjectScope): CameraPresetId {
   if (scope === '1961') return 'focus_1961';
@@ -133,6 +159,11 @@ export const useAppStore = create<AppState>((set) => ({
     cameraAction: s.cameraAction && isNavigationAction(s.cameraAction.type) ? null : s.cameraAction,
   })),
   focusPoint: null,
+  showNearbyOnMap: (pos, dismissPanel) => set(s => ({
+    cameraPreset:'overview', cameraSeq:s.cameraSeq+1, travelPace:'fly', sectionEnabled:false,
+    focusPoint:{pos,seq:(s.focusPoint?.seq ?? 0)+1,map:true}, hoveredPlaceId:null,
+    nearbyPanelOpen:s.nearbyPanelOpen && !dismissPanel, nearbyReturnState:null,
+  })),
   compassDeg: 0,
   terrainMode: initialUrl.terrain ?? 'proposed',
   visualStyle: initialUrl.style ?? 'concept',
@@ -164,6 +195,29 @@ export const useAppStore = create<AppState>((set) => ({
   sectionId: 'sec-6-6',
   sectionZ: 246.7,
   toolsOpen: false,
+  nearbyEnabled: initialUrl.nearbyEnabled ?? savedNearby(),
+  nearbyPanelOpen: false,
+  nearbyReturnState:null,
+  nearbyOpener: 'map',
+  nearbyFilter: 'all',
+  selectedPlaceId: null,
+  hoveredPlaceId: null,
+  setNearbyEnabled: nearbyEnabled => {
+    rememberNearby(nearbyEnabled);
+    set(nearbyEnabled ? { nearbyEnabled } : { nearbyEnabled, ...dismissNearby, selectedPlaceId:null });
+  },
+  openNearby: (nearbyOpener = 'label') => set(s => {
+    if (!nearbyViewAllowed(s)) return s;
+    if (!s.nearbyEnabled) rememberNearby(true);
+    return { nearbyPanelOpen:true, nearbyEnabled:true, nearbyOpener, toolsOpen:false, helpOpen:false, hoveredPlaceId:null,
+      nearbyReturnState: s.nearbyPanelOpen ? s.nearbyReturnState : {selectedPlot:s.selectedPlot,selectedAptId:s.selectedAptId,cameraPreset:s.cameraPreset} };
+  }),
+  // Browsing never changes selection or pose: dismissing reveals the same inspector,
+  // without requesting a new camera flight or undoing an explicit Show on map.
+  closeNearby: () => set(dismissNearby),
+  setSelectedPlace: selectedPlaceId => set({ selectedPlaceId }),
+  setHoveredPlace: hoveredPlaceId => set(s => s.hoveredPlaceId === hoveredPlaceId ? s : { hoveredPlaceId }),
+  setNearbyFilter: nearbyFilter => set(s => nearbyFilter === s.nearbyFilter ? s : { nearbyFilter, hoveredPlaceId:null, selectedPlaceId:null }),
   toolsTab: 'layers',
   helpOpen: false,
   provenanceOpen: false,
@@ -182,6 +236,7 @@ export const useAppStore = create<AppState>((set) => ({
       const shouldMoveCamera = fromWelcome || !keepSelection;
       return {
         activeProject,
+        ...dismissNearby,
         chooserOpen: false,
         travelPace: shouldMoveCamera ? 'fly' : s.travelPace,
         selectedPlot: keepSelection ? s.selectedPlot : null,
@@ -193,7 +248,7 @@ export const useAppStore = create<AppState>((set) => ({
       };
     }),
   setChooserOpen: (chooserOpen) => set(s => ({
-    chooserOpen, sunsetPlayback: chooserOpen && s.sunsetPlayback === 'playing' ? 'paused' : s.sunsetPlayback,
+    chooserOpen, ...(chooserOpen && dismissNearby), sunsetPlayback: chooserOpen && s.sunsetPlayback === 'playing' ? 'paused' : s.sunsetPlayback,
   })),
   selectPlot: (plot, defaultAptId = null) =>
     set((s) => ({
@@ -205,6 +260,7 @@ export const useAppStore = create<AppState>((set) => ({
             ? 'both'
             : inferProjectForPlot(plot),
       selectedPlot: plot,
+      ...dismissNearby,
       travelPace: plot !== s.selectedPlot && plot !== null ? 'fly' : s.travelPace,
       selectedBuildingCode: null,
       selectedAptId: defaultAptId,
@@ -221,12 +277,14 @@ export const useAppStore = create<AppState>((set) => ({
       selectedAptId: aptId,
       sightline: aptId ? s.sightline : null,
       cameraPreset: flyToBalcony && aptId ? 'balcony_west' : s.cameraPreset,
+      ...(flyToBalcony && aptId && dismissNearby),
       cameraSeq: flyToBalcony && aptId ? s.cameraSeq + 1 : s.cameraSeq,
     })),
   setHoveredApt: (hoveredAptId) => set({ hoveredAptId }),
   setCameraPreset: (preset) =>
     set((s) => ({
       cameraPreset: preset,
+      ...dismissNearby,
       travelPace: presetPace(preset),
       cameraSeq: s.cameraSeq + 1,
       sectionEnabled: preset === 'section' ? true : preset !== 'balcony_west' && preset !== 'balcony_east' ? false : s.sectionEnabled,
@@ -265,11 +323,12 @@ export const useAppStore = create<AppState>((set) => ({
     if (!Number.isFinite(sunHour)) throw new RangeError('Solar hour must be finite');
     set({ sunHour: Math.max(MIN_SOLAR_HOUR, Math.min(MAX_SOLAR_HOUR, sunHour)), sunsetPlayback: 'idle' });
   },
-  setLightingMood: (mood) => set(s => ({ sunHour: getSeasonSolarPresets(s.season)[mood], sunsetPlayback: 'idle' })),
+  setLightingMood: (mood) => set(s => ({ sunHour: getSeasonSolarPresets(s.season)[mood], sunsetPlayback: 'idle',
+    ...((mood === 'sunset' || mood === 'dusk') && dismissNearby) })),
   toggleSunsetPlayback: () => set(s => {
     if (s.sunsetPlayback === 'playing') return { sunsetPlayback: 'paused' };
     const { actualSunset } = getSeasonSolarPresets(s.season);
-    return { sunsetPlayback: 'playing', sunHour: s.sunsetPlayback === 'paused' ? s.sunHour : actualSunset-1.5 };
+    return { sunsetPlayback: 'playing', ...dismissNearby, sunHour: s.sunsetPlayback === 'paused' ? s.sunHour : actualSunset-1.5 };
   }),
   advanceSunsetPlayback: (elapsedMs) => set(s => {
     if (s.sunsetPlayback !== 'playing') return s;
@@ -280,6 +339,7 @@ export const useAppStore = create<AppState>((set) => ({
   setSectionEnabled: (sectionEnabled) =>
     set((s) => ({
       sectionEnabled,
+      ...(sectionEnabled && dismissNearby),
       travelPace: 'fly',
       cameraPreset: sectionEnabled ? 'section' : s.cameraPreset === 'section' ? 'west_uphill' : s.cameraPreset,
       cameraSeq: sectionEnabled ? s.cameraSeq + 1 : s.cameraSeq,
@@ -287,6 +347,7 @@ export const useAppStore = create<AppState>((set) => ({
   selectSection: (sectionId, z3js) =>
     set((s) => ({
       sectionId,
+      ...dismissNearby,
       travelPace: 'fly',
       sectionZ: z3js,
       sectionEnabled: true,
@@ -294,9 +355,9 @@ export const useAppStore = create<AppState>((set) => ({
       cameraSeq: s.cameraSeq + 1,
     })),
   setSectionZ: (sectionZ) => set({ sectionZ }),
-  setToolsOpen: (toolsOpen) => set((s) => ({ toolsOpen, helpOpen: toolsOpen ? false : s.helpOpen })),
-  setToolsTab: (toolsTab) => set({ toolsTab, toolsOpen: true }),
-  setHelpOpen: (helpOpen) => set((s) => ({ helpOpen, toolsOpen: helpOpen ? false : s.toolsOpen })),
-  setProvenanceOpen: (provenanceOpen) => set({ provenanceOpen }),
+  setToolsOpen: (toolsOpen) => set((s) => ({ toolsOpen, ...(toolsOpen && dismissNearby), helpOpen: toolsOpen ? false : s.helpOpen })),
+  setToolsTab: (toolsTab) => set({ toolsTab, toolsOpen: true, ...dismissNearby }),
+  setHelpOpen: (helpOpen) => set((s) => ({ helpOpen, ...(helpOpen && dismissNearby), toolsOpen: helpOpen ? false : s.toolsOpen })),
+  setProvenanceOpen: (provenanceOpen) => set({ provenanceOpen, ...(provenanceOpen && dismissNearby) }),
   setSightline: (sightline) => set({ sightline }),
 }));

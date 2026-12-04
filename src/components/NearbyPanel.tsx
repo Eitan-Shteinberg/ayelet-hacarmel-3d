@@ -1,0 +1,134 @@
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { X } from 'lucide-react';
+import type { Language, Plot1961 } from '../types';
+import { distanceText, externalDirections, nameOf, nearbyOrigin, nearbyViewAllowed, placeFilters, straightLineMetres, type NearbyFilter } from '../lib/nearby';
+import type { NearbyLoadState } from '../lib/useNearbyDirectory';
+import { useAppStore } from '../store/useAppStore';
+import { RegionalInsetMap } from './RegionalInsetMap';
+import type { BoundsEN } from '../lib/geo';
+import './nearby.css';
+
+const categories: Record<NearbyFilter, Record<Language,string>> = {
+  all:{en:'All',he:'הכול'}, street:{en:'Streets',he:'רחובות'}, landmark:{en:'Landmarks',he:'מקומות'},
+  entrance:{en:'City entrances',he:'כניסות לעיר'}, destination:{en:'Regional destinations',he:'יעדים באזור'},
+};
+
+interface Props { state: NearbyLoadState; retry: () => void; plot: Plot1961 | null; crest?: BoundsEN; isMobile: boolean }
+
+export function NearbyPanel({ state, retry, plot, crest, isMobile }: Props) {
+  const lang = useAppStore(s => s.lang), he = lang === 'he';
+  const allowed = useAppStore(nearbyViewAllowed);
+  const open = useAppStore(s => s.nearbyPanelOpen);
+  const opener = useAppStore(s => s.nearbyOpener);
+  const selectedId = useAppStore(s => s.selectedPlaceId), filter = useAppStore(s => s.nearbyFilter);
+  const actions = useAppStore.getState;
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const detail = useRef<HTMLElement>(null), placeButton = useRef<HTMLButtonElement | null>(null);
+  const restore = useRef(false), formerFocus = useRef<HTMLElement | null>(null);
+  const visible = allowed && open;
+  const dismiss = () => { restore.current = true; actions().closeNearby(); };
+  useLayoutEffect(() => {
+    if (visible && selectedId && placeButton.current) detail.current?.focus();
+  }, [selectedId, visible]);
+
+  useLayoutEffect(() => {
+    if (visible) {
+      formerFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      closeButton.current?.focus({preventScroll:true});
+    } else if (restore.current) {
+      restore.current = false;
+      const id = opener === 'plot' ? 'nearby-open-plot' : opener === 'tools' ? 'scene-tools-toggle' : 'nearby-open-map';
+      const last = formerFocus.current?.isConnected && formerFocus.current !== document.body &&
+        formerFocus.current.getAttribute('aria-hidden') !== 'true' ? formerFocus.current : null;
+      const trigger = opener === 'label' && last ? last : document.getElementById(id) ?? last;
+      (trigger ?? document.getElementById('scene-tools-toggle'))?.focus({preventScroll:true});
+    }
+  }, [visible, opener]);
+  useEffect(() => {
+    if (!allowed && open) actions().closeNearby();
+    if (!visible) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      const dialog = event.target instanceof Element && event.target.closest('[role="dialog"],dialog');
+      if (dialog && dialog.id !== 'nearby-panel') return;
+      event.preventDefault(); event.stopImmediatePropagation(); dismiss();
+    };
+    window.addEventListener('keydown',escape,true);
+    return () => window.removeEventListener('keydown',escape,true);
+  }, [allowed, open, visible]);
+  if (!visible) return null;
+  const directory = state.status === 'ready' ? state.directory : null;
+  const origin = directory && nearbyOrigin(directory,plot,lang);
+  const places = directory ? [...directory.places,...directory.planned_streets] : [];
+  const selected = places.find(p => p.id === selectedId) ?? null;
+  const subtitle = selected && (he ? selected.subtitle_he : selected.subtitle_en);
+  const directions = directory && selected?.status === 'existing' && !selected.orientation_only
+    ? externalDirections(directory.departure,selected) : null;
+  return <aside id="nearby-panel" role="dialog" aria-labelledby="nearby-title" dir={he ? 'rtl' : 'ltr'}
+    data-nearby-panel="" data-mobile={isMobile} className="nearby-panel glass-panel"
+    onKeyDown={event => event.stopPropagation()}>
+    <header className="nearby-heading"><div><h2 id="nearby-title">{he ? 'בסביבה' : 'Nearby'}</h2>
+      <p>{he ? 'רחובות, מקומות ויעדים באזור' : 'Local streets, places and destinations'}</p></div>
+      <button ref={closeButton} type="button" className="nearby-close" onClick={dismiss} aria-label={he ? 'סגירת מדריך הסביבה' : 'Close Nearby'}><X size={18}/></button>
+    </header>
+    <div className="nearby-scroll custom-scroll">
+      {!directory || !origin ? (state.status === 'error' ? <div role="alert">{he ? 'לא ניתן לטעון את מדריך הסביבה.' : 'The Nearby directory could not be loaded.'}
+        <button type="button" onClick={retry}>{he ? 'ניסיון נוסף' : 'Retry'}</button></div>
+        : <p role="status">{he ? 'בטעינה…' : 'Loading nearby places…'}</p>) : <>
+        {state.status === 'ready' && state.geometry === 'error' && <p role="status">
+          {he ? 'הרשימה זמינה; לא ניתן לטעון את התוויות במפה.' : 'The directory is available; map labels could not load.'}
+          <button type="button" className="nearby-back" onClick={retry}>{he ? 'ניסיון נוסף' : 'Retry labels'}</button>
+        </p>}
+        <RegionalInsetMap directory={directory} bounds={directory.regional_bounds_local} crest={crest}
+          coast={directory.coastline} origin={origin} selected={selected} lang={lang}/>
+        <div className="nearby-filters" role="group" aria-label={he ? 'סינון לפי סוג' : 'Filter places'}>
+          {(Object.keys(categories) as NearbyFilter[]).map(id => <button key={id} type="button" aria-pressed={id === filter}
+            onClick={() => actions().setNearbyFilter(id)}>{categories[id][lang]}</button>)}
+        </div>
+        {selected && <section className="nearby-detail" ref={detail} tabIndex={-1} aria-label={he ? 'המקום שנבחר' : 'Pinned place'}>
+          <strong><bdi>{origin.name}</bdi> <span aria-hidden="true">{he ? '←' : '→'}</span> <bdi>{nameOf(selected,lang)}</bdi></strong>
+          <div className="nearby-distance"><bdi dir="ltr">{distanceText(straightLineMetres(origin.pos,selected.pos_local),lang)}</bdi>{' '}
+            {he ? 'בקו אווירי' : 'straight-line'}</div>
+          {!selected.in_model && <span className="nearby-outside">{he ? 'מחוץ לגבול המודל התלת־ממדי' : 'Outside 3D model'}</span>}
+          {subtitle && <p>{subtitle}</p>}
+          {selected.in_model && selected.y_asl_m != null && <button type="button" className="nearby-show" onClick={() => {
+            if (selected.y_asl_m == null) return;
+            restore.current = isMobile;
+            actions().showNearbyOnMap([selected.pos_local[0],selected.y_asl_m,-selected.pos_local[1]], isMobile);
+          }}>{he ? 'הצג במפה' : 'Show on map'}</button>}
+          {directions && <div className="nearby-directions">
+            <p>{he ? 'ניווט מנקודת ייחוס בכביש קיים: ' : 'Directions from an existing public road: '}
+              <a href={directory.departure.source_url} target="_blank" rel="noreferrer"><bdi>{nameOf(directory.departure,lang)}</bdi></a></p>
+            <a href={directions.google} target="_blank" rel="noreferrer">Google Maps ↗</a>
+            <a href={directions.waze} target="_blank" rel="noreferrer">Waze ↗</a>
+          </div>}
+          {selected.source_url ? <a href={selected.source_url} target="_blank" rel="noreferrer">{selected.source} ↗</a> : <span>{selected.source}</span>}
+          {' · '}{he ? 'נבדק' : 'Checked'} <bdi>{selected.verified_date}</bdi>
+          {directory.officialLinks?.[selected.id] && <div><a href={directory.officialLinks[selected.id]} target="_blank" rel="noreferrer">
+            {he ? 'מידע רשמי על המקום' : 'Official place information'} ↗</a></div>}
+          <button type="button" className="nearby-back" onClick={() => { actions().setSelectedPlace(null); placeButton.current?.focus(); }}>
+            {he ? 'חזרה לרשימה' : 'Back to list'}</button>
+        </section>}
+        {(Object.keys(categories) as NearbyFilter[]).filter(k => k !== 'all' && (filter === 'all' || k === filter)).map(category => {
+          const items = places.filter(p => placeFilters[p.kind] === category);
+          if (!items.length) return null;
+          return <section key={category} aria-label={categories[category][lang]} className="nearby-category">
+            <h3>{categories[category][lang]}</h3>
+            {items.map(p => <button key={p.id} type="button" aria-pressed={p.id === selectedId}
+              onFocus={() => actions().setHoveredPlace(p.id)} onBlur={() => actions().setHoveredPlace(null)}
+              onMouseEnter={() => { if (!isMobile) actions().setHoveredPlace(p.id); }}
+              onMouseLeave={() => { if (!isMobile) actions().setHoveredPlace(null); }}
+              onClick={event => { placeButton.current = event.currentTarget; actions().setSelectedPlace(p.id); detail.current?.focus(); }}>
+              {nameOf(p,lang)}
+              {!p.in_model && <small>{he ? 'מחוץ למודל' : 'Outside model'}</small>}
+            </button>)}
+          </section>;
+        })}
+        <footer><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{directory.attribution}</a>
+          <button type="button" className="nearby-back" onClick={() => { restore.current = true; actions().setNearbyEnabled(false); }}>
+            {he ? 'כיבוי ״בסביבה״ במכשיר זה' : 'Turn off Nearby on this device'}</button>
+        </footer>
+      </>}
+    </div>
+  </aside>;
+}

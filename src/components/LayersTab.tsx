@@ -3,6 +3,7 @@ import type { LayerVisibility } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { t, type TranslationKey } from '../i18n/translations';
 import { availableLayer } from '../lib/comparison';
+import { nearbyViewAllowed } from '../lib/nearby';
 
 const LAYER_ITEMS: { key: keyof LayerVisibility; labelKey: TranslationKey; swatch: string }[] = [
   { key: 'p1961', labelKey: 'layer1961', swatch: 'bg-blue-500 border-sky-300' },
@@ -30,6 +31,10 @@ export function LayersTab() {
   const setSatelliteOverlay = useAppStore((s) => s.setSatelliteOverlay);
   const layers = useAppStore((s) => s.layers);
   const toggleLayer = useAppStore((s) => s.toggleLayer);
+  const nearby = useAppStore(s => s.nearbyEnabled);
+  const allowed = useAppStore(nearbyViewAllowed);
+  const openNearby = useAppStore(s => s.openNearby);
+  const setNearby = useAppStore(s => s.setNearbyEnabled);
 
   return (
     <div className="space-y-4">
@@ -159,6 +164,18 @@ export function LayersTab() {
         </p>}
       </div>
 
+      <div className="rounded-xl bg-slate-900/70 border border-slate-700/80 px-3 text-xs">
+        <label className="flex items-center justify-between min-h-11 cursor-pointer">
+          {lang === 'he' ? 'מקומות ורחובות בסביבה' : 'Nearby places & streets'}
+          <input type="checkbox" checked={nearby} onChange={event => {
+            if (event.target.checked && allowed) openNearby('tools');
+            else setNearby(event.target.checked);
+          }} />
+        </label>
+        {nearby && allowed && <button type="button" className="min-h-11 underline" onClick={() => openNearby('tools')}>
+          {lang === 'he' ? 'פתיחת מדריך הסביבה' : 'Open Nearby guide'}</button>}
+        {!allowed && <p className="pb-2">{lang === 'he' ? 'התוויות מוסתרות במצב צפייה זה.' : 'Labels are hidden in this view.'}</p>}
+      </div>
       {/* Visibility checkboxes */}
       <div className="space-y-1.5">
         <h3 className="text-xs font-semibold text-slate-200">{t(lang, 'visibilityHeading')}</h3>

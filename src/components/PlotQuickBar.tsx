@@ -32,8 +32,9 @@ export function PlotQuickBar({ p1961, p1960, isMobile }: PlotQuickBarProps) {
   const selectPlot = useAppStore((s) => s.selectPlot);
   const cameraPreset = useAppStore((s) => s.cameraPreset);
   const planMode = useAppStore((s) => s.planMode);
+  const nearbyOpen = useAppStore(s => s.nearbyPanelOpen);
   const setPlanMode = useAppStore((s) => s.setPlanMode);
-  if (chooserOpen || cameraPreset.startsWith('balcony')) return null;
+  if (chooserOpen || cameraPreset.startsWith('balcony') || (isMobile && nearbyOpen)) return null;
 
   const he = lang === 'he';
   const expanded = planMode === 'sheves_2026';

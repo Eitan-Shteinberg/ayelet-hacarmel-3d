@@ -120,6 +120,7 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
   const balcony = useAppStore((s) => s.cameraPreset.startsWith('balcony'));
   const selectedPlot = useAppStore((s) => s.selectedPlot);
   const toolsOpen = useAppStore((s) => s.toolsOpen);
+  const nearbyOpen = useAppStore(s => s.nearbyPanelOpen);
   const provenanceOpen = useAppStore(s => s.provenanceOpen);
   const triggerCameraAction = useAppStore((s) => s.triggerCameraAction);
   const pace = useAppStore(s => s.travelPace);
@@ -132,7 +133,7 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
   const padOpen = openByDevice[device] && !helpOpen && !sheetOpen;
 
   // Hide while first-visit chooser is open, or on mobile while an inspector/tools sheet occupies the lower half
-  if (chooserOpen || provenanceOpen || balcony || (isMobile && sheetOpen)) {
+  if (chooserOpen || provenanceOpen || nearbyOpen || balcony || (isMobile && sheetOpen)) {
     return null;
   }
 

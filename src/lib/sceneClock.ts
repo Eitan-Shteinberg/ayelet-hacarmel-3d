@@ -4,16 +4,17 @@ import { useAppStore } from '../store/useAppStore';
 
 type SceneState = ReturnType<typeof useAppStore.getState>;
 
-export function shareQuery(s: SceneState) {
+export function shareQuery(s: SceneState, includeNearby = false) {
   return encodeUrlState({ lang: s.lang, project: s.activeProject, plot: s.selectedPlot, apt: s.selectedAptId,
     view: s.cameraPreset, terrain: s.terrainMode, style: s.visualStyle, satelliteOverlay: s.satelliteOverlay,
-    plan: s.planMode, season: s.season, hour: s.sunHour, visibilityMode: s.visibilityMode });
+    plan: s.planMode, season: s.season, hour: s.sunHour, visibilityMode: s.visibilityMode,
+    nearbyEnabled: includeNearby && s.nearbyEnabled });
 }
 
 /** Skip all transient playback frames; on pause/selection the settled share URL is written once. */
 export function syncShareUrl(s: SceneState, location: Location, history: History) {
   if (s.chooserOpen || s.sunsetPlayback === 'playing') return;
-  const search = shareQuery(s);
+  const search = shareQuery(s, new URLSearchParams(location.search).get('nearby') === '1');
   if (search !== location.search) history.replaceState(history.state, '', location.pathname + search + location.hash);
 }
 
@@ -29,7 +30,8 @@ export function useSceneClock() {
           s.lang !== prev.lang || s.activeProject !== prev.activeProject || s.selectedPlot !== prev.selectedPlot ||
           s.selectedAptId !== prev.selectedAptId || s.cameraPreset !== prev.cameraPreset || s.terrainMode !== prev.terrainMode ||
           s.visualStyle !== prev.visualStyle || s.satelliteOverlay !== prev.satelliteOverlay ||
-          s.visibilityMode !== prev.visibilityMode || s.planMode !== prev.planMode || s.season !== prev.season || s.sunHour !== prev.sunHour) sync(s);
+          s.visibilityMode !== prev.visibilityMode || s.nearbyEnabled !== prev.nearbyEnabled ||
+          s.planMode !== prev.planMode || s.season !== prev.season || s.sunHour !== prev.sunHour) sync(s);
     });
   }, []);
   useEffect(() => {

@@ -22,6 +22,7 @@ from section_controls import TRACES, section_line
 from terrain_surface import MeshHeights, grid_height
 from worldcover import CREDIT, MAP_URL, S2_URL
 from infrastructure import export_infrastructure, PROVENANCE as INFRA_PROVENANCE
+from wayfinding import export_wayfinding
 from garage_geometry import fit_garage, outside_box, wall_footprint
 from garage_routes import apartment_neighbors, fixture_mask, plan_masks, ShippedGround
 
@@ -1464,6 +1465,7 @@ def main() -> int:
     }
 
     export_infrastructure(OUT_DATA, cells, terrain_meta["coastline_local_en"])
+    export_wayfinding(OUT_DATA, scene_meta, cells)
     # Vegetation and lamp placement need the original building envelopes
     # above. Fit the final garages against the fixtures actually shipped.
     walls = wall_footprint(walls_mesh.to_geometry())

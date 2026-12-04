@@ -3,6 +3,7 @@ import { Check, Compass, Mountain, Navigation, Share2, SlidersHorizontal } from 
 import type { CameraPresetId, ProjectScope } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { LightingPill } from './LightingPill';
+import { nearbyViewAllowed } from '../lib/nearby';
 import './sceneNavigation.css';
 
 interface TopBarProps {
@@ -24,6 +25,10 @@ export function TopBar({ isMobile, onCopyShareUrl }: TopBarProps) {
   const setCameraPreset = useAppStore((s) => s.setCameraPreset);
   const toolsOpen = useAppStore((s) => s.toolsOpen);
   const setToolsOpen = useAppStore((s) => s.setToolsOpen);
+  const nearbyAllowed = useAppStore(nearbyViewAllowed);
+  const nearbyOpen = useAppStore(s => s.nearbyPanelOpen);
+  const openNearby = useAppStore(s => s.openNearby);
+  const closeNearby = useAppStore(s => s.closeNearby);
   const [shareStatus, setShareStatus] = useState<'idle' | 'pending' | 'copied' | 'manual'>('idle');
   const chooserButton = useRef<HTMLButtonElement>(null);
   const wasChooserOpen = useRef(chooserOpen);
@@ -104,7 +109,10 @@ export function TopBar({ isMobile, onCopyShareUrl }: TopBarProps) {
         <div className="scene-nav-row">
           <div className="pointer-events-auto min-w-0 max-w-full"><LightingPill /></div>
           <div className="scene-nav-panel glass-panel">
-            <button type="button" className="scene-control" aria-expanded={toolsOpen}
+            {nearbyAllowed && cameraPreset === 'overview' && <button type="button" id="nearby-open-map"
+              className="scene-control" aria-expanded={nearbyOpen} aria-haspopup="dialog"
+              onClick={() => nearbyOpen ? closeNearby() : openNearby('map')}>{he ? 'בסביבה' : 'Nearby'}</button>}
+            <button type="button" id="scene-tools-toggle" className="scene-control" aria-expanded={toolsOpen}
               aria-label={toolsLabel} title={toolsLabel} onClick={() => setToolsOpen(!toolsOpen)}>
               <SlidersHorizontal aria-hidden="true" size={16} />
               {!isMobile && toolsLabel}
