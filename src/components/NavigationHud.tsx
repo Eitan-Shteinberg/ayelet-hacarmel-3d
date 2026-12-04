@@ -7,12 +7,13 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
   const helpOpen = useAppStore((s) => s.helpOpen);
   const setHelpOpen = useAppStore((s) => s.setHelpOpen);
   const chooserOpen = useAppStore((s) => s.chooserOpen);
+  const balcony = useAppStore((s) => s.cameraPreset.startsWith('balcony'));
   const selectedPlot = useAppStore((s) => s.selectedPlot);
   const toolsOpen = useAppStore((s) => s.toolsOpen);
   const triggerCameraAction = useAppStore((s) => s.triggerCameraAction);
 
   // Hide while first-visit chooser is open, or on mobile while an inspector/tools sheet occupies the lower half
-  if (chooserOpen || (isMobile && (selectedPlot !== null || toolsOpen))) {
+  if (chooserOpen || balcony || (isMobile && (selectedPlot !== null || toolsOpen))) {
     return null;
   }
 

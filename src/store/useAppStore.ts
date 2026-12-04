@@ -13,6 +13,7 @@ import type {
   VisualStyle,
 } from '../types';
 import { decodeUrlState, inferProjectForPlot } from '../lib/geo';
+import { getSeasonSolarPresets, selectedMood, SUNSET_PLAYBACK_MS, MIN_SOLAR_HOUR, MAX_SOLAR_HOUR, type LightingMood } from '../lib/solar';
 
 interface AppState {
   lang: Language;
@@ -36,6 +37,10 @@ interface AppState {
   layers: LayerVisibility;
   season: SeasonId;
   sunHour: number;
+  sunsetPlayback: 'idle' | 'playing' | 'paused';
+  setLightingMood: (mood: LightingMood) => void;
+  toggleSunsetPlayback: () => void;
+  advanceSunsetPlayback: (elapsedMs: number) => void;
   sectionEnabled: boolean;
   sectionId: string;
   sectionZ: number;
@@ -118,6 +123,7 @@ export const useAppStore = create<AppState>((set) => ({
   },
   season: initialUrl.season ?? 'equinox',
   sunHour: initialUrl.hour ?? 15.5,
+  sunsetPlayback: 'idle',
   sectionEnabled: initialUrl.view === 'section',
   sectionId: 'sec-6-6',
   sectionZ: 246.7,
@@ -153,7 +159,9 @@ export const useAppStore = create<AppState>((set) => ({
         cameraSeq: shouldMoveCamera ? s.cameraSeq + 1 : s.cameraSeq,
       };
     }),
-  setChooserOpen: (chooserOpen) => set({ chooserOpen }),
+  setChooserOpen: (chooserOpen) => set(s => ({
+    chooserOpen, sunsetPlayback: chooserOpen && s.sunsetPlayback === 'playing' ? 'paused' : s.sunsetPlayback,
+  })),
   selectPlot: (plot, defaultAptId = null) =>
     set((s) => ({
       chooserOpen: false,
@@ -212,8 +220,26 @@ export const useAppStore = create<AppState>((set) => ({
   setSatelliteOverlay: (satelliteOverlay) => set({ satelliteOverlay, aerialStatus: 'loading' }),
   toggleLayer: (key) =>
     set((s) => ({ layers: { ...s.layers, [key]: !s.layers[key] } })),
-  setSeason: (season) => set({ season }),
-  setSunHour: (sunHour) => set({ sunHour }),
+  setSeason: (season) => set(s => {
+    const mood = selectedMood(s.season, s.sunHour);
+    return { season, sunHour: mood ? getSeasonSolarPresets(season)[mood] : s.sunHour, sunsetPlayback: 'idle' };
+  }),
+  setSunHour: (sunHour) => {
+    if (!Number.isFinite(sunHour)) throw new RangeError('Solar hour must be finite');
+    set({ sunHour: Math.max(MIN_SOLAR_HOUR, Math.min(MAX_SOLAR_HOUR, sunHour)), sunsetPlayback: 'idle' });
+  },
+  setLightingMood: (mood) => set(s => ({ sunHour: getSeasonSolarPresets(s.season)[mood], sunsetPlayback: 'idle' })),
+  toggleSunsetPlayback: () => set(s => {
+    if (s.sunsetPlayback === 'playing') return { sunsetPlayback: 'paused' };
+    const { actualSunset } = getSeasonSolarPresets(s.season);
+    return { sunsetPlayback: 'playing', sunHour: s.sunsetPlayback === 'paused' ? s.sunHour : actualSunset-1.5 };
+  }),
+  advanceSunsetPlayback: (elapsedMs) => set(s => {
+    if (s.sunsetPlayback !== 'playing') return s;
+    const { actualSunset, dusk } = getSeasonSolarPresets(s.season);
+    const hour = s.sunHour + (dusk - (actualSunset-1.5)) * elapsedMs / SUNSET_PLAYBACK_MS;
+    return hour >= dusk - 1e-10 ? { sunHour: dusk, sunsetPlayback: 'idle' } : { sunHour: hour };
+  }),
   setSectionEnabled: (sectionEnabled) =>
     set((s) => ({
       sectionEnabled,

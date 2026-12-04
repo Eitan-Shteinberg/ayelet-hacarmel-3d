@@ -9,6 +9,7 @@ import type {
   TerrainMode,
   VisualStyle,
 } from '../types';
+import { MIN_SOLAR_HOUR, MAX_SOLAR_HOUR } from './solar';
 
 export const ITM_ORIGIN = { E0: 198193.0, N0: 739794.0, Z0: 0.0 } as const;
 export type BoundsEN = [west: number, south: number, east: number, north: number];
@@ -116,7 +117,7 @@ export function decodeUrlState(search: string): ShareableUrlState {
   const hourStr = params.get('hour');
   if (hourStr !== null) {
     const h = Number(hourStr);
-    if (!Number.isNaN(h) && h >= 5 && h <= 20) out.hour = h;
+    if (Number.isFinite(h) && h >= MIN_SOLAR_HOUR && h <= MAX_SOLAR_HOUR) out.hour = h;
   }
   return out;
 }
@@ -132,8 +133,8 @@ export function encodeUrlState(state: ShareableUrlState): string {
   if (state.style && state.style !== 'concept') params.set('style', state.style);
   if (state.plan && state.plan !== 'base_2019') params.set('plan', 'sheves');
   if (state.season && state.season !== 'equinox') params.set('season', state.season);
-  if (state.hour !== undefined && Math.abs(state.hour - 15.5) > 0.05) {
-    params.set('hour', state.hour.toFixed(1));
+  if (state.hour !== undefined && Math.abs(state.hour - 15.5) > 0.00005) {
+    params.set('hour', String(Number(state.hour.toFixed(4))));
   }
   const q = params.toString();
   return q ? `?${q}` : '';

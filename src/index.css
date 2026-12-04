@@ -44,6 +44,28 @@
   padding-top: max(0.5rem, env(safe-area-inset-top));
 }
 
+.lighting-pill { display: inline-flex; align-items: center; flex-shrink: 0; border-radius: 999px; }
+.lighting-trigger, .lighting-choice, .lighting-play {
+  display: inline-flex; align-items: center; justify-content: center; gap: .3rem;
+  min-height: 40px; min-width: 40px; border-radius: .625rem; cursor: pointer;
+  transition: background-color 200ms, color 200ms;
+}
+.lighting-trigger { padding: 0 .45rem; color: var(--color-amber-200); font-size: .75rem; font-weight: 600; white-space: nowrap; }
+.lighting-pill--dock .lighting-trigger { padding: 0; }
+.lighting-menu { position: fixed; z-index: 65; width: min(292px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow: auto; padding: 12px; border-radius: 16px; }
+.lighting-choice { flex-direction: column; gap: 2px; padding: 6px 2px; line-height: 1.15; font-size: .75rem; }
+.lighting-choice bdi { font-size: .625rem; color: var(--color-slate-300); }
+.lighting-choice[aria-pressed="true"], .lighting-trigger[aria-expanded="true"] { background: var(--color-slate-700); color: var(--color-amber-200); }
+.lighting-play { padding-inline: .5rem; color: var(--color-amber-200); font-size: .75rem; }
+.lighting-menu bdi { font-variant-numeric: tabular-nums; }
+@media (hover: hover) {
+  .lighting-trigger:hover, .lighting-choice:hover, .lighting-play:hover { background-color: var(--color-slate-700); }
+}
+.lighting-trigger:focus-visible, .lighting-menu button:focus-visible { outline: 2px solid var(--color-amber-200); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) {
+  .lighting-trigger, .lighting-choice, .lighting-play { transition: none; }
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

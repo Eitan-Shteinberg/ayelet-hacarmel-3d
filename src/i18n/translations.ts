@@ -2,6 +2,12 @@ import type { Language } from '../types';
 
 export const TRANSLATIONS = {
   he: {
+    lightingTitle: 'תאורה מקומית',
+    moodMorning: 'בוקר', moodDay: 'צהריים', moodSunset: 'שקיעה', moodDusk: 'דמדומים',
+    localSunset: 'שעת השקיעה:',
+    sunsetPresetNote: 'אור שקיעה כשהשמש 2.5° מעל האופק. שעת השקיעה עצמה מוצגת בנפרד.',
+    setDaylight: 'מעבר לאור יום', setSunset: 'מעבר לאור שקיעה',
+    playSunset: 'ניגון שקיעה', pauseSunset: 'השהיה', resumeSunset: 'המשך שקיעה',
     appTitle: 'איילת הכרמל • 1961 / 1960',
     appSubtitle: 'טירת כרמל • מתחמים 71087 ו־71088 • תב״ע 355-0578310',
     langSwitch: 'EN',
@@ -153,6 +159,12 @@ export const TRANSLATIONS = {
     linkCopied: 'הקישור הועתק!',
   },
   en: {
+    lightingTitle: 'Local lighting',
+    moodMorning: 'Morning', moodDay: 'Day', moodSunset: 'Sunset', moodDusk: 'Dusk',
+    localSunset: 'Sunset at',
+    sunsetPresetNote: 'Sunset light with the sun 2.5° above the horizon. The actual sunset time is shown separately.',
+    setDaylight: 'Switch to daylight', setSunset: 'Switch to sunset light',
+    playSunset: 'Play sunset', pauseSunset: 'Pause sunset', resumeSunset: 'Resume sunset',
     appTitle: 'Ayelet HaCarmel • 1961 / 1960',
     appSubtitle: 'Tirat Carmel • Complexes 71087 & 71088 • Plan 355-0578310',
     langSwitch: 'עב',

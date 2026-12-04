@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useState, type MutableRefObject } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useState, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
-import { Environment, Lightformer, Sky } from '@react-three/drei';
+import { Environment, Lightformer } from '@react-three/drei';
 import type {
   OsmBuildingInstance,
   Project1961Data,
@@ -9,7 +9,7 @@ import type {
   TreeTuple,
 } from '../types';
 import { useAppStore } from '../store/useAppStore';
-import { computeSolarPosition } from '../lib/solar';
+import { computeSolarPosition, type SolarPosition3D } from '../lib/solar';
 import { fitSunShadow, shadowReceivers } from '../lib/shadow';
 import { TerrainLayer } from './TerrainLayer';
 import { Project1961Buildings } from './Project1961Buildings';
@@ -17,6 +17,7 @@ import { ContextLayers } from './ContextLayers';
 import { CameraRig } from './CameraRig';
 import { SightlineAnalyzer } from './SightlineAnalyzer';
 import { Occluders } from './Occluders';
+import { SolarAtmosphere, solarFogRange } from './SolarAtmosphere';
 import { t } from '../i18n/translations';
 
 interface SceneCanvasProps {
@@ -30,49 +31,35 @@ interface SceneCanvasProps {
   isMobile: boolean;
 }
 
-function NightSkyDome({ topColor, horizonColor }: { topColor: string; horizonColor: string }) {
-  const mat = useMemo(() => {
-    return new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      uniforms: {
-        uTop: { value: new THREE.Color(topColor) },
-        uHorizon: { value: new THREE.Color(horizonColor) },
-      },
-      vertexShader: `
-        varying vec3 vWorldPos;
-        void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
-        }
-      `,
-      fragmentShader: `
-        uniform vec3 uTop;
-        uniform vec3 uHorizon;
-        varying vec3 vWorldPos;
-        void main() {
-          float h = normalize(vWorldPos).y;
-          float t = pow(clamp(h * 1.6, 0.0, 1.0), 0.55);
-          gl_FragColor = vec4(mix(uHorizon, uTop, t), 1.0);
-        }
-      `,
-    });
-  }, []);
+const BOUNCE = {
+  day:      { sky: '#b3d6fd', horizon: '#fff2db', sea: '#a9cee7', land: '#ac9e84', key: 2.4 },
+  golden:   { sky: '#a8bedf', horizon: '#ffd1a0', sea: '#94b8d2', land: '#aa9373', key: 1.9 },
+  sunset:   { sky: '#8797be', horizon: '#ffac79', sea: '#888ba3', land: '#96795e', key: 1.2 },
+  twilight: { sky: '#68799e', horizon: '#ac8096', sea: '#566789', land: '#615861', key: 0 },
+};
 
-  useEffect(() => {
-    mat.uniforms.uTop.value.set(topColor);
-    mat.uniforms.uHorizon.value.set(horizonColor);
-  }, [mat, topColor, horizonColor]);
-
-  useEffect(() => () => mat.dispose(), [mat]);
-
+// Drei captures six faces whenever its children change, even with frames={1}.
+// Only recapture these broad reflection sources on a phase or sector crossing.
+const PhaseEnvironment = memo(function PhaseEnvironment({ phase, sector, band }: {
+  phase: SolarPosition3D['phase']; sector: number; band: number;
+}) {
+  const fill = BOUNCE[phase];
+  const az = sector * Math.PI / 4, alt = band * Math.PI / 12;
   return (
-    <mesh material={mat} scale={[16000, 16000, 16000]}>
-      <sphereGeometry args={[1, 24, 16]} />
-    </mesh>
+    <Environment resolution={64} frames={1} environmentIntensity={0.64}>
+      <Lightformer form="circle" intensity={1.6} color={fill.sky}
+        position={[0, 12, 0]} rotation={[Math.PI / 2, 0, 0]} scale={32} />
+      {/* A fresh target on each sector change makes Drei re-aim the panel after the move. */}
+      {fill.key > 0 && band >= 0 && <Lightformer form="rect" target={[0, 0, 0]} intensity={fill.key} color={fill.horizon}
+        position={[11 * Math.sin(az) * Math.cos(alt), 11 * Math.sin(alt), -11 * Math.cos(az) * Math.cos(alt)]}
+        scale={[8.5, 4, 1]} />}
+      <Lightformer form="rect" intensity={0.9} color={fill.sea}
+        position={[-14, 3, 0]} rotation={[0, Math.PI / 2, 0]} scale={[30, 8, 1]} />
+      <Lightformer form="rect" intensity={0.55} color={fill.land}
+        position={[0, -8, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[32, 32, 1]} />
+    </Environment>
   );
-}
+});
 
 function SectionPlaneMarker({ z3js, slope, visible }: { z3js: number; slope: number; visible: boolean }) {
   if (!visible) return null;
@@ -90,7 +77,7 @@ function SectionPlaneMarker({ z3js, slope, visible }: { z3js: number; slope: num
   );
 }
 
-export function SceneCanvas({
+function SceneContents({
   meta,
   p1961,
   p1960,
@@ -108,10 +95,9 @@ export function SceneCanvas({
   const sectionZ = useAppStore((s) => s.sectionZ);
   const sectionId = useAppStore((s) => s.sectionId);
   const slope = meta.sections.find(s => s.id === sectionId)?.north_per_east ?? 0;
-  const lang = useAppStore((s) => s.lang);
-  const [contextLost, setContextLost] = useState(false);
-
   const solar = useMemo(() => computeSolarPosition(season, sunHour, 900), [season, sunHour]);
+  const [fogNear, fogFar] = solarFogRange(solar.sunsetFactor);
+  const direct = THREE.MathUtils.smoothstep(solar.direction[1], 0, 0.012) * solar.sunIntensity;
   const shadowMapSize = isMobile ? 1024 : 2048;
   const receivers = useMemo(() => {
     const plots = scope === 'both' ? combinedProjects.plots : scope === '1960' ? p1960.plots : p1961.plots;
@@ -150,6 +136,43 @@ export function SceneCanvas({
     [sectionEnabled, clipPlane]
   );
 
+  return (
+    <>
+      <SolarAtmosphere solar={solar} />
+      <fog attach="fog" args={[0xffffff]} color={solar.skyHorizonColor} near={fogNear} far={fogFar} />
+      <PhaseEnvironment phase={solar.phase}
+        sector={solar.phase === 'twilight' ? 0 : Math.round(solar.azimuthCompassDeg / 45) % 8}
+        band={solar.phase === 'twilight' || solar.direction[1] <= 0 ? -1 : Math.round(solar.altitudeDeg / 15)} />
+
+      {/* SunCalc directional sunlight with calibrated shadow frustum & crisp normalBias */}
+      <hemisphereLight color={solar.skyHorizonColor} groundColor="#7a755e" intensity={solar.ambientIntensity} />
+      <primitive object={lightTarget} />
+      <primitive object={light} color={solar.sunColor} intensity={direct * 1.15} castShadow={direct > 0} />
+
+      <Occluders>
+        <Project1961Buildings data={p1961} variant="1961" clippingPlanes={clippingPlanes} duskFactor={solar.duskFactor} />
+        <Project1961Buildings data={p1960} variant="1960" clippingPlanes={clippingPlanes} duskFactor={solar.duskFactor} />
+        <TerrainLayer terrain={meta.terrain} clippingPlanes={clippingPlanes} solar={solar} />
+        <ContextLayers
+          solarAltitude={solar.altitudeDeg}
+          osmBuildings={osmBuildings}
+          trees={trees}
+          badges={meta.plot_badges}
+          badgeElMapRef={badgeElMapRef}
+          clippingPlanes={clippingPlanes}
+        />
+        <SightlineAnalyzer p1961={combinedProjects} coast={meta.terrain.coastline_local_en} />
+      </Occluders>
+
+      <SectionPlaneMarker z3js={sectionZ} slope={slope} visible={sectionEnabled} />
+      <CameraRig meta={meta} p1961={combinedProjects} />
+    </>
+  );
+}
+
+export function SceneCanvas(props: SceneCanvasProps) {
+  const lang = useAppStore((s) => s.lang);
+  const [contextLost, setContextLost] = useState(false);
   if (contextLost) {
     return (
       <div className="w-full h-full flex flex-col items-center justify-center bg-slate-950 text-slate-200 p-6 text-center gap-4">
@@ -164,18 +187,16 @@ export function SceneCanvas({
       </div>
     );
   }
-
   return (
     <Canvas
       shadows
-      dpr={isMobile ? [1, 1.5] : [1, 2]}
+      dpr={props.isMobile ? [1, 1.5] : [1, 2]}
       camera={{ fov: 46, near: 0.6, far: 25000, position: [-340, 185, 145] }}
       gl={{
         antialias: true,
         localClippingEnabled: true,
-        powerPreference: isMobile ? 'default' : 'high-performance',
+        powerPreference: props.isMobile ? 'default' : 'high-performance',
         toneMapping: THREE.ACESFilmicToneMapping,
-        toneMappingExposure: 1.02,
       }}
       onCreated={({ gl }) => {
         const canvas = gl.domElement;
@@ -186,86 +207,7 @@ export function SceneCanvas({
       }}
       className="w-full h-full block touch-none"
     >
-      {/* Physical Rayleigh/Mie Atmospheric Sky synced live to Tirat Carmel solar vector */}
-      {solar.isDaylight ? (
-        <Sky
-          distance={20000}
-          sunPosition={solar.position}
-          turbidity={4.2}
-          rayleigh={1.15}
-          mieCoefficient={0.0045}
-          mieDirectionalG={0.82}
-        />
-      ) : (
-        <NightSkyDome topColor={solar.skyTopColor} horizonColor={solar.skyHorizonColor} />
-      )}
-      <fog attach="fog" args={[solar.skyHorizonColor, 2000, 10500]} />
-
-      {/* Procedural Sky + Mediterranean Ground Bounce IBL for realistic window, glass rail & aluminum reflections */}
-      <Environment resolution={128} frames={1} environmentIntensity={solar.isDaylight ? 0.55 : 0.18}>
-        <Lightformer
-          form="ring"
-          intensity={1.6}
-          color={solar.skyTopColor}
-          position={[0, 12, 0]}
-          rotation={[Math.PI / 2, 0, 0]}
-          scale={24}
-        />
-        <Lightformer
-          form="circle"
-          intensity={3.5}
-          color={solar.sunColor}
-          position={[solar.direction[0] * 14, Math.max(2, solar.direction[1] * 14), solar.direction[2] * 14]}
-          scale={5}
-        />
-        <Lightformer
-          form="rect"
-          intensity={0.9}
-          color="#b9d6ee"
-          position={[-14, 3, 0]}
-          rotation={[0, Math.PI / 2, 0]}
-          scale={[30, 8, 1]}
-        />
-        <Lightformer
-          form="rect"
-          intensity={0.55}
-          color="#a3987e"
-          position={[0, -8, 0]}
-          rotation={[-Math.PI / 2, 0, 0]}
-          scale={[32, 32, 1]}
-        />
-      </Environment>
-
-      {/* SunCalc directional sunlight with calibrated shadow frustum & crisp normalBias */}
-      <hemisphereLight
-        args={[solar.skyHorizonColor, '#7a755e', solar.ambientIntensity]}
-      />
-      <primitive object={lightTarget} />
-      <primitive object={light} color={solar.sunColor} intensity={solar.sunIntensity * 1.15} castShadow={solar.isDaylight} />
-
-      <Occluders>
-        <Project1961Buildings data={p1961} variant="1961" clippingPlanes={clippingPlanes} />
-        <Project1961Buildings data={p1960} variant="1960" clippingPlanes={clippingPlanes} />
-        <TerrainLayer
-          terrain={meta.terrain}
-          clippingPlanes={clippingPlanes}
-          sunDirection={solar.direction}
-          sunColor={solar.sunColor}
-          skyHorizonColor={solar.skyHorizonColor}
-        />
-        <ContextLayers
-          solarAltitude={solar.altitudeDeg}
-          osmBuildings={osmBuildings}
-          trees={trees}
-          badges={meta.plot_badges}
-          badgeElMapRef={badgeElMapRef}
-          clippingPlanes={clippingPlanes}
-        />
-        <SightlineAnalyzer p1961={combinedProjects} coast={meta.terrain.coastline_local_en} />
-      </Occluders>
-
-      <SectionPlaneMarker z3js={sectionZ} slope={slope} visible={sectionEnabled} />
-      <CameraRig meta={meta} p1961={combinedProjects} />
+      <SceneContents {...props} />
     </Canvas>
   );
 }

@@ -2,7 +2,7 @@ import { Scissors, Sun } from 'lucide-react';
 import type { SceneMetadata, SeasonId, SectionProfile } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { t } from '../i18n/translations';
-import { computeSolarPosition, formatHour } from '../lib/solar';
+import { computeSolarPosition, formatHour, MIN_SOLAR_HOUR, MAX_SOLAR_HOUR } from '../lib/solar';
 
 interface AnalysisTabProps {
   meta: SceneMetadata;
@@ -137,7 +137,7 @@ export function AnalysisTab({ meta }: AnalysisTabProps) {
             <Sun className="w-4 h-4 text-amber-400" />
             <span>{t(lang, 'sunHeading')}</span>
           </span>
-          <span className="text-xs font-mono font-bold text-amber-300">{formatHour(sunHour)}</span>
+          <bdi dir="ltr" className="text-xs font-mono font-bold text-amber-300">{formatHour(sunHour)}</bdi>
         </div>
 
         <div className="grid grid-cols-3 gap-1">
@@ -160,26 +160,26 @@ export function AnalysisTab({ meta }: AnalysisTabProps) {
         <div className="space-y-1">
           <input
             type="range"
-            min={6}
-            max={19}
-            step={0.25}
+            min={MIN_SOLAR_HOUR}
+            max={MAX_SOLAR_HOUR}
+            step={1/60}
+            dir="ltr"
             value={sunHour}
             onChange={(e) => setSunHour(Number(e.target.value))}
             aria-label={t(lang, 'timeOfDay')}
             className="w-full accent-amber-400 cursor-pointer"
           />
-          <div className="flex justify-between text-[10px] text-slate-400 font-mono">
-            <span>06:00</span>
-            <span>12:00</span>
-            <span>19:00</span>
+          <div dir="ltr" className="flex justify-between text-[10px] text-slate-400 font-mono">
+            <span>{formatHour(MIN_SOLAR_HOUR)}</span>
+            <span>{formatHour(MAX_SOLAR_HOUR)}</span>
           </div>
         </div>
 
         <div className="flex justify-between text-[11px] text-slate-300 bg-slate-950/70 rounded-lg px-2.5 py-1.5">
           <span>{t(lang, 'sunAltAz')}</span>
-          <span className="font-mono text-amber-200">
-            {solar.altitudeDeg}° / {solar.azimuthCompassDeg}°
-          </span>
+          <bdi dir="ltr" className="font-mono text-amber-200">
+            {solar.altitudeDeg.toFixed(1)}° / {solar.azimuthCompassDeg.toFixed(1)}°
+          </bdi>
         </div>
       </div>
 

@@ -21,7 +21,7 @@ export function ToolsDrawer({ meta, isMobile }: ToolsDrawerProps) {
   const setToolsTab = useAppStore((s) => s.setToolsTab);
   const setProvenanceOpen = useAppStore((s) => s.setProvenanceOpen);
 
-  if (!toolsOpen) return null;
+  if (!toolsOpen || cameraPreset.startsWith('balcony')) return null;
 
   const isHe = lang === 'he';
   const view3d: CameraPresetId =

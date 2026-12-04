@@ -1,0 +1,71 @@
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, expect, it, vi } from 'vitest';
+import { getSeasonSolarPresets, SUNSET_PLAYBACK_MS } from './solar';
+import { useSceneClock } from './sceneClock';
+import { useAppStore } from '../store/useAppStore';
+
+function Clock() { useSceneClock(); return null; }
+const initial = useAppStore.getState();
+afterEach(() => {
+  vi.restoreAllMocks(); vi.unstubAllGlobals();
+  useAppStore.setState(initial);
+  window.history.replaceState(null, '', '/');
+});
+
+it('plays once in twelve seconds, pauses/resumes without a jump, and only shares settled times', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  let now = 0, seq = 0;
+  const frames = new Map<number, FrameRequestCallback>();
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { frames.set(++seq, cb); return seq; });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
+  const run = (ms: number) => act(() => {
+    const end = now + ms;
+    while (now < end) {
+      now += 50;
+      const callbacks = [...frames.values()];
+      frames.clear();
+      callbacks.forEach(cb => cb(now));
+    }
+  });
+  const get = useAppStore.getState;
+  useAppStore.setState({ chooserOpen: false, season: 'summer' });
+  const clock = createRoot(document.createElement('div'));
+  try {
+    act(() => clock.render(<Clock />));
+    const writes = vi.spyOn(window.history, 'replaceState');
+    act(() => get().toggleSunsetPlayback());
+    const start = get().sunHour;
+    run(SUNSET_PLAYBACK_MS/2);
+    const mid = get().sunHour;
+    expect(mid).toBeGreaterThan(start);
+    expect(writes).not.toHaveBeenCalled();
+    act(() => get().toggleSunsetPlayback());
+    expect(writes).toHaveBeenCalledTimes(1);
+    expect(Number(new URLSearchParams(location.search).get('hour'))).toBeCloseTo(mid, 4);
+    run(500);
+    expect(get().sunHour).toBe(mid);
+    act(() => get().toggleSunsetPlayback());
+    expect(get().sunHour).toBe(mid);
+    run(SUNSET_PLAYBACK_MS/2);
+    expect(get().sunsetPlayback).toBe('idle');
+    expect(get().sunHour).toBe(getSeasonSolarPresets('summer').dusk);
+    expect(frames.size).toBe(0);
+    expect(writes).toHaveBeenCalledTimes(2);
+    expect(Number(new URLSearchParams(location.search).get('hour'))).toBeGreaterThan(20);
+  } finally { act(() => clock.unmount()); }
+});
+
+it('manual changes stop the sweep, and changing seasons keeps a selected sunset anchored to the sky', () => {
+  const get = useAppStore.getState;
+  get().toggleSunsetPlayback();
+  get().setLightingMood('sunset');
+  expect(get().sunsetPlayback).toBe('idle');
+  get().setSeason('winter');
+  expect(get().sunHour).toBe(getSeasonSolarPresets('winter').sunset);
+  get().toggleSunsetPlayback();
+  get().setSunHour(15.75);
+  get().advanceSunsetPlayback(1000);
+  expect(get().sunHour).toBe(15.75);
+});

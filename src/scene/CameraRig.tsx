@@ -5,6 +5,7 @@ import { OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { Project1961Data, SceneMetadata } from '../types';
 import { useAppStore } from '../store/useAppStore';
+import { adjacentBalconySlot } from '../lib/balcony';
 
 interface CameraRigProps {
   meta: SceneMetadata;
@@ -177,13 +178,9 @@ export function CameraRig({ meta, p1961 }: CameraRigProps) {
       if (!plot) return;
       const curApt = plot.apartments.find((a) => a.id === state.selectedAptId) ?? plot.apartments[0];
       if (!curApt) return;
-      const stack = plot.apartments
-        .filter((a) => a.building === curApt.building && a.wing === curApt.wing)
-        .sort((a, b) => a.floor - b.floor);
-      const idx = stack.findIndex((a) => a.id === curApt.id);
-      const next = stack[idx + delta];
+      const next = adjacentBalconySlot(plot.apartments, curApt, delta);
       if (next) {
-        state.selectApt(next.id, state.cameraPreset.startsWith('balcony'));
+        state.selectApt(next.id, false);
       }
     };
 

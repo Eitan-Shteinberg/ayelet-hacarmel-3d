@@ -1,133 +1,155 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { SEA_SURFACE_Y, type Coast } from '../lib/coast';
+import type { SolarPosition3D } from '../lib/solar';
+import { SKY_GRADIENT, setSolarUniforms, solarFogRange, solarUniforms } from './SolarAtmosphere';
 
-interface MediterraneanSeaProps {
-  sunDirection: [number, number, number];
-  sunColor: string;
-  skyHorizonColor: string;
-  coast: Coast;
-}
+const fragmentShader = /* glsl */`
+  ${SKY_GRADIENT}
+  uniform float uTime;
+  uniform vec2 uFogRange;
+  uniform vec3 uChart; // western regional boundary, southern and northern chart limits
+  varying float vOffshore;
+  varying vec3 vWorldPos;
 
-export function MediterraneanSea({
-  sunDirection,
-  sunColor,
-  skyHorizonColor,
-  coast,
-}: MediterraneanSeaProps) {
+  // Phase is in radians. A balcony pixel may cover metres across a swell
+  // but tens of metres along it; filter each heading, not just camera range.
+  float filteredCos(float phase) {
+    return cos(phase) * (1.0 - smoothstep(0.7, 3.14, fwidth(phase)));
+  }
+  vec3 waveNormal(vec2 p, float dist) {
+    float t = uTime;
+    vec2 sea = p + 15.0 * sin(vec2(dot(p, vec2(0.003, 0.006)) + t * 0.09,
+                                   dot(p, vec2(0.005, -0.003)) - t * 0.08));
+    float a = dot(sea, vec2(0.020, 0.010)) - t * 0.55;
+    float b = dot(sea, vec2(0.008, -0.030)) - t * 0.42;
+    vec2 slope = vec2(0.042, 0.021) * filteredCos(a) + vec2(0.011, -0.041) * filteredCos(b);
+    slope *= 1.0 - smoothstep(5200.0, 11000.0, dist);
+    vec2 chop = sea + 3.4 * vec2(sin(b), sin(a));
+    float c = dot(chop, vec2(0.11, 0.065)) - t * 1.06;
+    float d = dot(chop, vec2(0.037, -0.16)) + t * 0.93;
+    float chopRange = 1.0 - smoothstep(2600.0, 7800.0, dist);
+    slope += chopRange * (vec2(0.059, 0.035) * filteredCos(c) + vec2(0.010, -0.043) * filteredCos(d));
+    vec2 ripple = chop + 0.48 * vec2(sin(c), sin(d));
+    float rippleRange = 1.0 - smoothstep(700.0, 3400.0, dist);
+    slope += rippleRange * (vec2(0.037, -0.022) * filteredCos(dot(ripple, vec2(0.92, -0.55)) + t * 1.7)
+                          + vec2(0.013, 0.041) * filteredCos(dot(ripple, vec2(0.41, 1.28)) - t * 2.2));
+    return normalize(vec3(-slope.x, 1.0, -slope.y));
+  }
+
+  float foamCrest(float cycles) {
+    float footprint = fwidth(cycles);
+    float aa = clamp(0.5 * footprint, 0.013, 0.25);
+    float offset = abs(fract(cycles + 0.5) - 0.5);
+    float crest = 1.0 - smoothstep(0.075 - aa, 0.075 + aa, offset);
+    return mix(crest, 0.15, smoothstep(0.22, 0.70, footprint));
+  }
+  void main() {
+    vec3 eye = cameraPosition - vWorldPos;
+    float dist = length(eye);
+    vec3 V = eye / max(dist, 0.001), N = waveNormal(vWorldPos.xz, dist);
+    vec3 R = reflect(-V, N);
+    float metres = max(0.0, vOffshore);
+    vec3 water = mix(vec3(0.040, 0.37, 0.34), vec3(0.012, 0.071, 0.195), smoothstep(24.0, 220.0, metres));
+    water = mix(vec3(0.29, 0.46, 0.32), water, smoothstep(0.0, 39.0, metres));
+    float direct = smoothstep(0.0, 0.012, uSun.y);
+    water *= mix(1.0, 0.06, uDusk) * (0.72 + 0.28 * max(dot(N, uSun), 0.0) * direct);
+
+    float fresnel = 0.025 + 0.82 * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0);
+    vec3 reflectedSky = mix(skyGradient(R), uTop, 0.24);
+    vec3 col = mix(water, reflectedSky * 0.76, fresnel);
+
+    // Unresolved facets give a broad sheen; resolved normals put pin glints
+    // inside it. Both point at the same light as the dome and the shadows.
+    float aligned = clamp(dot(R, uSun), 0.0, 1.0);
+    float sheen = pow(aligned, mix(95.0, 49.0, uSunset));
+    vec3 halfSun = V + uSun;
+    float facet = clamp(dot(N, halfSun) / max(length(halfSun), 0.0001), 0.0, 1.0);
+    float pin = pow(facet, mix(380.0, 580.0, uSunset));
+    col += uSunColor * direct * (mix(0.11, 0.32, uSunset) * sheen + 1.65 * pin);
+
+    // Interleaved breakers thin from the strand to 55 m offshore. Blend
+    // sub-pixel crests to their mean coverage instead of sparkling on/off.
+    float z = vWorldPos.z, t = uTime;
+    float wash = metres + 3.8 * sin(z * 0.038 - t * 0.19) + 1.4 * sin(z * 0.094 + t * 0.27);
+    float rings = foamCrest(wash / 16.0 + t * 0.095) + 0.46 * foamCrest(wash / 26.0 + t * 0.072);
+    float lace = 0.55 + 0.24 * filteredCos(z * 0.11 + wash * 0.21) + 0.16 * filteredCos(z * 0.42 - wash * 0.34 + t);
+    float foam = (1.0 - smoothstep(5.0, 55.0, metres)) * (0.10 + rings * lace);
+    vec3 whitewater = mix(uHorizon * 0.75 + vec3(0.28), uHorizon * 0.65, uDusk);
+    col = mix(col, whitewater, clamp(foam, 0.0, 0.83));
+
+    float haze = smoothstep(uFogRange.x, uFogRange.y, dist);
+    float north = -vWorldPos.z;
+    float chartMargin = min(north - uChart.y, uChart.z - north);
+    float offshoreMargin = uChart.x - vWorldPos.x;
+    float coverage = smoothstep(0.0, 220.0, max(chartMargin, offshoreMargin));
+    col = mix(skyGradient(-V), col, coverage * (1.0 - haze));
+    gl_FragColor = vec4(col, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+export function MediterraneanSea({ solar, coast, regionalWest }: {
+  solar: SolarPosition3D; coast: Coast; regionalWest: number;
+}) {
+  const chart = useMemo(() => new THREE.Vector3(regionalWest, coast[0]?.[1] ?? 0, coast.at(-1)?.[1] ?? 0),
+    [regionalWest, coast]);
   const geometry = useMemo(() => {
     const positions: number[] = [], depths: number[] = [], indices: number[] = [];
-    for (const [x, n] of coast) {
-      const i = depths.length;
-      positions.push(-12000, SEA_SURFACE_Y, -n, x, SEA_SURFACE_Y, -n);
-      depths.push(x + 12000, 0);
-      if (i > 0) indices.push(i-2, i-1, i+1, i-2, i+1, i);
+    const addRow = (n: number, shore?: number) => {
+      const start = depths.length;
+      const xs = shore === undefined ? [-12000, chart.x] : [-12000, chart.x, shore];
+      for (const x of xs) {
+        positions.push(x, SEA_SURFACE_Y, -n);
+        depths.push(shore === undefined ? 1000 : shore - x);
+      }
+      return start;
+    };
+    const stitch = (a: number, b: number, spans: number) => {
+      for (let i = 0; i < spans; i++) indices.push(a+i, a+i+1, b+i+1, a+i, b+i+1, b+i);
+    };
+    if (coast.length >= 2) {
+      // Outside the surveyed N/S range only draw offshore background WEST
+      // of the regional rectangle. No new coastline, swash, or sightline target.
+      let prev = addRow(chart.y - 12000);
+      coast.forEach(([x, n], i) => {
+        const row = addRow(n, x);
+        stitch(prev, row, i === 0 ? 1 : 2);
+        prev = row;
+      });
+      stitch(prev, addRow(chart.z + 12000), 1);
     }
     const geo = new THREE.BufferGeometry();
     geo.setIndex(indices);
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geo.setAttribute('offshore', new THREE.Float32BufferAttribute(depths, 1));
     return geo;
-  }, [coast]);
+  }, [chart, coast]);
+  const uniforms = useMemo(() => ({
+    ...solarUniforms(), uTime: { value: 0 }, uFogRange: { value: new THREE.Vector2() }, uChart: { value: chart },
+  }), [chart]);
+  const material = useMemo(() => new THREE.ShaderMaterial({
+    uniforms, fragmentShader,
+    vertexShader: /* glsl */`
+      attribute float offshore;
+      varying float vOffshore;
+      varying vec3 vWorldPos;
+      void main() {
+        vOffshore = offshore;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+  }), [uniforms]);
+  useLayoutEffect(() => {
+    setSolarUniforms(uniforms, solar);
+    uniforms.uFogRange.value.set(...solarFogRange(solar.sunsetFactor));
+  }, [uniforms, solar]);
   useEffect(() => () => geometry.dispose(), [geometry]);
-  const material = useMemo(() => {
-    return new THREE.ShaderMaterial({
-      uniforms: {
-        uTime: { value: 0 },
-        uSunDir: { value: new THREE.Vector3(...sunDirection).normalize() },
-        uSunColor: { value: new THREE.Color(sunColor) },
-        uSkyColor: { value: new THREE.Color(skyHorizonColor) },
-      },
-      vertexShader: `
-        attribute float offshore;
-        varying float vOffshore;
-        varying vec3 vWorldPos;
-        void main() {
-          vOffshore = offshore;
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
-        }
-      `,
-      fragmentShader: `
-        uniform float uTime;
-        uniform vec3 uSunDir;
-        uniform vec3 uSunColor;
-        uniform vec3 uSkyColor;
-        varying float vOffshore;
-        varying vec3 vWorldPos;
-
-        // Fast smooth multi-directional wave height derivative for Mediterranean ripples
-        vec3 waveNormal(vec2 p, float t) {
-          float w1 = sin(p.x * 0.042 + p.y * 0.018 + t * 0.85);
-          float w2 = sin(p.x * 0.025 - p.y * 0.055 + t * 0.65);
-          float w3 = cos(p.x * 0.095 + p.y * 0.072 - t * 1.15) * 0.5;
-          float dx = cos(p.x * 0.042 + p.y * 0.018 + t * 0.85) * 0.035
-                   + cos(p.x * 0.025 - p.y * 0.055 + t * 0.65) * 0.022
-                   - sin(p.x * 0.095 + p.y * 0.072 - t * 1.15) * 0.028;
-          float dz = cos(p.x * 0.042 + p.y * 0.018 + t * 0.85) * 0.016
-                   - cos(p.x * 0.025 - p.y * 0.055 + t * 0.65) * 0.036
-                   - sin(p.x * 0.095 + p.y * 0.072 - t * 1.15) * 0.020;
-          return normalize(vec3(-dx * 1.4, 1.0, -dz * 1.4));
-        }
-
-        void main() {
-          vec3 V = normalize(cameraPosition - vWorldPos);
-          vec3 N = waveNormal(vWorldPos.xz, uTime);
-
-          float coastT = 1.0 - smoothstep(0.0, 700.0, vOffshore);
-          vec3 deepBlue = vec3(0.055, 0.225, 0.395);
-          vec3 shallowTurquoise = vec3(0.11, 0.45, 0.56);
-          vec3 waterBase = mix(deepBlue, shallowTurquoise, coastT * 0.85);
-
-          // Fresnel sky reflection
-          float ndv = clamp(dot(N, V), 0.0, 1.0);
-          float fresnel = 0.06 + 0.88 * pow(1.0 - ndv, 4.0);
-          vec3 skyRefl = mix(uSkyColor * 0.88, vec3(0.45, 0.72, 0.96), 0.35);
-
-          // Diffuse sun illumination
-          float ndl = clamp(dot(N, normalize(uSunDir)), 0.15, 1.0);
-          vec3 col = mix(waterBase * (0.55 + 0.55 * ndl), skyRefl, fresnel);
-
-          // Sparkling sun specular glitter path on the Mediterranean
-          vec3 H = normalize(normalize(uSunDir) + V);
-          float specBroad = pow(max(dot(N, H), 0.0), 48.0) * 0.35;
-          float specSharp = pow(max(dot(N, H), 0.0), 320.0) * 1.45;
-          col += uSunColor * (specBroad + specSharp);
-
-          // Gentle coastal foam whisper right along shoreline
-          float foamBand = (1.0 - smoothstep(0.0, 6.0, vOffshore)) * (0.45 + 0.55 * sin(vWorldPos.z * 0.04 + uTime * 1.1));
-          col = mix(col, vec3(0.92, 0.96, 0.98), clamp(foamBand * 0.32, 0.0, 0.35));
-
-          // Soft atmospheric horizon haze blend in distance
-          float dist = length(cameraPosition - vWorldPos);
-          float fogFactor = smoothstep(2200.0, 10500.0, dist);
-          col = mix(col, uSkyColor, fogFactor * 0.82);
-
-          gl_FragColor = vec4(col, 1.0);
-        }
-      `,
-    });
-  }, []);
-
-  useEffect(() => {
-    material.uniforms.uSunDir.value.set(...sunDirection).normalize();
-    material.uniforms.uSunColor.value.set(sunColor);
-    material.uniforms.uSkyColor.value.set(skyHorizonColor);
-  }, [material, sunDirection, sunColor, skyHorizonColor]);
-
   useEffect(() => () => material.dispose(), [material]);
-
-  useFrame((_, delta) => {
-    material.uniforms.uTime.value += Math.min(delta, 0.05);
-  });
-
-  return (
-    <mesh
-      name="mediterranean-sea"
-      geometry={geometry}
-      material={material}
-    />
-  );
+  useFrame((_, delta) => { uniforms.uTime.value += Math.min(delta, 0.05); });
+  return <mesh name="mediterranean-sea" geometry={geometry} material={material} />;
 }

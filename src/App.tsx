@@ -8,7 +8,8 @@ import type {
 } from './types';
 import { useAppStore } from './store/useAppStore';
 import { t } from './i18n/translations';
-import { encodeUrlState, resolveActiveProject1961 } from './lib/geo';
+import { resolveActiveProject1961 } from './lib/geo';
+import { shareQuery, useSceneClock } from './lib/sceneClock';
 import { SceneCanvas } from './scene/SceneCanvas';
 import { TopBar } from './components/TopBar';
 import { WelcomeChooser } from './components/WelcomeChooser';
@@ -38,17 +39,9 @@ function useIsMobile() {
 
 export function App() {
   const isMobile = useIsMobile();
+  useSceneClock();
   const lang = useAppStore((s) => s.lang);
-  const activeProject = useAppStore((s) => s.activeProject);
-  const chooserOpen = useAppStore((s) => s.chooserOpen);
-  const selectedPlot = useAppStore((s) => s.selectedPlot);
-  const selectedAptId = useAppStore((s) => s.selectedAptId);
-  const cameraPreset = useAppStore((s) => s.cameraPreset);
-  const terrainMode = useAppStore((s) => s.terrainMode);
-  const visualStyle = useAppStore((s) => s.visualStyle);
   const planMode = useAppStore((s) => s.planMode);
-  const season = useAppStore((s) => s.season);
-  const sunHour = useAppStore((s) => s.sunHour);
 
   const [meta, setMeta] = useState<SceneMetadata | null>(null);
   const [p1961, setP1961] = useState<Project1961Data | null>(null);
@@ -108,37 +101,6 @@ export function App() {
     };
   }, []);
 
-  useEffect(() => {
-    // Keep clean root URL while welcome chooser is still open so refreshing still shows the chooser cleanly
-    if (chooserOpen) return;
-    const query = encodeUrlState({
-      lang,
-      project: activeProject,
-      plot: selectedPlot,
-      apt: selectedAptId,
-      view: cameraPreset,
-      terrain: terrainMode,
-      style: visualStyle,
-      plan: planMode,
-      season,
-      hour: sunHour,
-    });
-    const nextUrl = `${window.location.pathname}${query}`;
-    window.history.replaceState(null, '', nextUrl);
-  }, [
-    chooserOpen,
-    lang,
-    activeProject,
-    selectedPlot,
-    selectedAptId,
-    cameraPreset,
-    terrainMode,
-    visualStyle,
-    planMode,
-    season,
-    sunHour,
-  ]);
-
   const activeP1961 = useMemo(
     () => (p1961 ? resolveActiveProject1961(p1961, planMode) : null),
     [p1961, planMode]
@@ -183,8 +145,14 @@ export function App() {
     };
   }, [meta, activeP1961, activeP1960, planMode]);
 
-  const handleCopyShareUrl = useCallback(() => {
-    navigator.clipboard?.writeText(window.location.href).catch(() => {});
+  const handleCopyShareUrl = useCallback(async () => {
+    const state = useAppStore.getState();
+    if (state.sunsetPlayback === 'playing') state.toggleSunsetPlayback();
+    const url = new URL(window.location.href);
+    url.search = shareQuery(useAppStore.getState());
+    if (!navigator.clipboard) return false;
+    try { await navigator.clipboard.writeText(url.href); return true; }
+    catch (err) { console.warn('Could not copy scene link', err); return false; }
   }, []);
 
   if (loadError) {

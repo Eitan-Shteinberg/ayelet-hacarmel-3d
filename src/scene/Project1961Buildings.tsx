@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import type { BuildingVolume, Project1961Data, ProjectId } from '../types';
@@ -10,6 +10,7 @@ interface Project1961BuildingsProps {
   data: Project1961Data;
   variant?: ProjectId;
   clippingPlanes: THREE.Plane[];
+  duskFactor: number;
 }
 
 interface BoxInstance {
@@ -38,6 +39,27 @@ function metreBoxMapping(material: THREE.MeshStandardMaterial) {
           vBumpMapUv = (bumpMapTransform * vec3(uv * face, 1.)).xy;
         #endif
       #endif`);
+  };
+}
+
+// Show interior light on the opaque exterior glazing. Changing the facade's
+// boxes (even just splitting a pane) would change the sightline ray hits.
+function maskLitBay(material: THREE.MeshPhysicalMaterial) {
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = 'varying vec3 vLitBay;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      vLitBay = vec3(uv, -2.0);
+      #ifdef USE_INSTANCING
+        if (normal.x < -0.9 && length(instanceMatrix[0].xyz) < 0.2 && length(instanceMatrix[2].xyz) > 1.0) {
+          float seed = fract(dot(floor(instanceMatrix[3].xyz * 8.0), vec3(0.1031, 0.1137, 0.1379)));
+          vLitBay.z = (floor(seed * 3.0) + 0.5) / 3.0;
+        }
+      #endif`);
+    shader.fragmentShader = 'varying vec3 vLitBay;\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+      #include <emissivemap_fragment>
+      float edge = clamp(fwidth(vLitBay.x), 0.009, 0.10);
+      float bay = 1.0 - smoothstep(0.156 - edge, 0.156 + edge, abs(vLitBay.x - vLitBay.z));
+      totalEmissiveRadiance *= bay * (0.65 + 0.35 * vLitBay.y);`);
   };
 }
 
@@ -183,16 +205,18 @@ interface RoofItem {
   angleRad: number;
 }
 
-function ProjectBuildingsInner({
+const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
   data,
   variant,
   textures,
   clippingPlanes,
+  glazing,
 }: {
   data: Project1961Data;
   variant: ProjectId;
   textures: ArchTextures;
   clippingPlanes: THREE.Plane[];
+  glazing: { window: THREE.MeshPhysicalMaterial; alcove: THREE.MeshStandardMaterial };
 }) {
   const selectedPlot = useAppStore((s) => s.selectedPlot);
   const occluder = useOccluder(`project-${variant}`);
@@ -257,13 +281,6 @@ function ProjectBuildingsInner({
         color: isZoning ? (is1960 ? '#fbbf24' : '#60a5fa') : is1960 ? '#ebe1ce' : '#ede6d8',
         map: isZoning ? null : textures.deck,
         roughness: 0.82,
-      }),
-      alcove: mkStd({ color: '#d9cbb3', emissive: '#f5deb3', emissiveIntensity: 0.14, roughness: 0.9 }),
-      windowGlass: mkPhys({
-        color: '#1e3a52',
-        roughness: 0.08,
-        metalness: 0.18,
-        reflectivity: 0.92,
       }),
       balconyGlass: mkPhys({
         color: '#9cc6dc',
@@ -463,8 +480,8 @@ function ProjectBuildingsInner({
       <InstancedBoxes name={`p${variant}-stone`} items={compiled.stone} material={mats.stone} castShadow receiveShadow />
       <InstancedBoxes name={`p${variant}-cornice`} items={compiled.cornice} material={mats.cornice} receiveShadow />
       <InstancedBoxes name={`p${variant}-deck`} items={compiled.deck} material={mats.deck} castShadow receiveShadow />
-      <InstancedBoxes name={`p${variant}-alcove`} items={compiled.alcove} material={mats.alcove} />
-      <InstancedBoxes name={`p${variant}-glass`} items={compiled.windowGlass} material={mats.windowGlass} />
+      <InstancedBoxes name={`p${variant}-alcove`} items={compiled.alcove} material={glazing.alcove} />
+      <InstancedBoxes name={`p${variant}-glass`} items={compiled.windowGlass} material={glazing.window} />
       <InstancedBoxes name={`p${variant}-balcony-glass`} items={compiled.balconyGlass} material={mats.balconyGlass} />
       <InstancedBoxes name={`p${variant}-frames`} items={compiled.frame} material={mats.frame} castShadow />
       <InstancedBoxes name={`p${variant}-garage`} items={compiled.garageDark} material={mats.garageDark} />
@@ -521,15 +538,32 @@ function ProjectBuildingsInner({
       })}
     </group>
   );
-}
+});
 
 export function Project1961Buildings({
   data,
   variant = '1961',
   clippingPlanes,
+  duskFactor,
 }: Project1961BuildingsProps) {
   const showLayer = useAppStore((s) => (variant === '1960' ? s.layers.p1960 : s.layers.p1961));
   const textures = useArchTextures();
+  const glazing = useMemo(() => {
+    const window = new THREE.MeshPhysicalMaterial({
+      color: '#1e3a52', roughness: 0.08, metalness: 0.18, reflectivity: 0.92,
+      emissive: '#ffbd85', emissiveIntensity: 0, clippingPlanes, clipShadows: true,
+    });
+    maskLitBay(window);
+    const alcove = new THREE.MeshStandardMaterial({
+      color: '#d9cbb3', emissive: '#f5deb3', emissiveIntensity: 0.14, roughness: 0.9, clippingPlanes, clipShadows: true,
+    });
+    return { window, alcove };
+  }, [clippingPlanes]);
+  useLayoutEffect(() => {
+    glazing.window.emissiveIntensity = 0.36 * duskFactor;
+    glazing.alcove.emissiveIntensity = 0.14 + 0.22 * duskFactor;
+  }, [glazing, duskFactor]);
+  useEffect(() => () => { glazing.window.dispose(); glazing.alcove.dispose(); }, [glazing]);
   if (!showLayer) return null;
 
   return (
@@ -539,6 +573,7 @@ export function Project1961Buildings({
       variant={variant}
       textures={textures}
       clippingPlanes={clippingPlanes}
+      glazing={glazing}
     />
   );
 }

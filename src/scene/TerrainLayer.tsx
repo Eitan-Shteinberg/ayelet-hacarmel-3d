@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
@@ -9,15 +9,14 @@ import { useOccluder } from './Occluders';
 import { AERIAL_PIXELS_PER_METRE, detailWindow, imageryExport, type BoundsEN } from '../lib/geo';
 import { setTerrainNormals, terrainSurface } from './terrainMaps';
 import type { SceneMetadata } from '../types';
+import type { SolarPosition3D } from '../lib/solar';
 
 const BASE = import.meta.env.BASE_URL;
 
 interface TerrainLayerProps {
   terrain: SceneMetadata['terrain'];
   clippingPlanes: THREE.Plane[];
-  sunDirection: [number, number, number];
-  sunColor: string;
-  skyHorizonColor: string;
+  solar: SolarPosition3D;
 }
 
 function useExternalTexture(url: string | null, relief = false) {
@@ -183,13 +182,7 @@ function RoundaboutsMesh({ clippingPlanes }: { clippingPlanes: THREE.Plane[] }) 
   return <primitive ref={occluder} object={cloned} />;
 }
 
-export function TerrainLayer({
-  terrain,
-  clippingPlanes,
-  sunDirection,
-  sunColor,
-  skyHorizonColor,
-}: TerrainLayerProps) {
+const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes }: Omit<TerrainLayerProps, 'solar'>) {
   const terrainMode = useAppStore((s) => s.terrainMode);
   const satelliteOverlay = useAppStore((s) => s.satelliteOverlay);
   const zoning = useAppStore(s => s.visualStyle === 'zoning');
@@ -207,7 +200,7 @@ export function TerrainLayer({
   useEffect(() => { if (satelliteOverlay) setAerialStatus(status); }, [satelliteOverlay, status, setAerialStatus]);
 
   return (
-    <group name="terrain-root">
+    <>
       <GlbErrorBoundary>
         <Suspense fallback={null}>
           <TexturedTerrainMesh
@@ -249,12 +242,15 @@ export function TerrainLayer({
         </Suspense>
       </GlbErrorBoundary>
 
-      <MediterraneanSea
-        coast={terrain.coastline_local_en}
-        sunDirection={sunDirection}
-        sunColor={sunColor}
-        skyHorizonColor={skyHorizonColor}
-      />
+    </>
+  );
+});
+
+export function TerrainLayer({ terrain, clippingPlanes, solar }: TerrainLayerProps) {
+  return (
+    <group name="terrain-root">
+      <TerrainGround terrain={terrain} clippingPlanes={clippingPlanes} />
+      <MediterraneanSea coast={terrain.coastline_local_en} regionalWest={terrain.regional_bounds_local[0]} solar={solar} />
     </group>
   );
 }

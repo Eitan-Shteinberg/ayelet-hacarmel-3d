@@ -1,8 +1,12 @@
-import { ChevronDown, Eye, Mountain, Waves, X } from 'lucide-react';
-import type { Project1961Data } from '../types';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { ChevronDown, Eye, Sunset, Waves, X } from 'lucide-react';
+import type { Plot1961, Project1961Data } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { t } from '../i18n/translations';
+import { balconyCopy } from '../i18n/balcony';
+import { balconyEntrySlot } from '../lib/balcony';
 import { ConfidenceBadge } from './ConfidenceBadge';
+import './balconyExplorer.css';
 
 interface PlotInspectorCardProps {
   p1961: Project1961Data;
@@ -11,98 +15,102 @@ interface PlotInspectorCardProps {
 }
 
 export function PlotInspectorCard({ p1961, p1960, isMobile }: PlotInspectorCardProps) {
-  const lang = useAppStore((s) => s.lang);
   const selectedPlot = useAppStore((s) => s.selectedPlot);
+  const cameraPreset = useAppStore((s) => s.cameraPreset);
+  const chooserOpen = useAppStore((s) => s.chooserOpen);
+  const returnTo = useRef<{ plot: string; sunset: boolean } | null>(null);
+  if (!selectedPlot || chooserOpen || cameraPreset === 'balcony_west' || cameraPreset === 'balcony_east') return null;
+
+  const plot1960 = p1960.plots.find((p) => p.plot === selectedPlot);
+  const plot = plot1960 ?? p1961.plots.find((p) => p.plot === selectedPlot);
+  if (!plot || !plot.buildings.length) return null;
+  return <Inspector key={`${plot.plot}:${isMobile}`} plot={plot} projectData={plot1960 ? p1960 : p1961}
+    is1960={Boolean(plot1960)} isMobile={isMobile} returnTo={returnTo} />;
+}
+
+function Inspector({ plot, projectData, is1960, isMobile, returnTo }: {
+  plot: Plot1961; projectData: Project1961Data; is1960: boolean; isMobile: boolean;
+  returnTo: RefObject<{ plot: string; sunset: boolean } | null>;
+}) {
+  const lang = useAppStore((s) => s.lang);
+  const copy = balconyCopy[lang];
   const selectedBuildingCode = useAppStore((s) => s.selectedBuildingCode);
   const selectedAptId = useAppStore((s) => s.selectedAptId);
   const sightline = useAppStore((s) => s.sightline);
-  const cameraPreset = useAppStore((s) => s.cameraPreset);
   const planMode = useAppStore((s) => s.planMode);
   const setPlanMode = useAppStore((s) => s.setPlanMode);
   const selectPlot = useAppStore((s) => s.selectPlot);
   const selectBuildingCode = useAppStore((s) => s.selectBuildingCode);
   const selectApt = useAppStore((s) => s.selectApt);
   const setHoveredApt = useAppStore((s) => s.setHoveredApt);
-  const setCameraPreset = useAppStore((s) => s.setCameraPreset);
+  const setLightingMood = useAppStore((s) => s.setLightingMood);
   const setProvenanceOpen = useAppStore((s) => s.setProvenanceOpen);
+  const [expanded, setExpanded] = useState(false);
+  const detailsId = useId();
+  const entryRef = useRef<HTMLButtonElement>(null);
+  const sunsetRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (returnTo.current?.plot === plot.plot) {
+      (returnTo.current.sunset ? sunsetRef : entryRef).current?.focus({ preventScroll: true });
+    }
+    returnTo.current = null;
+  }, [returnTo, plot.plot]);
 
-  if (!selectedPlot || cameraPreset === 'balcony_west' || cameraPreset === 'balcony_east') {
-    return null;
-  }
-
-  const plot1960 = p1960.plots.find((p) => p.plot === selectedPlot);
-  const plot = plot1960 ?? p1961.plots.find((p) => p.plot === selectedPlot);
-  if (!plot) return null;
-  const projectData = plot1960 ? p1960 : p1961;
-
-  const activeBldg =
-    plot.buildings.find((b) => b.code === selectedBuildingCode) ?? plot.buildings[0];
+  const chosen = plot.apartments.find((a) => a.id === selectedAptId);
+  const activeBldg = plot.buildings.find((b) => b.code === selectedBuildingCode)
+    ?? plot.buildings.find((b) => b.code === chosen?.building) ?? plot.buildings[0];
   const bldgApts = plot.apartments.filter((a) => a.building === activeBldg.code);
   const floorNums = Array.from(new Set(bldgApts.map((a) => a.floor))).sort((a, b) => b - a);
-  const selectedApt = plot.apartments.find((a) => a.id === selectedAptId) ?? null;
-  const is1960 = Boolean(plot1960);
+  const selectedApt = chosen?.building === activeBldg.code ? chosen : null;
+  const entrySlot = balconyEntrySlot(plot.apartments, activeBldg.code, selectedAptId);
   const isSheves = planMode === 'sheves_2026';
   const bonusDelta = plot.apartments.length - plot.statutory.units;
+  const enter = (sunset: boolean) => {
+    if (!entrySlot) return;
+    returnTo.current = { plot: plot.plot, sunset };
+    if (sunset) setLightingMood('sunset');
+    selectApt(entrySlot.id, true);
+  };
+  const summary = <>
+    <strong className="inspector-plot" data-project={projectData.lottery_id}>{t(lang, 'plotWord')} <bdi dir="ltr">{plot.plot}</bdi></strong>
+    <bdi className="inspector-project" dir="ltr">#{projectData.lottery_id}</bdi>
+    <span className="inspector-count"><bdi dir="ltr">{isSheves && '~'}{plot.apartments.length}</bdi> {t(lang, 'unitsShort')}
+      {isSheves && bonusDelta > 0 && <bdi className="inspector-delta" dir="ltr"> (+{bonusDelta})</bdi>}
+      {' · '}<bdi dir="ltr">{activeBldg.floors}</bdi> {t(lang, 'floorsShort')}</span>
+  </>;
 
   return (
-    <aside
-      aria-label={`${t(lang, 'plotWord')} ${plot.plot}`}
-      className={
-        isMobile
-          ? 'fixed bottom-[62px] inset-x-3 z-20 max-h-[46dvh] glass-panel rounded-2xl shadow-2xl flex flex-col overflow-hidden'
-          : 'fixed top-[68px] start-3 z-20 w-[304px] max-h-[calc(100dvh-146px)] glass-panel rounded-2xl shadow-2xl flex flex-col overflow-hidden'
-      }
-    >
-      {/* Subtle mobile bottom-sheet pill indicator */}
-      {isMobile && (
-        <div className="pt-1.5 flex justify-center shrink-0">
-          <div className="w-9 h-1 rounded-full bg-slate-500/60" />
-        </div>
-      )}
-
-      {/* Clean single-line Header */}
-      <div className="px-3.5 py-2 border-b border-slate-700/70 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <span
-            className={`px-2 py-0.5 rounded-lg text-xs font-bold ${
-              is1960 ? 'bg-amber-500 text-slate-950' : 'bg-blue-600 text-white'
-            }`}
-          >
-            {t(lang, 'plotWord')} {plot.plot}
-          </span>
-          <span className="text-[10px] font-mono text-slate-400 shrink-0">#{projectData.lottery_id}</span>
-          <span className="text-xs text-slate-200 font-medium truncate">
-            {isSheves && '~'}{plot.apartments.length} {t(lang, 'unitsShort')}
-            {isSheves && bonusDelta > 0 && (
-              <span
-                dir="ltr"
-                className={`inline-block ms-1 ${is1960 ? 'text-emerald-300' : 'text-amber-300'}`}
-              >
-                (+{bonusDelta})
-              </span>
-            )}{' '}
-            · {activeBldg.floors} {t(lang, 'floorsShort')}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={() => selectPlot(null)}
-          className="p-1 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
-          aria-label={t(lang, 'closeBtn')}
-        >
-          <X className="w-4 h-4" />
+    <aside aria-label={`${t(lang, 'plotWord')} ${plot.plot}`} dir={lang === 'he' ? 'rtl' : 'ltr'}
+      className={`plot-inspector glass-panel ${isMobile ? 'inspector-sheet' : 'inspector-card'}`}>
+      <div className="inspector-header">
+        {isMobile ? <button type="button" className="inspector-handle" aria-label={`${copy.details} · ${t(lang, 'plotWord')} ${plot.plot}`}
+          aria-expanded={expanded} aria-controls={detailsId} onClick={() => setExpanded(!expanded)}>
+          <span className="inspector-summary">{summary}</span><ChevronDown aria-hidden="true" />
+        </button> : <div className="inspector-summary">{summary}</div>}
+        <button type="button" className="inspector-close" onClick={() => selectPlot(null)} aria-label={t(lang, 'closeBtn')}>
+          <X aria-hidden="true" />
         </button>
       </div>
 
-      {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto custom-scroll p-3 space-y-2.5">
-        {/* Compact 2-Pill Plan Scenario Switch: Base 2019 vs. Sheves (1961) / Certified SI 5281 (1960) */}
+      <div className="inspector-entry">
+        <button ref={entryRef} type="button" disabled={!entrySlot} onClick={() => enter(false)} className="inspector-balcony">
+          <Eye aria-hidden="true" />{copy.balconyView}
+        </button>
+        <button ref={sunsetRef} type="button" disabled={!entrySlot} onClick={() => enter(true)} className="inspector-sunset">
+          <Sunset aria-hidden="true" />{copy.sunsetView}
+        </button>
+        <p>{entrySlot ? <>{copy.modeledView} · {plot.buildings.length > 1 && <>{t(lang, 'buildingWord')} <bdi dir="ltr">{activeBldg.code}</bdi> · </>}
+          {t(lang, 'floorWord')} <bdi dir="ltr">{entrySlot.floor}</bdi></> : copy.noWest}</p>
+      </div>
+
+      <div id={detailsId} hidden={isMobile && !expanded} className="inspector-details custom-scroll p-3 space-y-2.5">
         {projectData.sheves_scenario && (
           <div className="space-y-1.5">
-            <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-slate-900/80 border border-slate-700/80">
+            <div role="group" aria-label={copy.scenario} className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-slate-900/80 border border-slate-700/80">
               <button
                 type="button"
-                onClick={() => setPlanMode('base_2019')}
+                aria-pressed={!isSheves}
+                onClick={() => isSheves && setPlanMode('base_2019')}
                 className={`py-1 px-2 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
                   !isSheves
                     ? is1960
@@ -115,7 +123,8 @@ export function PlotInspectorCard({ p1961, p1960, isMobile }: PlotInspectorCardP
               </button>
               <button
                 type="button"
-                onClick={() => setPlanMode('sheves_2026')}
+                aria-pressed={isSheves}
+                onClick={() => !isSheves && setPlanMode('sheves_2026')}
                 className={`py-1 px-2 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
                   isSheves
                     ? is1960
@@ -140,7 +149,6 @@ export function PlotInspectorCard({ p1961, p1960, isMobile }: PlotInspectorCardP
             )}
           </div>
         )}
-        {/* Selected Floor Action Bar (compact & actionable) */}
         {selectedApt && (
           <div className="rounded-xl bg-sky-950/75 border border-sky-400/40 p-2.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
@@ -158,54 +166,39 @@ export function PlotInspectorCard({ p1961, p1960, isMobile }: PlotInspectorCardP
                         : 'bg-slate-700 text-slate-300'
                   }`}
                 >
-                  <Waves className="w-3 h-3" />
-                  {sightline.clearRays}/{sightline.totalRays}
+                  <Waves className="w-3 h-3" aria-hidden="true" />
+                  <bdi dir="ltr">{sightline.clearRays}/{sightline.totalRays}</bdi> {copy.modelClear}
                 </span>
               )}
             </div>
 
             <p className="text-[10px] text-slate-400">{t(lang, 'illustrativeSlot')} · {sightline?.aptId === selectedApt.id ? t(lang, 'sightDistNote') : t(lang, 'sightUnavailable')}</p>
             <div className="text-[11px] text-slate-300 flex flex-wrap gap-x-2.5 gap-y-0.5">
-              <span>~{Math.round(selectedApt.elevation_asl_m)}m ASL</span>
+              <span><bdi dir="ltr">~{Math.round(selectedApt.elevation_asl_m)}</bdi> {t(lang, 'aslShort')}</span>
               <span>·</span>
               <span>
-                {selectedApt.est_rooms} {lang === 'he' ? 'חד׳' : 'rm'} ({selectedApt.est_net_sqm_band}m²)
+                <bdi dir="ltr">{selectedApt.est_rooms}</bdi> {copy.roomsShort} (<bdi dir="ltr">{selectedApt.est_net_sqm_band}</bdi> {t(lang, 'sqmShort')})
               </span>
               <span>·</span>
               <span>
-                {lang === 'he' ? 'מרפסת' : 'Terrace'} ~{selectedApt.terrace_depth_m}m
+                {copy.terrace} <bdi dir="ltr">~{selectedApt.terrace_depth_m}</bdi> {t(lang, 'metersShort')}
               </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onClick={() => setCameraPreset('balcony_west')}
-                className="py-1.5 px-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                <span>{lang === 'he' ? 'מבט לים' : 'Sea View'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setCameraPreset('balcony_east')}
-                className="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold text-xs border border-slate-600 flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Mountain className="w-3.5 h-3.5 text-emerald-400" />
-                <span>{t(lang, 'lookEastCarmel')}</span>
-              </button>
             </div>
           </div>
         )}
 
-        {/* Building Switcher for Twin-Building Plot 1 */}
         {plot.buildings.length > 1 && (
-          <div className="grid grid-cols-2 gap-1">
+          <div role="group" aria-label={t(lang, 'buildingWord')} className="grid grid-cols-2 gap-1">
             {plot.buildings.map((b) => (
               <button
                 key={b.id}
                 type="button"
-                onClick={() => selectBuildingCode(b.code)}
+                aria-pressed={b.code === activeBldg.code}
+                onClick={() => {
+                  if (b.code === activeBldg.code) return;
+                  selectBuildingCode(b.code);
+                  selectApt(null);
+                }}
                 className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border cursor-pointer ${
                   b.code === activeBldg.code
                     ? 'bg-blue-600/35 border-blue-400 text-white'
@@ -218,10 +211,9 @@ export function PlotInspectorCard({ p1961, p1960, isMobile }: PlotInspectorCardP
           </div>
         )}
 
-        {/* Clean Interactive Floor Selector */}
         <div className="space-y-1">
           <div className="flex items-center justify-between text-[11px] text-slate-400 px-0.5">
-            <span>{lang === 'he' ? 'בחר קומה ודירה משוערת:' : 'Select floor / unit slot:'}</span>
+            <span>{copy.selectSlot}</span>
             <ConfidenceBadge tier="scenario_estimate" lang={lang} />
           </div>
 
@@ -238,8 +230,8 @@ export function PlotInspectorCard({ p1961, p1960, isMobile }: PlotInspectorCardP
               return (
                 <div key={fNum} className="flex items-center gap-1.5">
                   <span className="w-14 shrink-0 text-[11px] text-slate-300 font-semibold">
-                    {lang === 'he' ? `ק׳ ${fNum}` : `F${fNum}`}{' '}
-                    <span className="text-[10px] text-slate-400 font-normal">{Math.round(elev)}m</span>
+                    {copy.shortFloor}<bdi dir="ltr">{fNum}</bdi>{' '}
+                    <span className="text-[10px] text-slate-400 font-normal"><bdi dir="ltr">{Math.round(elev)}</bdi> {t(lang, 'metersShort')}</span>
                   </span>
                   <div className={`flex-1 grid gap-1 ${rowGridCls}`}>
                     {rowApts.map((apt) => {
@@ -248,6 +240,8 @@ export function PlotInspectorCard({ p1961, p1960, isMobile }: PlotInspectorCardP
                         <button
                           key={apt.id}
                           type="button"
+                          aria-label={lang === 'he' ? apt.label_he : apt.label_en}
+                          aria-pressed={active}
                           onClick={() => selectApt(apt.id, false)}
                           onMouseEnter={() => setHoveredApt(apt.id)}
                           onMouseLeave={() => setHoveredApt(null)}
@@ -258,24 +252,11 @@ export function PlotInspectorCard({ p1961, p1960, isMobile }: PlotInspectorCardP
                           }`}
                         >
                           <span className="truncate">
-                            {apt.wing === 'N'
-                              ? lang === 'he'
-                                ? 'צפון'
-                                : 'North'
-                              : apt.wing === 'C'
-                                ? lang === 'he'
-                                  ? 'מרכז'
-                                  : 'Center'
-                                : apt.wing === 'S'
-                                  ? lang === 'he'
-                                    ? 'דרום'
-                                    : 'South'
-                                  : lang === 'he'
-                                    ? `דירה ${fNum}`
-                                    : `Unit ${fNum}`}
+                            {apt.wing === 'N' ? copy.north : apt.wing === 'C' ? copy.center
+                              : apt.wing === 'S' ? copy.south : <>{copy.unit} <bdi dir="ltr">{fNum}</bdi></>}
                           </span>
                           <span className={`text-[10px] shrink-0 ${active ? 'text-slate-900' : 'text-slate-400'}`}>
-                            {apt.est_rooms} {lang === 'he' ? 'ח׳' : 'rm'}
+                            <bdi dir="ltr">{apt.est_rooms}</bdi> {copy.roomsShort}
                           </span>
                         </button>
                       );
@@ -287,25 +268,24 @@ export function PlotInspectorCard({ p1961, p1960, isMobile }: PlotInspectorCardP
           </div>
         </div>
 
-        {/* Collapsible Statutory Details & Disclaimer (Zero Clutter by Default!) */}
         <details className="rounded-xl bg-slate-900/60 border border-slate-700/70 text-[11px] group">
           <summary className="px-2.5 py-2 cursor-pointer flex items-center justify-between text-slate-300 font-medium list-none">
-            <span>{lang === 'he' ? 'נתוני תב״ע, דגם והיתר' : 'Statutory Rights & Permit Note'}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-open:rotate-180 transition-transform" />
+            <span>{copy.statutoryDetails}</span>
+            <ChevronDown aria-hidden="true" className="w-3.5 h-3.5 text-slate-400 group-open:rotate-180 transition-transform" />
           </summary>
           <div className="px-2.5 pb-2.5 pt-1 border-t border-slate-800 space-y-1.5 text-slate-300">
-            <div className="flex justify-between"><span>{t(lang, 'confStatutory')}</span><span>{plot.statutory.units} {t(lang, 'unitsShort')}</span></div>
+            <div className="flex justify-between"><span>{t(lang, 'confStatutory')}</span><span><bdi dir="ltr">{plot.statutory.units}</bdi> {t(lang, 'unitsShort')}</span></div>
             <div className="flex justify-between">
               <span className="text-slate-400">{t(lang, 'landArea')}</span>
-              <span>{Math.round(plot.area_m2).toLocaleString()} m²</span>
+              <span><bdi dir="ltr">{Math.round(plot.area_m2).toLocaleString(lang)}</bdi> {t(lang, 'sqmShort')}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-400">{t(lang, 'totalRights')}</span>
-              <span>{plot.statutory.total_sqm.toLocaleString()} m² ({plot.statutory.zone})</span>
+              <span><bdi dir="ltr">{plot.statutory.total_sqm.toLocaleString(lang)}</bdi> {t(lang, 'sqmShort')} (<bdi>{plot.statutory.zone}</bdi>)</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-400">{t(lang, 'prototypeLabel')}</span>
-              <span className="font-mono text-amber-200">{plot.appendix_2019.prototype}</span>
+              <bdi dir="ltr" className="font-mono text-amber-200">{plot.appendix_2019.prototype}</bdi>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-400">{t(lang, 'parkingAccess')}</span>
@@ -319,7 +299,7 @@ export function PlotInspectorCard({ p1961, p1960, isMobile }: PlotInspectorCardP
               onClick={() => setProvenanceOpen(true)}
               className="text-[11px] text-sky-400 hover:underline font-medium cursor-pointer"
             >
-              {t(lang, 'sourcesBtn')} →
+              {t(lang, 'sourcesBtn')}
             </button>
           </div>
         </details>

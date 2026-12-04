@@ -1,6 +1,8 @@
-import { ArrowLeft, ArrowRight, Building2, CheckCircle2, Layers, Languages, Mountain } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { ArrowLeft, ArrowRight, Building2, FileText, Layers, Languages, Mountain, Sunset, X } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import type { ProjectScope } from '../types';
+import './sceneNavigation.css';
 
 export function WelcomeChooser() {
   const lang = useAppStore((s) => s.lang);
@@ -8,6 +10,16 @@ export function WelcomeChooser() {
   const chooserOpen = useAppStore((s) => s.chooserOpen);
   const setActiveProject = useAppStore((s) => s.setActiveProject);
   const setChooserOpen = useAppStore((s) => s.setChooserOpen);
+  const setLightingMood = useAppStore((s) => s.setLightingMood);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (chooserOpen && dialog.current && !dialog.current.open) {
+      dialog.current.showModal();
+      heading.current?.focus({ preventScroll: true });
+    }
+  }, [chooserOpen]);
 
   if (!chooserOpen) return null;
 
@@ -19,20 +31,21 @@ export function WelcomeChooser() {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-40 bg-slate-950/45 flex items-center justify-center p-3 sm:p-6"
-      onClick={() => setChooserOpen(false)}
+    <dialog
+      ref={dialog}
+      className="project-welcome"
+      aria-labelledby="project-question"
+      aria-describedby="project-guidance"
+      onCancel={(event) => { event.preventDefault(); setChooserOpen(false); }}
+      onKeyDown={(event) => event.stopPropagation()}
+      onClick={(event) => { if (event.target === event.currentTarget) setChooserOpen(false); }}
     >
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={isHe ? 'בחירת פרויקט לצפייה' : 'Choose project to explore'}
-        onClick={(e) => e.stopPropagation()}
-        className="glass-panel rounded-3xl w-full max-w-[460px] p-4 sm:p-6 shadow-2xl border border-slate-500/35 space-y-4"
+        className="project-welcome-panel glass-panel custom-scroll rounded-3xl w-full max-w-[460px] p-4 sm:p-6 shadow-2xl border border-slate-500/35 space-y-4"
       >
         {/* Top Row: Brand + Instant Language Switch */}
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
             <div className="w-8 h-8 rounded-2xl bg-gradient-to-br from-blue-500 to-sky-400 flex items-center justify-center shadow-lg shadow-sky-500/25 shrink-0">
               <Mountain className="w-4 h-4 text-white" />
             </div>
@@ -55,30 +68,35 @@ export function WelcomeChooser() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={toggleLang}
-            className="px-2.5 py-1.5 rounded-full text-xs font-bold bg-slate-800/90 hover:bg-slate-700 text-sky-300 border border-slate-600/60 transition-colors flex items-center gap-1 cursor-pointer shrink-0"
-          >
-            <Languages className="w-3.5 h-3.5" />
-            <span>{isHe ? 'EN' : 'עב'}</span>
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            <button type="button" onClick={toggleLang}
+              aria-label={isHe ? 'החלפה לאנגלית' : 'Switch to Hebrew'}
+              className="min-h-10 min-w-10 px-2 rounded-full text-xs font-bold bg-slate-800/90 hover:bg-slate-700 text-sky-300 border border-slate-600/60 flex items-center justify-center gap-1 cursor-pointer">
+              <Languages className="w-3.5 h-3.5" />
+              <span lang={isHe ? 'en' : 'he'}>{isHe ? 'EN' : 'עב'}</span>
+            </button>
+            <button type="button" onClick={() => setChooserOpen(false)}
+              aria-label={isHe ? 'סגירת בחירת הפרויקט' : 'Close project chooser'}
+              className="scene-control">
+              <X size={15} aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         {/* Core First Question */}
         <div className="space-y-1">
-          <h2 className="text-base sm:text-lg font-extrabold text-white">
+          <h2 ref={heading} id="project-question" tabIndex={-1} className="text-base sm:text-lg font-extrabold text-white">
             {isHe ? 'באיזו הגרלה תרצו לצפות?' : 'Which project would you like to explore?'}
           </h2>
-          <p className="text-xs text-slate-300">
+          <p id="project-guidance" className="text-xs text-slate-300">
             {isHe
-              ? 'ניתן להחליף בכל רגע מהסרגל העליון, לבחור קומה ולצפות בנוף מהמרפסת.'
-              : 'Switch anytime from the top bar, pick any floor, and step onto the balcony view.'}
+              ? 'בחרו פרויקט, מגרש וקומה כדי לבקר במרפסת במודל. אפשר להחליף פרויקט בכל עת.'
+              : 'Choose a project, plot and floor to visit a model balcony. You can switch projects anytime.'}
           </p>
         </div>
 
         {/* 3 Clear Tactile Project Choices */}
-        <div className="space-y-2.5">
+        <div className="project-choices space-y-2.5">
           {/* Option 1: Project 1961 */}
           <button
             type="button"
@@ -86,7 +104,7 @@ export function WelcomeChooser() {
             className="w-full text-start rounded-2xl p-3.5 bg-slate-900/75 hover:bg-blue-950/65 border border-blue-400/35 hover:border-blue-400 transition-all group cursor-pointer shadow-md"
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-blue-500 ring-2 ring-blue-300/50 shrink-0" />
                 <span className="text-sm sm:text-base font-bold text-white">
                   {isHe ? 'הגרלה 1961' : 'Project 1961'}
@@ -95,7 +113,7 @@ export function WelcomeChooser() {
                   {isHe ? 'מתחם 71087' : 'Complex 71087'}
                 </span>
               </div>
-              <ArrowIcon className="w-4 h-4 text-blue-300 group-hover:translate-x-0.5 transition-transform shrink-0" />
+              <ArrowIcon className="choice-arrow w-4 h-4 text-blue-300 shrink-0" />
             </div>
             <div className="mt-1.5 text-xs text-slate-200 flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span>
@@ -138,11 +156,11 @@ export function WelcomeChooser() {
                   {isHe ? 'מתחם 71088' : 'Complex 71088'}
                 </span>
                 <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-200 border border-emerald-400/35">
-                  <CheckCircle2 className="w-3 h-3" />
+                  <FileText className="w-3 h-3" />
                   {isHe ? 'רישום מקדמי: 190' : 'Preliminary filing: 190'}
                 </span>
               </div>
-              <ArrowIcon className="w-4 h-4 text-amber-300 group-hover:translate-x-0.5 transition-transform shrink-0" />
+              <ArrowIcon className="choice-arrow w-4 h-4 text-amber-300 shrink-0" />
             </div>
             <div className="mt-1.5 text-xs text-slate-200 flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span>
@@ -180,27 +198,34 @@ export function WelcomeChooser() {
                   )}
                 </span>
               </div>
-              <ArrowIcon className="w-4 h-4 text-slate-200 group-hover:translate-x-0.5 transition-transform shrink-0" />
+              <ArrowIcon className="choice-arrow w-4 h-4 text-slate-200 shrink-0" />
             </div>
             <div className="mt-1 text-xs text-slate-300 flex items-center gap-2">
               <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <span>
                 {isHe
-                  ? 'כל 17 המגרשים יחד • השוואה מלאה של נוף לים, צללים וגבהים'
-                  : 'All 17 plots together • Compare sea views, shadows & elevations'}
+                  ? 'כל 17 המגרשים יחד • השוואת גבהים, צללים וקווי ראייה במודל'
+                  : 'All 17 plots together • Compare elevations, shadows and modeled sightlines'}
               </span>
             </div>
           </button>
         </div>
 
-        {/* Subtle Geodetic Trust Footer */}
-        <div className="pt-1 border-t border-slate-700/60 text-[10px] text-slate-400 flex items-center justify-between gap-2">
+        <div className="border-t border-slate-700/60 pt-1.5">
+          <button type="button"
+            className="inline-flex min-h-10 items-center gap-2 rounded-xl px-2 text-xs font-semibold text-amber-200 hover:bg-amber-950/40 cursor-pointer"
+            onClick={() => { setLightingMood('sunset'); pick('both'); }}>
+            <Sunset size={16} aria-hidden="true" />
+            {isHe ? 'שני הפרויקטים באור שקיעה' : 'Preview both in sunset light'}
+          </button>
+        </div>
+        <div className="text-[11px] text-slate-300 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <span>
             {isHe ? '1,736 נקודות מדידה • קנה מידה 1:1' : '1,736 survey spots • 1:1 true scale'}
           </span>
-          <span>{isHe ? 'נתוני תקן 5281 • 12/2026' : 'SI 5281 data • Dec 2026'}</span>
+          <span>{isHe ? 'המבטים מהמרפסות להמחשה' : 'Balcony views are illustrative'}</span>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
