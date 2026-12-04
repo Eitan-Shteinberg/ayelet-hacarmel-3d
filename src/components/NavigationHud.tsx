@@ -20,7 +20,7 @@ function outsideButton(e: PointerEvent<HTMLButtonElement>) {
   return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
 }
 
-function NavigationPad({ lang, label }: { lang: Language; label: string }) {
+function NavigationPad({ lang, label, showKeys }: { lang: Language; label: string; showKeys: boolean }) {
   const presses = useRef(new Map<NavigationAction, { pointer: number; timer: number; held: boolean }>());
   const setHeld = useAppStore(s => s.setNavigationHeld);
   const step = useAppStore(s => s.triggerCameraAction);
@@ -57,7 +57,7 @@ function NavigationPad({ lang, label }: { lang: Language; label: string }) {
       const { key } = NAV_BINDINGS[action];
       const title = `${lang === 'he' ? he : en} (${key})`;
       return <button key={action} type="button" aria-label={title} title={title} aria-keyshortcuts={key}
-        className={`scene-control size-10 touch-none select-none rounded-xl ${action.startsWith('altitude') ? 'border-s border-current/20' : ''}`}
+        className={`scene-control relative size-10 touch-none select-none rounded-xl ${action.startsWith('altitude') ? 'border-s border-current/20' : ''}`}
         onContextMenu={e => e.preventDefault()}
         onPointerDown={e => {
           if (e.button !== 0 || presses.current.has(action)) return;
@@ -81,9 +81,34 @@ function NavigationPad({ lang, label }: { lang: Language; label: string }) {
           // Pointer taps already stepped on release, including a second thumb.
           if (e.detail === 0) step(action);
         }}
-      ><Icon aria-hidden="true" size={16}/></button>;
+      ><Icon aria-hidden="true" size={16}/>
+        {showKeys && <kbd aria-hidden="true" className="absolute top-0.5 end-0.5 rounded-sm border border-current/25 px-0.5 text-[9px] leading-none text-slate-300">{key}</kbd>}
+      </button>;
     })}
   </div>;
+}
+
+function ShortcutList({ lang }: { lang: Language }) {
+  const rows = [
+    ['W A S D / ↑↓←→', 'Move / strafe', 'תנועה קדימה, אחורה ולצדדים'],
+    ['Q / E', 'Turn left / right', 'סיבוב שמאלה / ימינה'],
+    ['R / F · Space / C', 'Altitude up / down', 'הגבהה / הנמכה'],
+    ['PageUp / PageDown', 'Altitude; floors with a plot selected', 'גובה; קומות כשנבחר מגרש'],
+    ['[ / ]', 'Floor down / up', 'קומה למטה / למעלה'],
+    ['+ / −', 'Zoom in / out', 'התקרבות / התרחקות'],
+    ['Shift', 'Hold to move faster', 'לחיצה רצופה לתנועה מהירה'],
+    ['Home / 0', 'Reset view', 'איפוס המבט'],
+    ['? / H', 'Show / hide guide', 'פתיחה / סגירה של המדריך'],
+    ['Esc', 'Close / exit', 'סגירה / יציאה'],
+  ];
+  return <><dl className="space-y-1">
+    {rows.map(([keys, en, he]) => <div key={keys} className="flex justify-between gap-2">
+      <dt dir="ltr" className="shrink-0 font-mono text-slate-300">{keys}</dt>
+      <dd className="text-end">{lang === 'he' ? he : en}</dd>
+    </div>)}
+  </dl><p className="pt-1 text-slate-400">{lang === 'he'
+    ? 'גובה: הקשה לצעד של 16 מ׳, לחיצה רצופה לתנועה. מקש הרווח אינו משנה גובה כשהמיקוד על פקד.'
+    : 'Altitude: tap for 16 m, hold to glide. Space keeps its usual action on focused controls.'}</p></>;
 }
 
 export function NavigationHud({ isMobile }: { isMobile: boolean }) {
@@ -117,7 +142,7 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
         }`}
       >
         {padOpen && <div className={`absolute end-full me-1.5 w-max ${isMobile ? 'bottom-0' : 'bottom-14'}`}>
-          <NavigationPad key={device} lang={lang} label={padLabel} />
+          <NavigationPad key={device} lang={lang} label={padLabel} showKeys={!isMobile} />
         </div>}
         <div className="glass-panel rounded-2xl p-1 flex flex-col items-center gap-0.5 shadow-xl">
           {/* Live rotating North compass (click to align North) */}
@@ -180,7 +205,8 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
           <button
             type="button"
             onClick={() => setHelpOpen(!helpOpen)}
-            title={lang === 'he' ? 'מדריך ניווט (עכבר ומקלדת)' : 'Navigation Guide (Mouse & Keyboard)'}
+            title={lang === 'he' ? 'מדריך ניווט וקיצורי מקלדת (? / H)' : 'Navigation guide & keyboard shortcuts (? / H)'}
+            aria-keyshortcuts="Shift+/ H" aria-expanded={helpOpen} aria-controls={helpOpen ? 'navigation-guide' : undefined}
             className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
               helpOpen ? 'bg-blue-600 text-white' : 'hover:bg-slate-700/70 text-sky-300'
             }`}
@@ -192,8 +218,8 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
 
       {/* Concise, clean Navigation Cheat-Sheet Popover */}
       {helpOpen && (
-        <div
-          className={`fixed z-30 end-16 w-72 glass-panel rounded-2xl p-3.5 shadow-2xl border border-slate-600/50 text-xs text-slate-200 space-y-2.5 ${
+        <div id="navigation-guide"
+          className={`fixed z-30 end-16 w-72 max-w-[calc(100vw-4.5rem)] max-h-[75dvh] overflow-y-auto glass-panel rounded-2xl p-3.5 shadow-2xl border border-slate-600/50 text-xs text-slate-200 space-y-2.5 ${
             isMobile ? 'bottom-[74px]' : 'bottom-4'
           }`}
         >
@@ -203,6 +229,7 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
             </span>
             <button
               type="button"
+              aria-label={lang === 'he' ? 'סגירת מדריך הניווט' : 'Close navigation guide'}
               onClick={() => setHelpOpen(false)}
               className="p-1 rounded-lg hover:bg-slate-700/70 text-slate-400 cursor-pointer"
             >
@@ -238,30 +265,7 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
                 <div className="font-semibold text-sky-300">
                   {lang === 'he' ? 'מקלדת (פועל גם בעברית)' : 'Keyboard'}
                 </div>
-                <div className="flex justify-between gap-2">
-                  <span className="font-mono text-slate-300">W A S D / ↑↓←→</span>
-                  <span>{lang === 'he' ? 'תנועה בשכונה' : 'Move / strafe'}</span>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span className="font-mono text-slate-300">Q / E</span>
-                  <span>{lang === 'he' ? 'סיבוב מבט' : 'Turn left / right'}</span>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <bdi dir="ltr" className="font-mono text-slate-300">R / F</bdi>
-                  <span>{lang === 'he' ? 'עלייה / הנמכה · לחיצה רצופה לתנועה' : 'Altitude up / down · hold to glide'}</span>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span className="font-mono text-slate-300">+ / −</span>
-                  <span>{lang === 'he' ? 'זום פנימה / החוצה' : 'Zoom in / out'}</span>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span className="font-mono text-slate-300">[ / ]</span>
-                  <span>{lang === 'he' ? 'מעבר קומה' : 'Floor down / up'}</span>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span className="font-mono text-slate-300">Shift · Esc</span>
-                  <span>{lang === 'he' ? 'מהיר · יציאה' : 'Fast · Close'}</span>
-                </div>
+                <ShortcutList lang={lang} />
               </div>
             </div>
           ) : (
@@ -282,6 +286,9 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
                 <span className="text-slate-400">{lang === 'he' ? 'הקשה על בניין' : 'Tap building'}</span>
                 <span>{lang === 'he' ? 'בחירת מגרש וקומה' : 'Inspect plot & floor'}</span>
               </div>
+              <details><summary className="cursor-pointer">{lang === 'he' ? 'קיצורי מקלדת' : 'Keyboard shortcuts'}</summary>
+                <ShortcutList lang={lang} />
+              </details>
             </div>
           )}
         </div>

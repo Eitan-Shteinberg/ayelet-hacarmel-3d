@@ -85,26 +85,48 @@ it('protects the entire footprint and short view segment, even when point sample
 });
 
 describe('free-camera clearance', () => {
-  it('raises a buried hillside pivot without lifting a level eye over lower terrain', () => {
+  it('pulls a buried hillside pivot along the original sight ray without lifting the eye', () => {
     const eye = new Vector3(-150, 180, -110), pivot = new Vector3(200, 160, -110);
+    const gaze = pivot.clone().sub(eye).normalize();
     expect(eye.y - proposed.groundY(eye.x, eye.z)).toBeGreaterThan(100);
     const applied = constrainFreeCamera(proposed, eye, pivot);
     expect(applied).toBe(0);
     expect(eye.y).toBe(180);
-    expect(pivot.y).toBeCloseTo(proposed.groundY(pivot.x, pivot.z) - 1, 8);
+    expect(pivot.clone().sub(eye).normalize().distanceTo(gaze)).toBeLessThan(1e-12);
+    expect(pivot.x).toBeLessThan(200);
+    expect(pivot.y).toBeCloseTo(proposed.groundY(pivot.x, pivot.z), 2);
   });
 
   it('applies the full requested descent until the eye footprint, not the uphill pivot, hits its floor', () => {
     const eye = new Vector3(-150, 220, -110), pivot = new Vector3(200, 0, -110);
-    const pivotFloor = proposed.groundY(pivot.x, pivot.z) - 1;
-    pivot.y = pivotFloor;
+    pivot.y = proposed.groundY(pivot.x, pivot.z) - 1;
+    const gaze = pivot.clone().sub(eye).normalize();
     const floor = proposed.cameraFloor(eye, pivot);
     expect(constrainFreeCamera(proposed, eye, pivot, -16)).toBe(-16);
-    expect(pivot.y).toBe(pivotFloor);
+    expect(pivot.clone().sub(eye).normalize().distanceTo(gaze)).toBeLessThan(1e-12);
     expect(constrainFreeCamera(proposed, eye, pivot, -200)).toBeCloseTo(floor - 204, 9);
     expect(eye.y).toBe(floor);
     expect(constrainFreeCamera(proposed, eye, pivot, -1)).toBe(0);
-    expect(pivot.y).toBe(pivotFloor);
+    expect(pivot.clone().sub(eye).normalize().distanceTo(gaze)).toBeLessThan(1e-12);
+    expect(pivot.distanceTo(eye)).toBeGreaterThanOrEqual(2);
+    expect(pivot.y).toBeGreaterThanOrEqual(proposed.groundY(pivot.x,pivot.z)-1);
+  });
+
+  it('hits the visible front of a narrow ridge before a second hill hiding the target', () => {
+    const strip = new BufferGeometry(), vertices: number[] = [], faces: number[] = [];
+    for (const [x,y] of [[0,0],[5.11,0],[5.12,20],[5.13,0],[15,0],[20,15],[22,15]]) {
+      const i = vertices.length / 3;
+      vertices.push(x,y,-4,x,y,4);
+      if (i) faces.push(i-2,i-1,i, i-1,i+1,i);
+    }
+    strip.setAttribute('position', new Float32BufferAttribute(vertices,3));
+    strip.setIndex(faces);
+    const index = new TerrainElevationIndex(meta.terrain,'proposed',new Map([['site-proposed',new Mesh(strip)]]));
+    const eye = new Vector3(0,10,0), pivot = new Vector3(20,10,0);
+    constrainFreeCamera(index,eye,pivot);
+    expect(pivot.x).toBeGreaterThan(5.10);
+    expect(pivot.x).toBeLessThan(5.12);
+    expect(pivot.y).toBe(10);
   });
 
   it('restores a safe eye and pivot after orbit, pan, zoom and uphill flight', () => {
@@ -144,6 +166,9 @@ describe('free-camera clearance', () => {
     expect(eye.y).toBe(350);
     expect(pivot.y).toBe(10);
     constrainFreeCamera(proposed, eye, pivot);
-    expect(pivot.y).toBeCloseTo(proposed.groundY(340,-110)-1, 6);
+    expect(pivot.x).toBeLessThan(340);
+    const clearance = pivot.y - proposed.groundY(pivot.x,pivot.z);
+    expect(clearance).toBeGreaterThanOrEqual(0);
+    expect(clearance).toBeLessThan(0.01);
   });
 });

@@ -4,7 +4,7 @@ import type { ApartmentSlot, Language, Plot1961, Project1961Data } from '../type
 import { useAppStore } from '../store/useAppStore';
 import { t } from '../i18n/translations';
 import { balconyCopy } from '../i18n/balcony';
-import { adjacentBalconySlot } from '../lib/balcony';
+import { adjacentBalconySlot, balconyLocation } from '../lib/balcony';
 import { LightingPill } from './LightingPill';
 import './balconyExplorer.css';
 
@@ -133,9 +133,6 @@ export function BalconyHud({ p1961 }: { p1961: Project1961Data }) {
   const hintSeen = useRef(false);
   if (chooserOpen || (preset !== 'balcony_west' && preset !== 'balcony_east')) return null;
 
-  // Match CameraRig's standing point even for an apartment-only or incomplete deep link.
-  const plot = p1961.plots.find((p) => p.apartments.some((a) => a.id === aptId))
-    ?? p1961.plots.find((p) => p.plot === plotId) ?? p1961.plots[3] ?? p1961.plots[0];
-  const apt = plot?.apartments.find((a) => a.id === aptId) ?? plot?.apartments.at(-1);
+  const { plot, apt } = balconyLocation(p1961, plotId, aptId);
   return plot && apt ? <BalconyControls plot={plot} apt={apt} west={preset === 'balcony_west'} hintSeen={hintSeen} /> : null;
 }

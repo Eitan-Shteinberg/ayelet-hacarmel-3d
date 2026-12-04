@@ -7,6 +7,7 @@ export const MAX_ALTITUDE_M = 1400;
 export const ALTITUDE_STEP_M = 16;
 export const ALTITUDE_SPEED_MPS = 48;
 const FOOTPRINT_M = 1.6;
+const MIN_PIVOT_M = 2;
 type Terrain = SceneMetadata['terrain'];
 type Bounds = [number, number, number, number];
 
@@ -165,9 +166,36 @@ export class TerrainElevationIndex {
 
   groundY(x: number, z: number) { return this.heightIn(x,z,x,z); }
 
+  // Skip whole clear segments. For a suspect segment, bisect near-first:
+  // checking its *area* also catches a narrow ridge between point samples.
+  private clearTo(eye: Vector3, dx: number, dy: number, dz: number, lo: number, hi: number): number {
+    const x0 = eye.x + lo*dx, x1 = eye.x + hi*dx, z0 = eye.z + lo*dz, z1 = eye.z + hi*dz;
+    const ground = this.heightIn(Math.min(x0,x1), Math.min(z0,z1), Math.max(x0,x1), Math.max(z0,z1));
+    if (eye.y + Math.min(lo*dy, hi*dy) >= ground) return hi;
+    if (hi-lo <= 0.01) return lo;
+    const mid = (lo+hi)/2, near = this.clearTo(eye, dx, dy, dz, lo, mid);
+    return near < mid ? near : this.clearTo(eye, dx, dy, dz, mid, hi);
+  }
+
+  fitPivot(eye: Vector3, pivot: Vector3, recoverTo: number) {
+    const dx = pivot.x-eye.x, dy = pivot.y-eye.y, dz = pivot.z-eye.z;
+    const range = Math.hypot(dx,dy,dz);
+    if (!range || (range >= Math.max(MIN_PIVOT_M, recoverTo) && pivot.y >= this.groundY(pivot.x,pivot.z)-1)) return;
+    const end = Math.max(MIN_PIVOT_M, range, recoverTo);
+    // The local clearance footprint protects the first two metres in any gaze direction.
+    let safe = MIN_PIVOT_M;
+    while (safe < end) {
+      const next = Math.min(end, safe + 24);
+      safe = this.clearTo(eye, dx/range, dy/range, dz/range, safe, next);
+      if (safe < next) break;
+    }
+    const t = safe/range;
+    pivot.set(eye.x + t*dx, eye.y + t*dy, eye.z + t*dz);
+  }
+
   cameraFloor(eye: Vector3, pivot: Vector3, radius = FOOTPRINT_M) {
     let dx = pivot.x-eye.x, dz = pivot.z-eye.z;
-    const reach = Math.min(1, 2 / (Math.hypot(dx,dz) || 1));
+    const reach = MIN_PIVOT_M / (Math.hypot(dx,dz) || 1);
     dx *= reach; dz *= reach;
     const r = Math.max(FOOTPRINT_M, radius);
     return this.heightIn(eye.x+Math.min(0,dx)-r, eye.z+Math.min(0,dz)-r,
@@ -175,14 +203,14 @@ export class TerrainElevationIndex {
   }
 }
 
-/** Move the eye against its local limits; an uphill pivot can change the gaze, never the eye altitude. */
+/** Translate both ends of the gaze; terrain may change the orbit radius but never its direction. */
 export function constrainFreeCamera(index: TerrainElevationIndex, eye: Vector3, pivot: Vector3,
-  delta = 0, section = false, radius = FOOTPRINT_M) {
+  delta = 0, section = false, radius = FOOTPRINT_M, recoverTo = 0) {
   const floor = index.cameraFloor(eye, pivot, radius);
   const nextEyeY = Math.min(MAX_ALTITUDE_M, Math.max(floor, eye.y + delta));
   const eyeDy = nextEyeY - eye.y;
   eye.y = nextEyeY;
-  const pivotFloor = section ? -Infinity : index.groundY(pivot.x, pivot.z) - 1;
-  pivot.y = Math.max(pivotFloor, pivot.y + eyeDy);
+  pivot.y += eyeDy;
+  if (!section) index.fitPivot(eye, pivot, recoverTo);
   return eyeDy;
 }

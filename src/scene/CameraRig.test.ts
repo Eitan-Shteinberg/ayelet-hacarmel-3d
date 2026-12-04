@@ -64,8 +64,19 @@ function tick(frames = 1, check?: () => void) {
     check?.();
   } });
 }
-const key = (type: string, code: string, target: EventTarget = window) =>
-  act(() => { target.dispatchEvent(new KeyboardEvent(type, { code, key: code === 'KeyR' ? 'ר' : 'כ', bubbles: true })); });
+function key(type: string, code: string, target: EventTarget = window, init: KeyboardEventInit = {}) {
+  const event = new KeyboardEvent(type, { code, key: code === 'KeyR' ? 'ר' : 'כ', bubbles: true, cancelable: true, ...init });
+  act(() => { target.dispatchEvent(event); });
+  return event;
+}
+
+function expectSafeView(gaze: Vector3) {
+  expect(camera.getWorldDirection(new Vector3()).distanceTo(gaze)).toBeLessThan(1e-7);
+  for (const nx of [-1, 1]) for (const ny of [-1, 1]) {
+    const corner = new Vector3(nx, ny, -1).unproject(camera);
+    expect(corner.y).toBeGreaterThan(real.groundY(corner.x, corner.z));
+  }
+}
 
 beforeEach(() => {
   now = 0;
@@ -130,6 +141,89 @@ it('eases a tap, continuously glides on a physical Hebrew-layout key, and stops 
   expect(camera.position.y).toBeCloseTo(paused, 8);
 });
 
+it.each([['Space',' ',1], ['KeyC','ב',-1]] as const)('handles Hebrew-layout %s taps, holds and Shift boost', (code, character, sign) => {
+  const press = () => key('keydown', code, window, { key: character });
+  const release = () => key('keyup', code, window, { key: character });
+  camera.position.set(0,500,0); controls.target.set(0,490,-25); controls.update();
+  const gaze = camera.getWorldDirection(new Vector3());
+  expect(press().defaultPrevented).toBe(true);
+  release(); tick(100);
+  expect(camera.position.y).toBeCloseTo(500 + sign*16, 8);
+  press(); tick(10);
+  expect(camera.position.y).toBeCloseTo(500 + sign*16, 8);
+  tick(12);
+  const gliding = camera.position.y;
+  tick(10);
+  expect((camera.position.y-gliding)*sign).toBeCloseTo(8, 8);
+  key('keydown','ShiftLeft');
+  const boosted = camera.position.y;
+  tick(10);
+  expect((camera.position.y-boosted)*sign).toBeCloseTo(19.2, 8);
+  release(); key('keyup','ShiftLeft');
+  const stopped = camera.position.y;
+  tick(30);
+  expect(camera.position.y).toBeCloseTo(stopped, 8);
+  expect(camera.getWorldDirection(new Vector3()).distanceTo(gaze)).toBeLessThan(1e-7);
+});
+
+it('leaves Space to focused UI controls, including nested controls and dialogs', () => {
+  const y = camera.position.y;
+  for (const html of ['<button>Choose</button>', '<a href="#">Link</a>', '<div role="switch" tabindex="0"></div>',
+    '<div contenteditable="true"><span tabindex="0"></span></div>', '<dialog open><button>OK</button></dialog>']) {
+    const ui = host.appendChild(document.createElement('div'));
+    ui.innerHTML = html;
+    const target = ui.querySelector<HTMLElement>('button,a,[tabindex]')!;
+    target.focus();
+    expect(key('keydown','Space',target,{key:' '}).defaultPrevented).toBe(false);
+    tick(25); key('keyup','Space',target); tick(30);
+    expect(camera.position.y).toBeCloseTo(y, 8);
+    ui.remove();
+  }
+});
+
+it('routes Page Up/Down to free altitude or to the selected plot’s floors, including balcony POV', () => {
+  const y = camera.position.y;
+  for (const code of ['PageUp','PageDown']) {
+    expect(key('keydown',code).defaultPrevented).toBe(true); key('keyup',code); tick(100);
+    expect(camera.position.y).toBeCloseTo(code === 'PageUp' ? y+16 : y, 7);
+  }
+  const plot = project.plots[0], ground = plot.apartments[0];
+  act(() => useAppStore.getState().selectPlot(plot.plot, ground.id));
+  for (const preset of ['overview','balcony_west'] as const) {
+    act(() => useAppStore.getState().setCameraPreset(preset)); tick(120);
+    if (preset === 'overview') {
+      act(() => useAppStore.getState().triggerCameraAction('altitudeUp')); tick(100);
+    }
+    const before = camera.position.y;
+    for (const code of ['PageUp','PageDown']) {
+      key('keydown',code); key('keyup',code); tick(120);
+      const current = plot.apartments.find(a => a.id === useAppStore.getState().selectedAptId)!;
+      expect(current.floor).toBe(code === 'PageUp' ? ground.floor+1 : ground.floor);
+      if (preset === 'balcony_west') expect(camera.position.toArray()).toEqual(current.balcony_world_3js);
+      else expect(camera.position.y).toBeCloseTo(before, 8);
+    }
+  }
+  act(() => useAppStore.setState({ selectedPlot: null, selectedAptId: ground.id, cameraPreset: 'balcony_east' }));
+  key('keydown','PageUp'); key('keyup','PageUp'); tick();
+  const upper = plot.apartments.find(a => a.id === useAppStore.getState().selectedAptId)!;
+  expect(upper.floor).toBe(ground.floor+1);
+  expect(camera.position.toArray()).toEqual(upper.balcony_world_3js);
+});
+
+it('toggles the guide with ? and physical H, but not while typing, in a modal or on a balcony', () => {
+  const guide = () => useAppStore.getState().helpOpen;
+  key('keydown','Slash',window,{shiftKey:true}); expect(guide()).toBe(true);
+  key('keydown','KeyH',window,{repeat:true}); expect(guide()).toBe(true);
+  key('keydown','KeyH',window,{key:'י'}); expect(guide()).toBe(false);
+  const input = host.appendChild(document.createElement('textarea'));
+  key('keydown','KeyH',input); expect(guide()).toBe(false);
+  for (const state of [{ chooserOpen: true }, { chooserOpen: false, provenanceOpen: true },
+    { provenanceOpen: false, cameraPreset: 'balcony_west' }] as const) {
+    act(() => useAppStore.setState(state));
+    key('keydown','Slash',window,{shiftKey:true}); expect(guide()).toBe(false);
+  }
+});
+
 it.each([
   ['forward','z',-1], ['back','z',1], ['left','x',-1], ['right','x',1],
   ['rotateLeft','x',1], ['rotateRight','x',-1], ['altitudeUp','y',1], ['altitudeDown','y',-1],
@@ -162,12 +256,14 @@ it('holds Forward + Down across the shipped site seam into Mount Carmel without 
   mountShippedTerrain();
   camera.position.set(100, real.groundY(100,-110)+5, -110);
   controls.target.set(160,camera.position.y-2,-110); controls.update();
+  const gaze = camera.getWorldDirection(new Vector3());
   const held = (action: NavigationAction, value: boolean) => useAppStore.getState().setNavigationHeld(action,value);
   act(() => { held('forward',true); held('altitudeDown',true); });
   let maxGround = 0;
   tick(600, () => {
     expect(camera.position.y).toBeGreaterThanOrEqual(real.cameraFloor(camera.position,controls.target)-1e-8);
     expect(controls.target.y).toBeGreaterThanOrEqual(real.groundY(controls.target.x,controls.target.z)-1-1e-8);
+    expectSafeView(gaze);
     maxGround = Math.max(maxGround, real.groundY(camera.position.x,camera.position.z));
   });
   expect(camera.position.x).toBeGreaterThan(meta.terrain.site_bounds_local[2]);
@@ -178,32 +274,59 @@ it('holds Forward + Down across the shipped site seam into Mount Carmel without 
   expect(camera.position.y).toBe(1400);
 });
 
-it('flies level while its orbit target climbs Mount Carmel 350 m ahead', () => {
+it.each(['left','right'] as const)('slides uphill on %s without changing heading, pitch or abruptly braking', action => {
   mountShippedTerrain();
-  camera.position.set(-215, 180, -110);
-  controls.target.set(135, real.groundY(135, -110) - 1, -110);
+  camera.position.set(100, real.groundY(100,-110)+4, -110);
+  controls.target.set(100,camera.position.y-8,-110+(action === 'left' ? 350 : -350));
   controls.update();
-  const startPivot = controls.target.y;
-  key('keydown', 'KeyW');
-  tick(20, () => {
-    expect(camera.position.y).toBeCloseTo(180, 9);
-    expect(camera.position.y - real.groundY(camera.position.x, camera.position.z)).toBeGreaterThan(100);
-    expect(controls.target.y).toBeCloseTo(real.groundY(controls.target.x, controls.target.z) - 1, 8);
+  const startY = camera.position.y, gaze = camera.getWorldDirection(new Vector3());
+  let lastX = camera.position.x, lastStride = 0;
+  act(() => useAppStore.getState().setNavigationHeld(action,true));
+  tick(90, () => {
+    expectSafeView(gaze);
+    const stride = camera.position.x-lastX;
+    expect(stride).toBeGreaterThan(0.5);
+    if (lastStride) expect(Math.abs(stride / lastStride - 1)).toBeLessThan(.2);
+    lastX = camera.position.x; lastStride = stride;
   });
-  key('keyup', 'KeyW');
-  expect(camera.position.x).toBeGreaterThan(-155);
-  expect(controls.target.y - startPivot).toBeGreaterThan(25);
+  expect(camera.position.y-startY).toBeGreaterThan(10);
+  act(() => useAppStore.getState().setNavigationHeld(action,false));
 });
 
 it.each([
-  { place: 'foothill', x: -150, z: -110, px: 200, pz: -110, start: 220, steep: false },
-  { place: 'steep ridge', x: 1750, z: -350, px: 1750, pz: -200, start: 240, steep: true },
-])('descends below a grounded uphill pivot at the $place and holds its own floor after release', ({ x,z,px,pz,start,steep }) => {
+  ['west_uphill', 'KeyW'], ['focus_1961', 'ArrowUp'], ['west_uphill', 'pad'],
+] as const)('preserves the startup gaze from %s on %s and when reversing', (preset, input) => {
+  act(() => useAppStore.getState().setCameraPreset(preset));
+  mountShippedTerrain();
+  const { pos, target } = meta.camera_presets[preset];
+  const start = new Vector3(...pos), gaze = new Vector3(...target).sub(start).normalize();
+  const check = () => {
+    expect(camera.position.y).toBeCloseTo(start.y, 8);
+    expect(camera.getWorldDirection(new Vector3()).distanceTo(gaze)).toBeLessThan(1e-7);
+    expect(controls.target.y).toBeGreaterThanOrEqual(real.groundY(controls.target.x, controls.target.z)-1-1e-8);
+  };
+  const move = (forward: boolean, held: boolean) => input === 'pad'
+    ? act(() => useAppStore.getState().setNavigationHeld(forward ? 'forward' : 'back', held))
+    : key(held ? 'keydown' : 'keyup', forward ? input : input === 'KeyW' ? 'KeyS' : 'ArrowDown');
+  move(true, true); tick(40, check); move(true, false);
+  expect(camera.position.distanceTo(start)).toBeGreaterThan(45);
+  const frontX = camera.position.x;
+  expect(controls.getDistance()).toBeLessThan(start.distanceTo(new Vector3(...target))-10);
+  move(false, true); tick(40, check); move(false, false);
+  expect(camera.position.x).toBeLessThan(frontX-35);
+  tick(30, check);
+});
+
+it.each([
+  { place: 'foothill', x: -150, z: -110, px: 200, pz: -110, start: 220 },
+  { place: 'steep ridge', x: 1750, z: -350, px: 1750, pz: -200, start: 240 },
+])('descends without tilting at the $place and holds its own floor after release', ({ x,z,px,pz,start }) => {
   mountShippedTerrain();
   camera.position.set(x, start, z);
   const pivotFloor = real.groundY(px, pz) - 1;
   controls.target.set(px, pivotFloor, pz);
   controls.update();
+  const gaze = camera.getWorldDirection(new Vector3());
   const floor = real.cameraFloor(camera.position, controls.target);
   let expected = start;
   act(() => useAppStore.getState().setNavigationHeld('altitudeDown', true));
@@ -213,27 +336,22 @@ it.each([
     expect(camera.position.x).toBeCloseTo(x, 8);
     expect(camera.position.z).toBeCloseTo(z, 8);
     expect(controls.target.y).toBeGreaterThanOrEqual(real.groundY(controls.target.x, controls.target.z)-1-1e-8);
-    if (!steep) expect(controls.target.y).toBeCloseTo(pivotFloor, 8);
-    const gaze = controls.target.clone().sub(camera.position).normalize();
-    expect(Math.asin(gaze.y)).toBeLessThanOrEqual(27*Math.PI/180 + 1e-8);
-    expect(camera.getWorldDirection(new Vector3()).distanceTo(gaze)).toBeLessThan(1e-8);
-    for (const nx of [-1, 1]) for (const ny of [-1, 1]) {
-      const corner = new Vector3(nx, ny, -1).unproject(camera);
-      expect(corner.y).toBeGreaterThan(real.groundY(corner.x, corner.z));
-    }
+    expectSafeView(gaze);
   });
   act(() => useAppStore.getState().setNavigationHeld('altitudeDown', false));
   expect(camera.position.y).toBeCloseTo(floor, 8);
   tick(120, () => expect(camera.position.y).toBeCloseTo(floor, 8));
 });
 
-it('settles against the floor without a rebound during a damped mouse orbit to 117 degrees', () => {
+it('allows a damped uphill mouse tilt from street level without penetration or rebound', () => {
   controls.connect(host);
   Object.defineProperty(host, 'clientHeight', { value: 600 });
   host.releasePointerCapture = () => {};
-  controls.target.set(250, 199, 0);
-  camera.position.set(250, 299, 2);
+  const floor = 202.2; // The fixture's regional surface is level at 200 m ASL.
+  controls.target.set(250, 200, -75);
+  camera.position.set(250, floor, 0);
   controls.update();
+  let angle = controls.getPolarAngle();
   const drag = (target: EventTarget, type: string, y: number) => target.dispatchEvent(
     new MouseEvent(type, { bubbles: true, clientY: y, button: 0 }));
   act(() => {
@@ -241,12 +359,10 @@ it('settles against the floor without a rebound during a damped mouse orbit to 1
     drag(document, 'pointermove', 100);
     drag(document, 'pointerup', 100);
   });
-  let lastY = 299;
-  const floor = 202.2; // The fixture's regional surface is level at 200 m ASL.
   tick(180, () => {
-    expect(camera.position.y).toBeGreaterThanOrEqual(floor - 1e-8);
-    expect(camera.position.y).toBeLessThanOrEqual(lastY + 1e-8);
-    lastY = camera.position.y;
+    expect(camera.position.y).toBeCloseTo(floor, 8);
+    expect(controls.getPolarAngle()).toBeGreaterThanOrEqual(angle-1e-8);
+    angle = controls.getPolarAngle();
   });
   expect(controls.getPolarAngle() * 180/Math.PI).toBeCloseTo(117, 6);
   expect(camera.position.y).toBeCloseTo(floor, 8);
@@ -254,10 +370,11 @@ it('settles against the floor without a rebound during a damped mouse orbit to 1
   tick(120, () => expect(camera.position.distanceTo(settled)).toBeLessThan(1e-8));
 });
 
-it('shortens the pivot instead of backing the eye away from a bank inside the normal zoom stop', () => {
+it.each(['back','altitudeUp'] as const)('restores a shortened orbit radius on %s without tilting or zooming', action => {
   camera.position.set(0, 220, 0);
-  controls.target.set(25, 199, 0); // 100 m step up across the fixture's site boundary at x=15.
+  controls.target.set(25, 219.8, 0); // Shallow gaze across the fixture's 100 m bank at x=15.
   controls.update();
+  const gaze = camera.getWorldDirection(new Vector3());
   const floor = index.cameraFloor(camera.position, controls.target);
   act(() => useAppStore.getState().setNavigationHeld('altitudeDown', true));
   tick(180, () => {
@@ -268,9 +385,10 @@ it('shortens the pivot instead of backing the eye away from a bank inside the no
   act(() => useAppStore.getState().setNavigationHeld('altitudeDown', false));
   expect(controls.getDistance()).toBeLessThan(20);
   tick(60, () => expect(camera.position.y).toBeCloseTo(floor, 8));
-  key('keydown', 'Minus'); tick(40); key('keyup', 'Minus');
-  expect(controls.getDistance()).toBeGreaterThan(20);
-  expect(controls.minDistance).toBe(20);
+  act(() => useAppStore.getState().setNavigationHeld(action,true));
+  tick(180, () => expect(camera.getWorldDirection(new Vector3()).distanceTo(gaze)).toBeLessThan(1e-7));
+  act(() => useAppStore.getState().setNavigationHeld(action,false));
+  expect(controls.minDistance).toBeCloseTo(20, 8);
 });
 
 it('keeps both balcony aspects on the exact dataset eye even when it is below the free-view floor', () => {

@@ -1,4 +1,11 @@
-import type { ApartmentSlot } from '../types';
+import type { ApartmentSlot, Project1961Data } from '../types';
+
+/** Match the HUD and camera, including balcony links without an explicit plot. */
+export function balconyLocation(data: Project1961Data, plotId: string | null, aptId: string | null) {
+  const plot = data.plots.find(p => p.apartments.some(a => a.id === aptId))
+    ?? data.plots.find(p => p.plot === plotId) ?? data.plots[3] ?? data.plots[0];
+  return { plot, apt: plot?.apartments.find(a => a.id === aptId) ?? plot?.apartments.at(-1) };
+}
 
 /** Slots belong to the active plan; never substitute an apartment from a twin building. */
 export function balconyEntrySlot(slots: readonly ApartmentSlot[], building: string, selectedId: string | null): ApartmentSlot | undefined {

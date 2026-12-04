@@ -50,6 +50,7 @@ it.each([false, true])('exposes eight physically ordered, tappable controls (mob
   expect(pad.getAttribute('dir')).toBe('ltr');
   const buttons = Array.from(pad.querySelectorAll('button'));
   expect(buttons.map(b => b.getAttribute('aria-keyshortcuts'))).toEqual(['Q','W','E','R','A','S','D','F']);
+  expect(Array.from(pad.querySelectorAll('kbd'), k => k.textContent)).toEqual(isMobile ? [] : ['Q','W','E','R','A','S','D','F']);
   const actions = ['rotateLeft','forward','rotateRight','altitudeUp','left','back','right','altitudeDown'];
   for (const [i,b] of buttons.entries()) {
     pointer(b, 'pointerdown'); act(() => vi.advanceTimersByTime(199));
@@ -68,6 +69,18 @@ it.each([false, true])('exposes eight physically ordered, tappable controls (mob
   act(() => padToggle().click());
   expect(host.querySelector('#camera-navigation-pad')).toBeNull();
   expect(useAppStore.getState().cameraAction).toBeNull();
+});
+
+it.each(['en','he'] as const)('shows altitude, floor and help shortcuts in the %s navigation guide', lang => {
+  drawHud(false);
+  act(() => useAppStore.getState().setLang(lang));
+  const help = host.querySelector<HTMLButtonElement>('[aria-keyshortcuts="Shift+/ H"]')!;
+  act(() => help.click());
+  const rows = host.querySelector('#navigation-guide dl')!;
+  expect(rows.textContent).toContain(lang === 'en' ? 'Altitude up / down' : 'הגבהה / הנמכה');
+  expect(rows.textContent).toContain(lang === 'en' ? 'floors with a plot selected' : 'קומות כשנבחר מגרש');
+  for (const keys of ['R / F','Space / C','PageUp / PageDown','Home / 0','? / H']) expect(rows.textContent).toContain(keys);
+  expect(help.getAttribute('aria-expanded')).toBe('true');
 });
 
 it('releases each thumb independently, including cancellations, focus loss and HUD changes', () => {
