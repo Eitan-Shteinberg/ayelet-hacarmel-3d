@@ -6,7 +6,7 @@ export type VisualStyle = 'concept' | 'zoning';
 export type PlanMode = 'base_2019' | 'sheves_2026';
 export type SeasonId = 'summer' | 'equinox' | 'winter';
 export type SidebarTab = 'layers' | 'sun' | 'sections';
-export type CameraActionType = 'zoomIn' | 'zoomOut' | 'alignNorth' | 'resetView';
+export type CameraActionType = 'zoomIn' | 'zoomOut' | 'alignNorth' | 'resetView' | 'altitudeUp' | 'altitudeDown';
 export type SheetSnap = 'peek' | 'half' | 'full';
 export type CameraPresetId =
   | 'overview'
@@ -230,9 +230,11 @@ export interface SceneMetadata {
   terrain: {
     site_bounds_local: [number, number, number, number];
     site_grid_step_m: number;
+    proposed_stats: { site_z_existing_range: [number, number]; site_z_proposed_range: [number, number] };
     rim_normals_xz_1000: [east: number, north: number, normalXMilli: number, normalZMilli: number][];
     roads_overlay: { bounds_local: [number, number, number, number]; pixel_size_m: number; size_px: [number, number] };
     regional_bounds_local: [number, number, number, number];
+    regional_grid_step_m: number;
     coastline_local_en: [number, number][];
     carmel_peak_m: number;
   };

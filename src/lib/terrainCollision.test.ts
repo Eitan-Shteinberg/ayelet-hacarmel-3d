@@ -1,0 +1,127 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { BufferGeometry, Float32BufferAttribute, Group, Mesh, Object3D, Vector3 } from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { SEA_SURFACE_Y } from './coast';
+import { CAMERA_CLEARANCE_M, constrainFreeCamera, MAX_ALTITUDE_M, TerrainElevationIndex } from './terrainCollision';
+import type { SceneMetadata } from '../types';
+
+const dir = resolve('public', 'data');
+const meta: SceneMetadata = JSON.parse(readFileSync(resolve(dir, 'scene-metadata.json'), 'utf8'));
+const roots = new Map<string, Object3D>();
+let proposed: TerrainElevationIndex, existing: TerrainElevationIndex;
+beforeAll(async () => {
+  const loader = new GLTFLoader();
+  for (const [key, file] of [['site-proposed', 'site-proposed'], ['site-existing', 'site-existing'], ['terrain-regional', 'regional']]) {
+    const bytes = Uint8Array.from(readFileSync(resolve(dir, `terrain-${file}.glb`)));
+    roots.set(key, (await loader.parseAsync(bytes.buffer, '')).scene);
+  }
+  proposed = new TerrainElevationIndex(meta.terrain, 'proposed', roots);
+  existing = new TerrainElevationIndex(meta.terrain, 'existing', roots);
+});
+
+it('samples the actual graded streets, natural ground, stitched seam, ridge, beach and sea', () => {
+  expect(proposed.groundY(3.93, 247.22)).toBeCloseTo(94.87203, 4);
+  expect(existing.groundY(3.93, 247.22)).toBeCloseTo(98.07826, 4);
+  expect(proposed.groundY(100, 70)).toBeCloseTo(127.27840, 4);
+  expect(proposed.groundY(319, -110)).toBeCloseTo(237.41959, 4);
+  expect(proposed.groundY(321, -111)).toBeCloseTo(237.88039, 4);
+  expect(proposed.groundY(340, -110)).toBeCloseTo(240.56038, 4);
+  expect(proposed.groundY(1840, 1060)).toBeCloseTo(351.72049, 4);
+  expect(proposed.groundY(-2548, 0)).toBeCloseTo(0.32344, 4); // First coastal half-cell.
+  expect(proposed.groundY(-3000, 0)).toBe(SEA_SURFACE_Y); // Seabed is at -14.
+  expect(proposed.groundY(-6000, 0)).toBe(SEA_SURFACE_Y); // Beyond the land mesh.
+});
+
+it('matches a barycentric interior sample of every shipped terrain triangle', () => {
+  let worst = 0;
+  for (const [key, root] of roots) {
+    const terrain = key === 'site-existing' ? existing : proposed;
+    root.traverse(obj => {
+      if (!(obj instanceof Mesh)) return;
+      const { index, attributes: { position: p } } = obj.geometry;
+      for (let i = 0; i < index!.count; i += 3) {
+        const a = index!.getX(i), b = index!.getX(i+1), c = index!.getX(i+2);
+        const x = .2*p.getX(a) + .3*p.getX(b) + .5*p.getX(c);
+        const z = .2*p.getZ(a) + .3*p.getZ(b) + .5*p.getZ(c);
+        const y = .2*p.getY(a) + .3*p.getY(b) + .5*p.getY(c);
+        worst = Math.max(worst, Math.abs(terrain.groundY(x,z) - Math.max(SEA_SURFACE_Y, y)));
+      }
+    });
+  }
+  expect(worst).toBeLessThan(1e-6);
+});
+
+it('uses a conservative bound for an unavailable layer without treating the regional hole as sea', () => {
+  const pending = new TerrainElevationIndex(meta.terrain, 'existing', new Map([
+    ['terrain-regional', roots.get('terrain-regional')!], ['site-proposed', roots.get('site-proposed')!],
+  ]));
+  expect(pending.ready).toBe(false);
+  expect(pending.groundY(100, 70)).toBeGreaterThanOrEqual(existing.groundY(100, 70));
+  expect(pending.groundY(100, 70)).toBeGreaterThan(240);
+  expect(pending.groundY(340, -110)).toBe(existing.groundY(340, -110));
+  const missingRegion = new TerrainElevationIndex(meta.terrain, 'proposed', new Map([['site-proposed', roots.get('site-proposed')!]]));
+  expect(missingRegion.groundY(1840, 1060)).toBeGreaterThanOrEqual(351.72049);
+  expect(missingRegion.groundY(100, 70)).toBe(proposed.groundY(100, 70));
+});
+
+it('protects the entire footprint and short view segment, even when point samples would miss a peak', () => {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute([
+    -2, 0, -2, 2, 0, -2, 2, 0, 2, -2, 0, 2, .8, 90, .7,
+  ], 3));
+  geometry.setIndex([0,1,4, 1,2,4, 2,3,4, 3,0,4]);
+  const root = new Group();
+  root.add(new Mesh(geometry));
+  root.position.set(1, 25, 0);
+  const index = new TerrainElevationIndex(meta.terrain, 'proposed', new Map([['site-proposed', root]]));
+  const eye = new Vector3(1, 1, 0), target = new Vector3(16, 0, 0);
+  expect(index.groundY(1.8, .7)).toBeCloseTo(115, 4);
+  expect(index.groundY(1, 0)).toBeLessThan(112);
+  expect(index.cameraFloor(eye, target)).toBeCloseTo(115 + CAMERA_CLEARANCE_M, 5);
+  eye.x = -1.5; // Peak no longer in centre square; still in the short forward segment.
+  expect(index.cameraFloor(eye, target)).toBeCloseTo(115 + CAMERA_CLEARANCE_M, 5);
+});
+
+describe('free-camera clearance', () => {
+  it('restores a safe eye and pivot after orbit, pan, zoom and uphill flight', () => {
+    const eye = new Vector3(), pivot = new Vector3();
+    for (const x of [-2700, -2000, -100, 100, 318, 321, 340, 900, 1840]) {
+      eye.set(x, -25, -110);
+      pivot.set(x+25, -40, -110);
+      constrainFreeCamera(proposed, eye, pivot);
+      expect(eye.y).toBeGreaterThanOrEqual(proposed.cameraFloor(eye, pivot)-1e-8);
+      expect(pivot.y).toBeGreaterThanOrEqual(proposed.groundY(pivot.x, pivot.z)-1-1e-8);
+      const height = eye.y;
+      constrainFreeCamera(proposed, eye, pivot);
+      expect(eye.y).toBeCloseTo(height, 10); // No drift on successive frames.
+    }
+  });
+
+  it('allows low coastal flight, preserves gaze during ascent/descent and stops at both limits', () => {
+    const eye = new Vector3(-3000, 18, 0), pivot = new Vector3(-2980, 17, -10);
+    const gaze = pivot.clone().sub(eye);
+    for (let frame = 0; frame < 60; frame++) {
+      expect(constrainFreeCamera(proposed, eye, pivot, 48/60)).toBeCloseTo(.8);
+    }
+    expect(eye.y).toBeCloseTo(66);
+    expect(pivot.clone().sub(eye).distanceTo(gaze)).toBeLessThan(1e-9);
+    constrainFreeCamera(proposed, eye, pivot, -999);
+    expect(eye.y).toBeCloseTo(SEA_SURFACE_Y + CAMERA_CLEARANCE_M);
+    expect(constrainFreeCamera(proposed, eye, pivot, -5)).toBeCloseTo(0);
+    constrainFreeCamera(proposed, eye, pivot, 2000);
+    expect(eye.y).toBe(MAX_ALTITUDE_M);
+    expect(constrainFreeCamera(proposed, eye, pivot, 2)).toBe(0);
+    expect(pivot.clone().sub(eye).distanceTo(gaze)).toBeLessThan(1e-9);
+  });
+
+  it('protects the eye in section view without moving a valid underground section pivot', () => {
+    const eye = new Vector3(330, 350, -100), pivot = new Vector3(340, 10, -110);
+    constrainFreeCamera(proposed, eye, pivot, 0, true);
+    expect(eye.y).toBe(350);
+    expect(pivot.y).toBe(10);
+    constrainFreeCamera(proposed, eye, pivot);
+    expect(pivot.y).toBeCloseTo(proposed.groundY(340,-110)-1, 6);
+  });
+});

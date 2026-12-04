@@ -1,5 +1,71 @@
-import { Compass, HelpCircle, Minus, Plus, RotateCcw, X } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { ArrowDownFromLine, ArrowUpFromLine, Compass, HelpCircle, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
+import type { Language } from '../types';
+import { ALTITUDE_HOLD_MS } from '../lib/terrainCollision';
+
+function AltitudeControls({ lang }: { lang: Language }) {
+  const press = useRef<{ pointer: number; timer: number; held: boolean } | null>(null);
+  const skipClick = useRef(false);
+  const setHold = useAppStore(s => s.setAltitudeHold);
+  const step = useAppStore(s => s.triggerCameraAction);
+
+  function release(cancel: boolean, pointer?: number) {
+    const active = press.current;
+    if (!active || (pointer !== undefined && active.pointer !== pointer)) return;
+    window.clearTimeout(active.timer);
+    skipClick.current = cancel || active.held;
+    press.current = null;
+    setHold(0);
+  }
+  useEffect(() => {
+    const stop = () => release(true);
+    const hidden = () => { if (document.hidden) stop(); };
+    window.addEventListener('blur', stop);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      stop();
+      window.removeEventListener('blur', stop);
+      document.removeEventListener('visibilitychange', hidden);
+    };
+  }, []);
+
+  return <div role="group" aria-label={lang === 'he' ? 'גובה המצלמה' : 'Camera altitude'} className="flex flex-col">
+    {([1, -1] as const).map(direction => {
+      const up = direction === 1;
+      const label = lang === 'he' ? (up ? 'הגבהת גובה (R)' : 'הנמכת גובה (F)') : (up ? 'Altitude Up (R)' : 'Altitude Down (F)');
+      const Icon = up ? ArrowUpFromLine : ArrowDownFromLine;
+      return <button key={direction} type="button" aria-label={label} title={label} aria-keyshortcuts={up ? 'R' : 'F'}
+        className="flex size-10 touch-none select-none items-center justify-center rounded-xl text-sky-200 hover:bg-slate-700/70 active:bg-sky-800 focus-visible:outline-2 cursor-pointer"
+        onContextMenu={e => e.preventDefault()}
+        onPointerDown={e => {
+          if (e.button !== 0 || !e.isPrimary || press.current) return;
+          skipClick.current = false;
+          const timer = window.setTimeout(() => {
+            if (press.current) { press.current.held = true; setHold(direction); }
+          }, ALTITUDE_HOLD_MS);
+          press.current = { pointer: e.pointerId, timer, held: false };
+        }}
+        onPointerUp={e => release(false, e.pointerId)}
+        onPointerMove={e => {
+          // Touch/pen may implicitly capture the pointer and suppress pointerleave.
+          if (e.pointerType === 'mouse' || press.current?.pointer !== e.pointerId) return;
+          const r = e.currentTarget.getBoundingClientRect();
+          if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) release(true, e.pointerId);
+        }}
+        onPointerLeave={e => release(true, e.pointerId)}
+        onPointerCancel={e => release(true, e.pointerId)}
+        onLostPointerCapture={e => release(true, e.pointerId)}
+        onBlur={() => release(true)}
+        onClick={e => {
+          // Keyboard/assistive clicks have no preceding pointer gesture.
+          if (!skipClick.current || e.detail === 0) step(up ? 'altitudeUp' : 'altitudeDown');
+          skipClick.current = false;
+        }}
+      ><Icon aria-hidden="true" size={16}/></button>;
+    })}
+  </div>;
+}
 
 export function NavigationHud({ isMobile }: { isMobile: boolean }) {
   const lang = useAppStore((s) => s.lang);
@@ -63,6 +129,11 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
           </button>
 
           <div className="w-5 h-px bg-slate-700/80 my-0.5" />
+
+          {!isMobile && <>
+            <AltitudeControls lang={lang} />
+            <div className="w-5 h-px bg-slate-700/80 my-0.5" />
+          </>}
 
           {/* Reset 3D View */}
           <button
@@ -143,6 +214,10 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
                 <div className="flex justify-between gap-2">
                   <span className="font-mono text-slate-300">Q / E</span>
                   <span>{lang === 'he' ? 'סיבוב מבט' : 'Turn left / right'}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <bdi dir="ltr" className="font-mono text-slate-300">R / F</bdi>
+                  <span>{lang === 'he' ? 'עלייה / הנמכה · לחיצה רצופה לתנועה' : 'Altitude up / down · hold to glide'}</span>
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="font-mono text-slate-300">+ / −</span>

@@ -162,10 +162,10 @@ function SceneContents({
           clippingPlanes={clippingPlanes}
         />
         <SightlineAnalyzer p1961={combinedProjects} coast={meta.terrain.coastline_local_en} />
+        <CameraRig meta={meta} p1961={combinedProjects} />
       </Occluders>
 
       <SectionPlaneMarker z3js={sectionZ} slope={slope} visible={sectionEnabled} />
-      <CameraRig meta={meta} p1961={combinedProjects} />
     </>
   );
 }

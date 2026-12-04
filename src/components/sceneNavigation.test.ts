@@ -28,6 +28,42 @@ afterEach(() => {
   host.remove();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+it('steps on a click and glides only while a desktop altitude button is held', () => {
+  vi.useFakeTimers();
+  const draw = (isMobile: boolean) => act(() => root.render(h(NavigationHud, { isMobile })));
+  draw(false);
+  const up = host.querySelector<HTMLButtonElement>('[aria-keyshortcuts="R"]')!;
+  const down = host.querySelector<HTMLButtonElement>('[aria-keyshortcuts="F"]')!;
+  const pointer = (button: HTMLElement, type: string) => {
+    const e = new MouseEvent(type, { bubbles: true, button: 0, detail: 1 });
+    Object.defineProperties(e, { pointerId: { value: 1 }, isPrimary: { value: true } });
+    act(() => { button.dispatchEvent(e); });
+  };
+  pointer(up, 'pointerdown'); pointer(up, 'pointerup'); pointer(up, 'click');
+  expect(useAppStore.getState().cameraAction?.type).toBe('altitudeUp');
+  const seq = useAppStore.getState().cameraAction?.seq;
+  pointer(down, 'pointerdown');
+  act(() => vi.advanceTimersByTime(250));
+  expect(useAppStore.getState().altitudeHold).toBe(-1);
+  pointer(down, 'pointerup'); pointer(down, 'click');
+  expect(useAppStore.getState().altitudeHold).toBe(0);
+  expect(useAppStore.getState().cameraAction?.seq).toBe(seq);
+  for (const cancel of ['pointercancel', 'pointerout', 'lostpointercapture']) {
+    pointer(up, 'pointerdown'); pointer(up, cancel);
+    act(() => vi.advanceTimersByTime(400));
+    expect(useAppStore.getState().altitudeHold).toBe(0);
+  }
+  pointer(down, 'pointerdown'); act(() => vi.advanceTimersByTime(300));
+  draw(true); // Resizing or entering balcony POV unmounts and releases the hold.
+  expect(host.querySelector('[aria-keyshortcuts="F"]')).toBeNull();
+  expect(useAppStore.getState().altitudeHold).toBe(0);
+  draw(false);
+  act(() => useAppStore.setState({ lang: 'he', helpOpen: true }));
+  expect(host.querySelector('[aria-label="הגבהת גובה (R)"]')).not.toBeNull();
+  expect(host.textContent).toContain('R / F');
 });
 
 it.each(['en', 'he'] as const)('exposes all three mobile views and traverses all 17 plot buttons in %s', (lang) => {

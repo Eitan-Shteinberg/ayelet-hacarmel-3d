@@ -26,6 +26,8 @@ interface AppState {
   cameraPreset: CameraPresetId;
   cameraSeq: number;
   cameraAction: { type: CameraActionType; seq: number } | null;
+  altitudeHold: -1 | 0 | 1;
+  setAltitudeHold: (direction: -1 | 0 | 1) => void;
   focusPoint: { pos: [number, number, number]; seq: number } | null;
   compassDeg: number;
   terrainMode: TerrainMode;
@@ -101,6 +103,8 @@ export const useAppStore = create<AppState>((set) => ({
     (initialUrl.project ? presetForProject(initialUrl.project) : 'west_uphill'),
   cameraSeq: 1,
   cameraAction: null,
+  altitudeHold: 0,
+  setAltitudeHold: altitudeHold => set(s => s.altitudeHold === altitudeHold ? s : { altitudeHold }),
   focusPoint: null,
   compassDeg: 0,
   terrainMode: initialUrl.terrain ?? 'proposed',
