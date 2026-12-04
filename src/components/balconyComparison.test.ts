@@ -1,0 +1,167 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { act, createElement as h, forwardRef, Fragment, useImperativeHandle, useLayoutEffect } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { BoxGeometry, Group, Mesh, PerspectiveCamera, Quaternion, type Object3D } from 'three';
+import { OrbitControls } from 'three-stdlib';
+import { registerCityFaces } from '../lib/cityEvidence';
+import { requiredOccluders } from '../lib/coast';
+import { SightlineAnalyzer } from '../scene/SightlineAnalyzer';
+import { CameraRig } from '../scene/CameraRig';
+import { useAppStore } from '../store/useAppStore';
+import type { Project1961Data, SceneMetadata } from '../types';
+import { BalconyHud } from './BalconyHud';
+import { PlotInspectorCard } from './PlotInspectorCard';
+import { PlotQuickBar } from './PlotQuickBar';
+
+const load = (name: string) => JSON.parse(readFileSync(resolve('public', 'data', name+'.json'), 'utf8'));
+const p1961: Project1961Data = load('project1961-architecture'), p1960: Project1961Data = load('project1960-architecture');
+const meta: SceneMetadata = load('scene-metadata');
+const plots = [...p1961.plots, ...p1960.plots], project = { ...p1961, plots };
+const a = p1961.plots[0].apartments[0], b = p1960.plots[0].apartments[0];
+const get = useAppStore.getState;
+
+let camera: PerspectiveCamera, controls: OrbitControls, frame: (s: unknown, dt: number) => void;
+let roots: Map<string, Object3D>, root: Root, host: HTMLElement;
+vi.mock('@react-three/fiber', () => ({
+  useThree: () => ({ camera }), useFrame: (cb: typeof frame) => { frame = cb; },
+}));
+vi.mock('../scene/Occluders', () => ({ useOccluderRoots: () => roots }));
+vi.mock('@react-three/drei', () => ({
+  Line: () => null,
+  OrbitControls: forwardRef<OrbitControls, Pick<OrbitControls, 'minDistance'|'maxDistance'|'minPolarAngle'|'maxPolarAngle'>>(
+    ({ minDistance, maxDistance, minPolarAngle, maxPolarAngle }, ref) => {
+      useImperativeHandle(ref, () => controls);
+      useLayoutEffect(() => { Object.assign(controls, { minDistance, maxDistance, minPolarAngle, maxPolarAngle, enableDamping: true }); },
+        [minDistance, maxDistance, minPolarAngle, maxPolarAngle]);
+      return null;
+    }),
+}));
+
+function button(name: string) {
+  const found = [...host.querySelectorAll('button')].find(x => (x.getAttribute('aria-label') ?? x.textContent) === name);
+  if (!found) throw new Error(`Missing button: ${name}`);
+  return found;
+}
+const tap = (name: string) => act(() => button(name).click());
+const tick = () => act(() => { controls.update(); frame({ camera, clock: { elapsedTime: 1 } }, 1/60); });
+function expectPose(q: Quaternion, eye: number[]) {
+  expect(camera.position.toArray()).toEqual(eye);
+  const sign = camera.quaternion.dot(q) < 0 ? -1 : 1;
+  expect(Math.hypot(...camera.quaternion.toArray().map((n,i) => n-sign*q.toArray()[i]))).toBeLessThan(1e-11);
+}
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  useAppStore.setState({ ...useAppStore.getInitialState(), activeProject: '1961', lang: 'en', chooserOpen: false });
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+  roots = new Map();
+  camera = new PerspectiveCamera(46, .71, .6, 25000);
+  controls = new OrbitControls(camera);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  controls.dispose(); host.remove();
+  useAppStore.setState(useAppStore.getInitialState());
+  vi.unstubAllGlobals();
+});
+
+it('chooses real floors through the mobile rail and carries the live rolled gaze through browsing and repeated cross-project switches', () => {
+  act(() => root.render(h(Fragment, null,
+    h(CameraRig, { meta, p1961: project }), h(BalconyHud, { p1961: project }),
+    h(PlotInspectorCard, { p1961, p1960, isMobile: true }), h(PlotQuickBar, { p1961, p1960, isMobile: true }))));
+  tap(`Plot ${a.plot} · 1961`); tap(`Plot details · Plot ${a.plot}`); tap(a.label_en);
+  tap(`Save A: ${a.label_en}`); tap('Balcony View'); tap('Carmel · look east from this balcony');
+  camera.rotation.set(.21, -1.32, .13, 'YXZ');
+  controls.target.set(0,0,-.45).applyQuaternion(camera.quaternion).add(camera.position);
+  camera.fov = 58; camera.zoom = 1.12; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  const original = camera.quaternion.clone();
+  act(() => { get().setSunHour(16.375); get().setVisibilityMode('hazy'); });
+  tap('Manage balcony comparison'); tap('Choose plot / floor · both projects');
+  tap(`Plot ${b.plot} · 1960`); tap(`Plot details · Plot ${b.plot}`); tap(b.label_en);
+  tick(); // The free camera is already leaving the original balcony.
+  tap(`Save B: ${b.label_en}`); tap(`View B: ${b.label_en}`);
+  expectPose(original, b.balcony_world_3js); tick(); expectPose(original, b.balcony_world_3js);
+  act(() => get().setActiveProject('1960'));
+  // Leave some inertial rotation in the real orbit controller just before switching.
+  controls.setAzimuthalAngle(controls.getAzimuthalAngle()+.22);
+  const live = camera.quaternion.clone();
+  for (let i=0; i<12; ++i) {
+    tap(`View A: ${a.label_en}`); tick(); expectPose(live, a.balcony_world_3js);
+    expect(get().activeProject).toBe('1961');
+    tap(`View B: ${b.label_en}`); tick(); expectPose(live, b.balcony_world_3js);
+  }
+  expect(camera.fov).toBe(58); expect(camera.zoom).toBe(1.12);
+  expect(get()).toMatchObject({ activeProject:'1960', selectedPlot:b.plot, selectedBuildingCode:b.building,
+    selectedAptId:b.id, cameraPreset:'balcony_east', sunHour:16.375, visibilityMode:'hazy' });
+  expect(button(`View B: ${b.label_en}`).getAttribute('aria-pressed')).toBe('true');
+  tap('Exit Balcony View');
+  expect(host.querySelector('.balcony-hud')).toBeNull();
+  expect(get().selectedAptId).toBe(b.id);
+  expect(document.activeElement).toBe(button('Balcony View'));
+  expect(camera.up.toArray()).toEqual([0,1,0]);
+});
+
+it('invalidates old evidence atomically and reports the active deck’s own seven water rays, crowns and city height evidence', () => {
+  get().saveComparisonSlot('A',a); get().saveComparisonSlot('B',b); get().showComparisonSlot('A',plots);
+  for (const key of requiredOccluders(get().layers,'proposed')) roots.set(key, new Group());
+  const box = new Mesh(new BoxGeometry(1,10,10));
+  box.position.fromArray(b.balcony_world_3js); box.position.x -= 3;
+  roots.get('osm-instances')!.add(box);
+  registerCityFaces(box,[{first_wall_triangle:0,wall_triangles:12,first_roof_triangle:0,roof_triangles:0,height_source:'class_prior'}],false);
+  const [x,y,z] = a.balcony_world_3js;
+  act(() => root.render(h(Fragment, null, h(SightlineAnalyzer,{p1961:project, coast:[[-1500,-1200],[-1500,1200]], trees:[[x,y-3,z,3,5,0]]}),
+    h(BalconyHud,{p1961:project}))));
+  const readout = () => host.querySelector('.sea-readout')?.textContent;
+  expect(readout()).toContain('7/7 open to sea'); expect(readout()).toContain('Crowns on clear path');
+  const transitions: unknown[] = [];
+  const unsub = useAppStore.subscribe((s,prev) => {
+    if (s.selectedAptId !== prev.selectedAptId) transitions.push([s.sightline, s.sightlineFrame]);
+  });
+  try {
+    act(() => get().setSightlineFrame(7));
+    tap(`View B: ${b.label_en}`);
+    expect(readout()).toContain('0/7 open to sea'); expect(readout()).toContain('Estimated roof height');
+    expect(readout()).not.toContain('Crowns on clear path');
+    tap(`View A: ${a.label_en}`);
+    expect(readout()).not.toContain('Estimated roof height'); expect(readout()).toContain('Crowns on clear path');
+    expect(transitions).toEqual([[null,null],[null,null]]);
+    act(() => get().toggleLayer('trees'));
+    expect(readout()).toContain('Crowns not checked'); expect(readout()).not.toContain('Crowns on clear path');
+    act(() => get().setTerrainMode('existing'));
+    expect(readout()).toBeUndefined(); expect(get().sightline).toBeNull();
+  } finally { unsub(); box.geometry.dispose(); }
+});
+
+it('never substitutes an unavailable deck; supports Hebrew replace/clear and forgets the pair on scenario change', () => {
+  const other = p1961.plots[0].apartments[1];
+  get().setLang('he'); get().saveComparisonSlot('A',a); get().saveComparisonSlot('B',b);
+  get().selectPlot(other.plot,other.id);
+  const missing1960 = {...p1960, plots:[]};
+  act(() => root.render(h(PlotInspectorCard,{p1961,p1960:missing1960,isMobile:true})));
+  expect(button('הצגת B: לא זמינה').disabled).toBe(true);
+  get().showComparisonSlot('B',p1961.plots);
+  expect(get().selectedAptId).toBe(other.id);
+  tap('ניהול השוואת מרפסות'); tap(`החלפת B: ${other.label_he}`);
+  expect(get().comparisonSlots.B?.aptId).toBe(other.id);
+  tap('ניקוי A'); expect(get().comparisonSlots.A).toBeNull();
+  tap(`הצגת B: ${other.label_he}`); act(() => get().setPlanMode('sheves_2026'));
+  expect(get()).toMatchObject({ comparisonSlots:{A:null,B:null}, selectedAptId:null, sightline:null, sightlineFrame:null,
+    cameraPreset:'west_uphill', comparisonTrip:null });
+});
+
+it('freezes a running sunset at its displayed hour on save, same-slot activation and A/B switches', () => {
+  const startSweep = () => { get().toggleSunsetPlayback(); get().advanceSunsetPlayback(310); return get().sunHour; };
+  const frozen = (hour:number) => {
+    expect(get().sunsetPlayback).toBe('paused');
+    for (let i=0;i<12;i++) get().advanceSunsetPlayback(100);
+    expect(get().sunHour).toBe(hour);
+  };
+  const saved=startSweep(); get().saveComparisonSlot('A',a); frozen(saved);
+  get().saveComparisonSlot('B',b); get().showComparisonSlot('A',plots);
+  const same=startSweep(); get().showComparisonSlot('A',plots); frozen(same);
+  const switched=startSweep(); get().showComparisonSlot('B',plots); frozen(switched);
+  get().showComparisonSlot('A',plots); frozen(switched);
+  get().setLightingMood('day'); expect(get().sunHour).toBe(13.5);
+});

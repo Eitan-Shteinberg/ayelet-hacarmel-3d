@@ -29,6 +29,11 @@
 .inset-junction { fill: #b6d7bf; } .inset-destination { fill: #b4b1ce; } .inset-origin { fill: #f0c576; }
 .inset-north { fill: #e5ecee; font: bold 9px sans-serif; }
 .nearby-filters { display: flex; flex-wrap: wrap; gap: 2px; margin-block: 6px; }
+.nearby-search { margin-block: 6px; }
+.nearby-search label, .nearby-count { font-size: 11px; color: #bac6ce; }
+.nearby-search > div { display: flex; align-items: center; gap: 4px; }
+.nearby-search input { min-width: 0; width: 100%; min-height: 44px; padding: 6px 9px; border: 1px solid #576d75; border-radius: 8px; background: #192b34; font-size: 16px; }
+.nearby-search button { min-width: 44px; }
 .nearby-filters button { padding: 4px 8px; font-size: 12px; min-height: 34px; }
 .nearby-detail { border: 1px solid #697b72; background: #293d39; padding: 8px; border-radius: 10px; overflow-wrap: anywhere; }
 .nearby-detail strong, .nearby-distance { display: block; }

@@ -1,0 +1,26 @@
+.photo-study { position:fixed; inset:0; margin:0; width:100%; max-width:none; height:100dvh; max-height:none; border:0; padding:0; background:transparent; color:#e7edf3; }
+.photo-study::backdrop { background:transparent; }
+.photo-study[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto; }
+.photo-study header,.photo-controls { background:#14212b; padding:8px max(12px,env(safe-area-inset-left),env(safe-area-inset-right)); }
+.photo-study header { display:flex; align-items:center; justify-content:space-between; gap:8px; padding-top:max(8px,env(safe-area-inset-top)); }
+.photo-study h2 { font-size:16px; font-weight:700; }
+.photo-study header p,.photo-credit { font-size:11px; }
+.photo-mat { container-type:size; display:grid; place-items:center; overflow:hidden; min-height:0; }
+.photo-frame { position:relative; width:min(100cqw,calc(100cqh * var(--photo-ratio))); aspect-ratio:var(--photo-ratio); box-shadow:0 0 0 200vmax #101921; overflow:hidden; }
+.photo-frame img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; pointer-events:none; }
+.photo-loading { position:absolute; inset:0; background:#14212b; display:grid; place-items:center; }
+.photo-divider { position:absolute; inset-block:0; border-left:2px solid white; box-shadow:0 0 3px #162435; }
+.photo-controls { max-height:46dvh; overflow-y:auto; overscroll-behavior:contain; padding-bottom:max(8px,env(safe-area-inset-bottom)); }
+.photo-row { display:flex; align-items:center; justify-content:center; gap:8px; }
+.photo-study button,.photo-study summary { min-height:44px; padding:6px 12px; cursor:pointer; font-size:12px; }
+.photo-study button { border:1px solid #5e7581; border-radius:8px; }
+.photo-study button[aria-pressed=true] { background:#31535e; }
+.photo-study button:disabled { opacity:.5; cursor:default; }
+.photo-slider { margin-block:5px; }
+.photo-slider input { flex:1; max-width:32rem; min-width:40px; min-height:36px; accent-color:#a6d7da; }
+.photo-study :focus-visible { outline:2px solid #e3f6ff; outline-offset:-2px; }
+.photo-study a { text-decoration:underline; text-underline-offset:2px; }
+.photo-credit { text-align:center; }
+.photo-controls details { max-width:72ch; margin:auto; font-size:12px; line-height:1.45; }
+.photo-controls details p { margin-block:6px; }
+@media (max-height:430px) { .photo-controls { max-height:36dvh; } }

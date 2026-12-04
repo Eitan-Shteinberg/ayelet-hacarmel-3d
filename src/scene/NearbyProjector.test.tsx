@@ -79,8 +79,11 @@ it('projects into ordinary DOM, honors HUD and plot rectangles, and activates on
     expect(el.tabIndex).toBe(-1); roots=new Map(roots); roots.delete('city'); render(); tick();
     expect(el.tabIndex).toBe(0);
     camera.lookAt(0,35,20); tick(); expect(el.getAttribute('aria-hidden')).toBe('true');
-    act(() => useAppStore.getState().setNearbyFilter('street')); expect(labelRefs.current.size).toBe(0);
-    act(() => useAppStore.getState().setNearbyFilter('all'));
+    camera.lookAt(target);
+    act(() => { useAppStore.getState().setNearbyFilter('destination'); useAppStore.getState().setSelectedPlace('away'); });
+    tick(); expect(labelRefs.current.size).toBe(1); expect(el.tabIndex).toBe(0);
+    act(() => useAppStore.getState().closeNearby());
+    tick(); expect(el.tabIndex).toBe(0);
     for (const patch of [{cameraPreset:'balcony_east' as const},{cameraPreset:'balcony_west' as const},
       {sectionEnabled:true},{cameraPreset:'section' as const},{sunsetPlayback:'playing' as const},
       {sunHour:22},{chooserOpen:true},{provenanceOpen:true},{nearbyEnabled:false}]) {

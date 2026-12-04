@@ -41,18 +41,19 @@ it('respects unnamed roads and authoritative planned polygons, including unlabel
   expect(roads.nearest(0,0,0,1)?.id).toBe('named');
 });
 
-it('admits only the correct near street and an explicitly pinned landmark at low height', () => {
+it('admits the verified near street plus an expressly previewed or pinned landmark at low height', () => {
   const data = directory([named,place('park','landmark',[0,65]),place('other','landmark',[6,60]),
     place('gate','entrance',[2,50]),{...place('away','destination',[1,60]),in_model:false}],
     {planned_streets:[planned]});
   const camera = new PerspectiveCamera(65,1.3,.1,10000), roads = new NearbyRoadIndex(data);
-  function candidates(x: number,selected: string | null,filter: 'landmark'|'all'='all') {
+  function candidates(x: number,selected: string | null,hovered: string|null=null) {
     camera.position.set(x,2,0); camera.lookAt(x,2,-40); camera.updateMatrixWorld();
-    return nearbyCandidates(data,roads,camera,() => 0,500,400,false,40,filter,selected,'other',new Map()).map(c=>c.id);
+    return nearbyCandidates(data,roads,camera,() => 0,500,400,false,40,selected,hovered,new Map()).map(c=>c.id);
   }
   expect(candidates(0,null)).toEqual(['named']);
   expect(candidates(0,'park')).toEqual(['named','park']);
-  expect(candidates(0,'park','landmark')).toEqual(['park']);
+  expect(candidates(0,'park','other')).toEqual(['named','other']);
+  expect(candidates(0,'park','away')).toEqual(['named','park']);
   expect(candidates(16,'park')).toEqual(['park','planned-street-3']);
   expect(candidates(16,'away')).toEqual(['planned-street-3']);
 });
@@ -64,7 +65,7 @@ it('uses visible GIS anchors within street zoom/range, skips behind-camera and o
   const camera = new PerspectiveCamera(65,1.3,.1,10000);
   camera.position.set(0,230,0); camera.lookAt(0,0,-450); camera.updateMatrixWorld();
   const candidates = (range: number) => nearbyCandidates(data,new NearbyRoadIndex(data),camera,() => 0,
-    500,400,false,range,'all','outside',null,new Map());
+    500,400,false,range,'outside',null,new Map());
   expect(candidates(1100).map(c=>c.id)).toEqual(['named','gate']);
   expect(candidates(1100)[0].world.toArray()).toEqual([0,2.2,-450]);
   expect(candidates(1100.1).map(c=>c.id)).toEqual(['gate']);
@@ -78,7 +79,7 @@ it('retains a visible street anchor across adjacent segments, but not after it l
   const roads = new NearbyRoadIndex(data), camera = new PerspectiveCamera(65,1.3,.1,10000);
   const farther = {...badge('named',250),world:new Vector3(0,2.2,-410)};
   const previous = new Map([['named',farther]]);
-  const chosen = () => nearbyCandidates(data,roads,camera,() => 0,500,400,false,400,'all',null,null,previous)[0];
+  const chosen = () => nearbyCandidates(data,roads,camera,() => 0,500,400,false,400,null,null,previous)[0];
   camera.position.set(0,60,0); camera.lookAt(farther.world); camera.updateMatrixWorld();
   expect(chosen().world.equals(farther.world)).toBe(true);
   camera.position.set(0,60,-355); camera.lookAt(0,2.2,-300); camera.updateMatrixWorld();

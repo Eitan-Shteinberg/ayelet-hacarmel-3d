@@ -1,0 +1,18 @@
+{
+  "east": {
+    "station": {"east":417.94,"north":271.87,"lat":32.755,"lon":34.982},
+    "pose": {"eyeASL":233.90,"heading":83.8884,"pitch":-3.7738,"roll":0,"verticalFov":29.158853},
+    "lens": {"focalMm":10.3,"sensorWidthMm":7.144,"sensorHeightMm":5.358},
+    "pixel_basis": [840,630],
+    "fit": {"feature":"Eshkol Tower apex","lat":32.762828,"lon":35.017684,"asl":597,"pixels":[[241,105]]},
+    "check_rim_pixels": [[100,145],[180,140],[290,139],[340,146],[410,154],[475,153],[530,166],[640,167],[700,163],[778,151]]
+  },
+  "west": {
+    "station": {"east":4898.20,"north":-907.49,"lat":32.7444415,"lon":35.0298294},
+    "pose": {"eyeASL":476.89,"heading":288.203,"pitch":-5.8353,"roll":0,"verticalFov":11.893726},
+    "lens": {"focalMm":20.7,"sensorWidthMm":5.75,"sensorHeightMm":4.32},
+    "pixel_basis": [960,720],
+    "fit": {"feature":"Dry-land / sea rim","pixels":[[10,165],[300,190],[406,233],[590,226],[868,202],[947,185]]},
+    "check_rim_pixels": [[85,169],[171,168],[243,176],[349,211],[455,226],[525,229],[674,227],[772,228],[823,227],[907,198]]
+  }
+}

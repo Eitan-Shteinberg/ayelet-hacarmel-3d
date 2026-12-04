@@ -47,6 +47,25 @@ export const placeFilters: Record<NearbyPlace['kind'], NearbyFilter> = {
   street: 'street', landmark: 'landmark', entrance: 'entrance', destination: 'destination',
 };
 
+const aliases: Record<string, string> = {
+  matam: 'מתם מתמ high tech park high-tech park',
+  'sammy-ofer': 'sami ofer sammy ofer stadium סמי עופר',
+  'hof-hacarmel': 'hof hacarmel hof hakarmel hof ha carmel חוף הכרמל',
+};
+function searchText(s: string) {
+  return s.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/['"’‘״׳`]/gu,'')
+    .replace(/[ךםןףץ]/gu, c => 'כמנפצ'['ךםןףץ'.indexOf(c)]).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+}
+export function searchNearby(places: NearbyPlace[], category: NearbyFilter, query: string) {
+  const words = searchText(query).split(/\s+/).filter(Boolean);
+  return places.filter(p => {
+    if (category !== 'all' && p.kind !== category) return false;
+    if (!words.length) return true;
+    const text = searchText([p.name_he,p.name_en,p.subtitle_he,p.subtitle_en,aliases[p.id]].filter(Boolean).join(' '));
+    return words.every(w => text.includes(w));
+  });
+}
+
 type ViewContext = { cameraPreset: CameraPresetId; sectionEnabled: boolean; season: SeasonId; sunHour: number;
   sunsetPlayback: string; chooserOpen: boolean; provenanceOpen: boolean };
 export function nearbyViewAllowed(s: ViewContext) {

@@ -61,7 +61,7 @@ export function NearbyProjector({directory,labelRefs,plotBadgeRefs,isMobile,terr
     }
     const {width,height,left,top} = size;
     const now = clock.elapsedTime, tick = now-memory.last >= (isMobile ? .15 : .12);
-    const signature = [s.nearbyFilter,s.selectedPlaceId,s.hoveredPlaceId,s.cameraPreset,s.lang,s.selectedPlot,
+    const signature = [s.selectedPlaceId,s.hoveredPlaceId,s.cameraPreset,s.lang,s.selectedPlot,
       s.nearbyPanelOpen,s.toolsOpen,s.helpOpen,width,height,left,top].join('|');
     const layout = tick || signature!==memory.signature;
     camera.updateWorldMatrix(true,false);
@@ -103,7 +103,7 @@ export function NearbyProjector({directory,labelRefs,plotBadgeRefs,isMobile,terr
     };
     for (const p of nearbyCandidates(directory,roads,camera,ground,width,height,
       s.cameraPreset==='street3_eye' || s.cameraPreset==='street5_eye',range,
-      s.nearbyFilter,s.selectedPlaceId,s.hoveredPlaceId,memory.previous)) {
+      s.selectedPlaceId,s.hoveredPlaceId,memory.previous)) {
       const el = buttons.get(p.id);
       if (!el) continue;
       const w = el.offsetWidth, h = el.offsetHeight;

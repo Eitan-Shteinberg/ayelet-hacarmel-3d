@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import type { Language, Plot1961 } from '../types';
-import { distanceText, externalDirections, nameOf, nearbyOrigin, nearbyViewAllowed, placeFilters, straightLineMetres, type NearbyFilter } from '../lib/nearby';
+import { distanceText, externalDirections, nameOf, nearbyOrigin, nearbyViewAllowed, placeFilters, searchNearby, straightLineMetres, type NearbyFilter } from '../lib/nearby';
 import type { NearbyLoadState } from '../lib/useNearbyDirectory';
 import { useAppStore } from '../store/useAppStore';
 import { RegionalInsetMap } from './RegionalInsetMap';
@@ -24,6 +24,8 @@ export function NearbyPanel({ state, retry, plot, crest, isMobile }: Props) {
   const actions = useAppStore.getState;
   const closeButton = useRef<HTMLButtonElement>(null);
   const detail = useRef<HTMLElement>(null), placeButton = useRef<HTMLButtonElement | null>(null);
+  const [query, setQuery] = useState('');
+  const search = useRef<HTMLInputElement>(null);
   const restore = useRef(false), formerFocus = useRef<HTMLElement | null>(null);
   const visible = allowed && open;
   const dismiss = () => { restore.current = true; actions().closeNearby(); };
@@ -34,7 +36,8 @@ export function NearbyPanel({ state, retry, plot, crest, isMobile }: Props) {
   useLayoutEffect(() => {
     if (visible) {
       formerFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      closeButton.current?.focus({preventScroll:true});
+      if (opener === 'share' && detail.current) detail.current.focus();
+      else closeButton.current?.focus({preventScroll:true});
     } else if (restore.current) {
       restore.current = false;
       const id = opener === 'plot' ? 'nearby-open-plot' : opener === 'tools' ? 'scene-tools-toggle' : 'nearby-open-map';
@@ -60,6 +63,7 @@ export function NearbyPanel({ state, retry, plot, crest, isMobile }: Props) {
   const directory = state.status === 'ready' ? state.directory : null;
   const origin = directory && nearbyOrigin(directory,plot,lang);
   const places = directory ? [...directory.places,...directory.planned_streets] : [];
+  const matches = searchNearby(places,filter,query);
   const selected = places.find(p => p.id === selectedId) ?? null;
   const subtitle = selected && (he ? selected.subtitle_he : selected.subtitle_en);
   const directions = directory && selected?.status === 'existing' && !selected.orientation_only
@@ -81,6 +85,20 @@ export function NearbyPanel({ state, retry, plot, crest, isMobile }: Props) {
         </p>}
         <RegionalInsetMap directory={directory} bounds={directory.regional_bounds_local} crest={crest}
           coast={directory.coastline} origin={origin} selected={selected} lang={lang}/>
+        <div className="nearby-search">
+          <label htmlFor="nearby-search">{he ? 'חיפוש שמות בעברית או באנגלית' : 'Find a place in English or Hebrew'}</label>
+          <div><input id="nearby-search" type="search" dir="auto" ref={search} value={query} maxLength={100}
+            autoComplete="off" enterKeyHint="search" aria-controls="nearby-results"
+            onChange={event => { setQuery(event.target.value); actions().setHoveredPlace(null); }}
+            onKeyDown={event => {
+              if (!event.nativeEvent.isComposing && (event.key === 'ArrowDown' || event.key === 'Enter')) {
+                const first = document.querySelector<HTMLButtonElement>('#nearby-results button');
+                if (first) { event.preventDefault(); first.focus(); }
+              }
+            }}/>
+            {query && <button type="button" onClick={() => {setQuery(''); search.current?.focus();}}>
+              {he ? 'ניקוי' : 'Clear'}</button>}</div>
+        </div>
         <div className="nearby-filters" role="group" aria-label={he ? 'סינון לפי סוג' : 'Filter places'}>
           {(Object.keys(categories) as NearbyFilter[]).map(id => <button key={id} type="button" aria-pressed={id === filter}
             onClick={() => actions().setNearbyFilter(id)}>{categories[id][lang]}</button>)}
@@ -109,8 +127,11 @@ export function NearbyPanel({ state, retry, plot, crest, isMobile }: Props) {
           <button type="button" className="nearby-back" onClick={() => { actions().setSelectedPlace(null); placeButton.current?.focus(); }}>
             {he ? 'חזרה לרשימה' : 'Back to list'}</button>
         </section>}
-        {(Object.keys(categories) as NearbyFilter[]).filter(k => k !== 'all' && (filter === 'all' || k === filter)).map(category => {
-          const items = places.filter(p => placeFilters[p.kind] === category);
+        <div id="nearby-results">
+        <p role="status" className="nearby-count">{matches.length
+          ? `${matches.length} ${he ? 'תוצאות' : 'results'}` : (he ? 'לא נמצאו מקומות מתאימים.' : 'No matching places.')}</p>
+        {(Object.keys(categories) as NearbyFilter[]).filter(k => k !== 'all').map(category => {
+          const items = matches.filter(p => placeFilters[p.kind] === category);
           if (!items.length) return null;
           return <section key={category} aria-label={categories[category][lang]} className="nearby-category">
             <h3>{categories[category][lang]}</h3>
@@ -123,7 +144,7 @@ export function NearbyPanel({ state, retry, plot, crest, isMobile }: Props) {
               {!p.in_model && <small>{he ? 'מחוץ למודל' : 'Outside model'}</small>}
             </button>)}
           </section>;
-        })}
+        })}</div>
         <footer><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{directory.attribution}</a>
           <button type="button" className="nearby-back" onClick={() => { restore.current = true; actions().setNearbyEnabled(false); }}>
             {he ? 'כיבוי ״בסביבה״ במכשיר זה' : 'Turn off Nearby on this device'}</button>

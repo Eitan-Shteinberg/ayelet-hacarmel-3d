@@ -1,5 +1,5 @@
 import { Vector3, type Camera } from 'three';
-import { placeFilters, type LocalEN, type NearbyDirectory, type NearbyFilter, type NearbyPlace } from './nearby';
+import type { LocalEN, NearbyDirectory, NearbyPlace } from './nearby';
 
 const STREET_NEAR = 120, ROAD_TIE = 6, STREET_RANGE = 1100, CELL = 128;
 type RoadSegment = { id: string | null; a: LocalEN; b: LocalEN };
@@ -105,15 +105,16 @@ export function projectLabel(world: Vector3, camera: Camera, width: number, heig
 
 export function nearbyCandidates(directory: NearbyDirectory, roads: NearbyRoadIndex, camera: Camera,
   groundY: (x: number,z: number) => number, width: number, height: number, streetPreset: boolean,
-  cameraRange: number, filter: NearbyFilter, selectedId: string | null, hoveredId: string | null,
+  cameraRange: number, selectedId: string | null, hoveredId: string | null,
   previous: ReadonlyMap<string, PlacedLabel>) {
   const eye = camera.position, low = streetPreset || eye.y-groundY(eye.x,eye.z) <= 18;
   const forward = camera.getWorldDirection(new Vector3()), norm = Math.hypot(forward.x,forward.z) || 1;
   const street = low ? roads.nearest(eye.x,-eye.z,forward.x/norm,-forward.z/norm) : null;
   const out: LabelCandidate[] = [];
+  const preview = directory.places.find(p => p.id === hoveredId && p.in_model && p.kind === 'landmark')?.id ?? selectedId;
   for (const p of [...directory.places,...directory.planned_streets]) {
-    if (!p.in_model || (filter !== 'all' && placeFilters[p.kind] !== filter)) continue;
-    if (low && p.id !== street?.id && !(p.kind === 'landmark' && p.id === selectedId)) continue;
+    if (!p.in_model) continue;
+    if (low && p.id !== street?.id && !(p.kind === 'landmark' && p.id === preview)) continue;
     if (!low && ((p.kind === 'street' && cameraRange>STREET_RANGE) ||
       (p.status==='planned' && p.id!==selectedId && p.id!==hoveredId))) continue;
     let best: LabelCandidate | undefined, bestScore = Infinity;

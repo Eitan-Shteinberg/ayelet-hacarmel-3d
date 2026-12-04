@@ -9,12 +9,13 @@ it.each([
   window.history.replaceState(null,'',search);
   vi.resetModules();
   const { useAppStore } = await import('./useAppStore');
-  expect(useAppStore.getState()).toMatchObject({activeProject:'1960', planMode:scenario, travelPace:pace});
+  expect(useAppStore.getState()).toMatchObject({activeProject:'1960', planMode:scenario, travelPace:pace,
+    cameraPreset:pace === 'walk' ? 'street5_eye' : 'focus_1960', pendingSharedPose:null});
   useAppStore.getState().setActiveProject('both',true);
   expect(useAppStore.getState()).toMatchObject({activeProject:'both', planMode:scenario, travelPace:'fly'});
 });
 
-it('defaults to labels on with the guide closed; URL overrides do not change the device preference', async () => {
+it('defaults to labels on, accepts a visit-only opt-out, and never overrides a saved opt-out', async () => {
   const key = 'ayelet-nearby-v1';
   const values = new Map<string,string>();
   vi.stubGlobal('localStorage',{getItem:(k:string) => values.get(k) ?? null,setItem:(k:string,v:string) => values.set(k,v)});
@@ -45,11 +46,14 @@ it('defaults to labels on with the guide closed; URL overrides do not change the
     get().setNearbyEnabled(false);
     expect(localStorage.getItem(key)).toBe('0');
     expect((await load('?project=both')).getState()).toMatchObject({nearbyEnabled:false,nearbyPanelOpen:false});
-    store = await load('?project=1961&plot=16&nearby=1'); get = store.getState;
-    expect(get()).toMatchObject({nearbyEnabled:true,nearbyPanelOpen:false});
+    store = await load('?project=1961&plot=16&nearby=1&pin=city-hall&guide=1'); get = store.getState;
+    expect(get()).toMatchObject({nearbyEnabled:false,nearbyPanelOpen:false});
     expect(localStorage.getItem(key)).toBe('0');
-    const shared = (await import('../lib/sceneClock')).shareQuery;
-    expect(shared(get())).not.toContain('nearby=');
+    const {shareQuery:shared, resolveSharedPin} = await import('../lib/sceneClock');
+    resolveSharedPin(null);
+    expect(get()).toMatchObject({pendingSharedPin:null, selectedPlaceId:null, nearbyPanelOpen:false});
+    expect(shared(get())).not.toContain('pin=');
+    expect(shared(get())).toContain('nearby=0');
     get().setNearbyEnabled(true);
     expect(localStorage.getItem(key)).toBe('1');
     store = await load('?project=1961&plot=16&nearby=0');

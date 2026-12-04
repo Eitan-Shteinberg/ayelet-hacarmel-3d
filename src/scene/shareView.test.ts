@@ -1,0 +1,197 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { act, createElement as h, forwardRef, StrictMode, useImperativeHandle, useLayoutEffect } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { Mesh, Object3D, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
+import { OrbitControls } from 'three-stdlib';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { SceneMetadata, Project1961Data } from '../types';
+import type { CameraPose } from '../lib/cameraPose';
+
+// Real App, URL bootstrap, pin directory, camera and orbit controller; no renderer or GL context.
+let Rig: typeof import('./CameraRig')['CameraRig'], App: typeof import('../App')['App'];
+let frame: (_: unknown, dt: number) => void, camera: PerspectiveCamera, ctrl: OrbitControls;
+let controlsReady: boolean, roots: Map<string,Object3D>, root: Root | undefined, host: HTMLDivElement;
+vi.mock('./SceneCanvas', () => ({
+  SceneCanvas: ({meta,combinedProjects}: {meta:SceneMetadata; combinedProjects:Project1961Data}) => h(Rig, {meta,p1961:combinedProjects}),
+}));
+vi.mock('../components/ToolsDrawer', () => ({ToolsDrawer:() => null}));
+vi.mock('../components/PlotInspectorCard', () => ({PlotInspectorCard:() => null}));
+vi.mock('../components/ProvenanceModal', () => ({ProvenanceModal:() => null}));
+vi.mock('../components/PlotBadgesOverlay', () => ({PlotBadgesOverlay:() => null}));
+vi.mock('../components/NavigationHud', () => ({NavigationHud:() => null}));
+vi.mock('@react-three/fiber', () => ({useThree:() => ({camera}), useFrame:(cb:typeof frame) => { frame = cb; }}));
+vi.mock('./Occluders', () => ({useOccluderRoots:() => roots}));
+vi.mock('@react-three/drei', () => ({
+  OrbitControls: forwardRef<OrbitControls,Pick<OrbitControls,'minDistance'|'maxDistance'|'minPolarAngle'|'maxPolarAngle'>>(
+    ({minDistance,maxDistance,minPolarAngle,maxPolarAngle}, ref) => {
+      useImperativeHandle(ref, () => controlsReady ? ctrl : null!, [controlsReady]);
+      useLayoutEffect(() => { Object.assign(ctrl,{minDistance,maxDistance,minPolarAngle,maxPolarAngle,enableDamping:true,dampingFactor:.09}); },
+        [minDistance,maxDistance,minPolarAngle,maxPolarAngle]);
+      return null;
+    }),
+}));
+
+const read = (file:string) => JSON.parse(readFileSync(resolve('public','data',file),'utf8'));
+const files = new Map<string,unknown>(['scene-metadata.json','project1961-architecture.json','project1960-architecture.json',
+  'local-wayfinding.json','local-wayfinding-geometry.json'].map(name => [name,read(name)]));
+const floor = new Mesh(new PlaneGeometry(120,120).rotateX(-Math.PI/2).translate(0,100,0));
+function readyTerrain() { return new Map<string,Object3D>([['site-proposed',floor],['terrain-regional',floor]]); }
+function gate() {
+  let release!: () => void;
+  const wait = new Promise<void>(r => {release = r;});
+  return {wait,release};
+}
+const writes = vi.fn<(url:string)=>Promise<void>>();
+let previousClipboard: PropertyDescriptor | undefined;
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+  vi.stubGlobal('matchMedia', () => ({matches:false,addEventListener:vi.fn(),removeEventListener:vi.fn()}));
+  vi.stubGlobal('localStorage',{getItem:() => null, setItem:vi.fn()});
+  previousClipboard = Object.getOwnPropertyDescriptor(navigator,'clipboard');
+  Object.defineProperty(navigator,'clipboard',{value:{writeText:writes.mockReset().mockResolvedValue()},configurable:true});
+  host = document.body.appendChild(document.createElement('div'));
+});
+function close() { if (root) {act(() => root!.unmount()); root = undefined; ctrl.dispose();} }
+afterEach(() => {
+  close(); host.remove();
+  if (previousClipboard) Object.defineProperty(navigator,'clipboard',previousClipboard); else Reflect.deleteProperty(navigator,'clipboard');
+  vi.restoreAllMocks(); vi.unstubAllGlobals();
+  history.replaceState(null,'','/');
+});
+const render = () => act(() => root!.render(h(StrictMode,null,h(App))));
+async function boot(path:string, aspect:number, delayed?:{architecture:Promise<void>;directory:Promise<void>}) {
+  close(); vi.resetModules(); history.replaceState(null,'',path);
+  camera = new PerspectiveCamera(46,aspect,.6,25000); ctrl = new OrbitControls(camera);
+  controlsReady = !delayed; roots = delayed ? new Map() : readyTerrain();
+  vi.stubGlobal('fetch', async (url:string) => {
+    const name = url.split('/').pop()!;
+    if (name.startsWith('project')) await delayed?.architecture;
+    if (name.startsWith('local-wayfinding')) await delayed?.directory;
+    return {ok:true,json:async () => files.get(name) ?? []};
+  });
+  ({CameraRig:Rig} = await import('./CameraRig')); ({App} = await import('../App'));
+  const {useAppStore} = await import('../store/useAppStore');
+  root = createRoot(host);
+  await act(async () => root!.render(h(StrictMode,null,h(App))));
+  return useAppStore;
+}
+const tick = (count = 1) => act(() => {
+  for (let i=0;i<count;i++) {if (controlsReady) ctrl.update(); frame(null,1/60);}
+});
+const byLabel = (label:string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+function expectSamePose(pose:CameraPose) {
+  expect(camera.position.distanceTo(new Vector3(...pose.eye))).toBeLessThan(.002);
+  expect(ctrl.target.distanceTo(new Vector3(...pose.target))).toBeLessThan(.002);
+  expect(camera.fov).toBeCloseTo(pose.fov,3);
+}
+
+it('copies a panned/orbited Top Map and verified pin, then cold-restores once after delayed data and controls on a portrait screen', async () => {
+  const project = files.get('project1961-architecture.json') as Project1961Data;
+  const apt = project.sheves_scenario!.plots[0].apartments[0].id;
+  const sender = await boot(`/explorer/?project=both&lang=en&plot=1&apt=${apt}&plan=sheves&style=zoning&sat=0&season=winter&hour=9.25&vis=hazy&unrelated=private#unrelated`,1.8);
+  act(() => byLabel('Top Map').click()); tick(4);
+  const historyWrites = vi.spyOn(history,'replaceState');
+  act(() => {
+    ctrl.dispatchEvent({type:'start',target:ctrl});
+    const pan = new Vector3(27,8,-39);
+    camera.position.add(pan); ctrl.target.add(pan); ctrl.setAzimuthalAngle(1.02);
+    camera.fov = 58; camera.updateProjectionMatrix();
+  });
+  tick(6);
+  expect(historyWrites).not.toHaveBeenCalled();
+  act(() => host.querySelector<HTMLButtonElement>('#nearby-open-map')!.click());
+  const place = (files.get('local-wayfinding.json') as {items:{id:string;name_en:string;in_model:boolean}[]}).items.find(p=>p.id==='matam')!;
+  expect(place.in_model).toBe(false);
+  const pin = [...host.querySelectorAll<HTMLButtonElement>('#nearby-results button')].find(b=>b.textContent?.startsWith(place.name_en))!;
+  act(() => pin.click());
+  expect(sender.getState().selectedPlaceId).toBe(place.id);
+  const actual: CameraPose = {eye:camera.position.toArray(),target:ctrl.target.toArray(),fov:camera.fov};
+  await act(async () => byLabel('Copy view link').click());
+  const url = new URL(writes.mock.calls[0][0]);
+  expect(url.pathname).toBe('/explorer/');
+  expect(url.searchParams.get('view')).toBe('overview'); expect(url.searchParams.get('pin')).toBe(place.id);
+  expect(url.searchParams.get('guide')).toBe('1');
+  expect(url.href).not.toContain('private'); expect(url.hash).toBe('');
+  expect(location.search).toBe(url.search);
+
+  const architecture = gate(), directory = gate();
+  const receiver = await boot(url.pathname+url.search,.48,{architecture:architecture.wait,directory:directory.wait});
+  expect(receiver.getState().pendingSharedPose).not.toBeNull();
+  expect(host.querySelector('header')).toBeNull();
+  await act(async () => architecture.release());
+  tick(); expect(receiver.getState().pendingSharedPose).not.toBeNull(); // no controls
+  controlsReady = true; render(); tick(); expect(receiver.getState().pendingSharedPose).not.toBeNull(); // no terrain
+  roots = readyTerrain(); render(); tick(8);
+  expectSamePose(actual); expect(camera.aspect).toBe(.48);
+  expect(receiver.getState()).toMatchObject({pendingSharedPose:null, selectedPlaceId:null, cameraPreset:'overview',chooserOpen:false,
+    selectedPlot:'1', selectedAptId:apt, activeProject:'both', planMode:'sheves_2026', visualStyle:'zoning',
+    satelliteOverlay:false, season:'winter', sunHour:9.25, visibilityMode:'hazy'});
+  expect(receiver.getState().nearbyPanelOpen).toBe(false); expect(host.querySelector('#nearby-panel')).toBeNull();
+  await act(async () => directory.release());
+  expect(receiver.getState()).toMatchObject({selectedPlaceId:place.id, nearbyPanelOpen:true});
+  expect(host.querySelector('.nearby-detail')?.textContent).toContain(place.name_en);
+  expect(document.activeElement).toBe(host.querySelector('.nearby-detail'));
+  expect(location.search).toBe(url.search);
+  act(() => byLabel('Close Nearby').click());
+  expect(new URLSearchParams(location.search).get('pose')).toBe(url.searchParams.get('pose'));
+  historyWrites.mockClear();
+  ctrl.setAzimuthalAngle(-1); tick(6);
+  expect(camera.position.distanceTo(new Vector3(...actual.eye))).toBeGreaterThan(1);
+  expect(historyWrites).not.toHaveBeenCalled();
+  await act(async () => byLabel('Copy view link').click());
+  const closed = new URL(writes.mock.calls[1][0]);
+  expect(closed.searchParams.has('guide')).toBe(false);
+  const next = await boot(closed.search,1.4); tick();
+  expect(next.getState()).toMatchObject({selectedPlaceId:place.id, nearbyPanelOpen:false});
+},15000);
+
+it('guards an underground eye at the receiver’s FOV/aspect, ignores an unknown pin, and supports one explicit photo alignment', async () => {
+  const store = await boot('/?project=both&lang=en&view=overview&pin=unknown&guide=1&pose=12,10,3,44,10,3,94',4);
+  tick(3);
+  const {readCameraPose,applyCameraPose} = await import('../lib/cameraPose');
+  expect(camera.position.x).toBeCloseTo(12,6);
+  expect(camera.position.y).toBeGreaterThan(102.2);
+  expect(camera.getWorldDirection(new Vector3()).distanceTo(new Vector3(1,0,0))).toBeLessThan(1e-8);
+  for (const x of [-1,1]) for (const y of [-1,1]) expect(new Vector3(x,y,-1).unproject(camera).y).toBeGreaterThan(100);
+  expect(store.getState()).toMatchObject({selectedPlaceId:null,pendingSharedPin:null,nearbyPanelOpen:false});
+  expect(new URLSearchParams(location.search).has('guide')).toBe(false);
+  expect(new URLSearchParams(location.search).has('pose')).toBe(true);
+  const pose: CameraPose = {eye:[25,180,35],target:[10,169,-80],fov:11.89};
+  const historyWrites = vi.spyOn(history,'replaceState');
+  expect(applyCameraPose(pose)).toBe(true); tick(6); expectSamePose(pose);
+  expect(readCameraPose()?.fov).toBeCloseTo(11.89,8);
+  expect(historyWrites).not.toHaveBeenCalled();
+});
+
+it('copies the real balcony gaze through the discreet action even when clipboard access fails; the receiver stays on the modeled deck', async () => {
+  const project = files.get('project1961-architecture.json') as Project1961Data;
+  const apt = project.plots[0].apartments[0];
+  await boot(`/?project=1961&plot=1&apt=${apt.id}&view=balcony_east&lang=en`,.6); tick();
+  ctrl.setAzimuthalAngle(.91); tick(4);
+  camera.rotateZ(.71);
+  const gaze = camera.getWorldDirection(new Vector3());
+  const orientation = camera.quaternion.clone();
+  writes.mockRejectedValueOnce(new Error('Clipboard unavailable'));
+  await act(async () => byLabel('Copy view link').click());
+  const field = host.querySelector<HTMLInputElement>('input[readonly]')!;
+  expect(field.value).toBe(writes.mock.calls[0][0]);
+  const url = new URL(field.value);
+  expect(url.searchParams.get('apt')).toBe(apt.id);
+  const fields = url.searchParams.get('pose')!.split(',').map(Number);
+  expect(fields).toHaveLength(10);
+  // A modified share may change gaze, but must never teleport a balcony eye into a building.
+  fields[0] += 150; fields[3] += 150;
+  url.searchParams.set('pose',fields.join(',')); url.searchParams.set('pin','city-hall'); url.searchParams.set('guide','1');
+  const receiver = await boot(url.search,1.9); tick(3);
+  expect(camera.position.toArray()).toEqual(apt.balcony_world_3js);
+  expect(camera.getWorldDirection(new Vector3()).angleTo(gaze)).toBeLessThan(.004);
+  expect(camera.quaternion.angleTo(orientation)).toBeLessThan(.004);
+  expect(receiver.getState()).toMatchObject({selectedPlaceId:null,pendingSharedPin:null, nearbyPanelOpen:false, cameraPreset:'balcony_east'});
+  const next = project.plots[0].apartments[1];
+  act(() => receiver.getState().selectApt(next.id,false)); tick(4);
+  expect(camera.position.toArray()).toEqual(next.balcony_world_3js);
+  expect(camera.quaternion.angleTo(orientation)).toBeLessThan(.004);
+  act(() => receiver.getState().setCameraPreset('west_uphill')); tick();
+  expect(camera.up.toArray()).toEqual([0,1,0]);
+});

@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type {
   OsmBuildingInstance,
   Project1961Data,
   SceneMetadata,
   TreeTuple,
+  VisibilityMode,
 } from './types';
 import { useAppStore } from './store/useAppStore';
 import { t } from './i18n/translations';
 import { ESRI_WORLD_IMAGERY, resolveActiveProject1961 } from './lib/geo';
-import { shareQuery, useSceneClock } from './lib/sceneClock';
+import { resolveSharedPin, useSceneClock } from './lib/sceneClock';
 import { SceneCanvas } from './scene/SceneCanvas';
 import { TopBar } from './components/TopBar';
 import { WelcomeChooser } from './components/WelcomeChooser';
@@ -24,8 +25,10 @@ import { NearbyPanel } from './components/NearbyPanel';
 import { NearbyLabelsOverlay } from './components/NearbyLabelsOverlay';
 import { nearbyViewAllowed } from './lib/nearby';
 import { useNearbyDirectory } from './lib/useNearbyDirectory';
+import type { PhotoReference } from './lib/photoMatch';
 
 const BASE = import.meta.env.BASE_URL;
+const PhotoComparison = lazy(() => import('./components/PhotoComparison'));
 
 function useIsMobile() {
   const [isMobile, setIsMobile] = useState(() =>
@@ -43,13 +46,16 @@ function useIsMobile() {
 
 export function App() {
   const isMobile = useIsMobile();
-  useSceneClock();
+  const [studyOpen,setStudyOpen] = useState(false), [photo,setPhoto] = useState<PhotoReference | null>(null);
+  useSceneClock(studyOpen);
   const lang = useAppStore((s) => s.lang);
   const planMode = useAppStore((s) => s.planMode);
   const selectedPlot = useAppStore(s => s.selectedPlot);
   const nearbyActive = useAppStore(s => s.nearbyEnabled && nearbyViewAllowed(s));
   const {state: nearbyState, retry: retryNearby} = useNearbyDirectory(nearbyActive);
   const nearby = nearbyActive && nearbyState.status === 'ready' && nearbyState.geometry === 'ready' ? nearbyState.directory : null;
+  const directory = nearbyState.status === 'ready' ? nearbyState.directory : null;
+  useEffect(() => { resolveSharedPin(directory); }, [nearbyActive, directory]);
   const aerialVisible = useAppStore(s => s.aerialVisible && s.satelliteOverlay && s.visualStyle === 'concept');
 
   const [meta, setMeta] = useState<SceneMetadata | null>(null);
@@ -60,6 +66,15 @@ export function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const badgeElMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const nearbyLabels = useRef(new Map<string,HTMLButtonElement>());
+  const [photoAir,setPhotoAir] = useState<VisibilityMode>('clear'), [readyPhoto,setReadyPhoto] = useState<string|null>(null);
+  const photoFrame = useRef<HTMLDivElement>(null), returnToStudyButton = useRef(false);
+  const closeStudy = () => { returnToStudyButton.current=true; setPhoto(null); setReadyPhoto(null); setStudyOpen(false); };
+  useEffect(() => {
+    if (!studyOpen && returnToStudyButton.current) {
+      document.getElementById('photo-study-open')?.focus({preventScroll:true});
+      returnToStudyButton.current=false;
+    }
+  }, [studyOpen]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -158,16 +173,6 @@ export function App() {
     };
   }, [meta, activeP1961, activeP1960, planMode]);
 
-  const handleCopyShareUrl = useCallback(async () => {
-    const state = useAppStore.getState();
-    if (state.sunsetPlayback === 'playing') state.toggleSunsetPlayback();
-    const url = new URL(window.location.href);
-    url.search = shareQuery(useAppStore.getState());
-    if (!navigator.clipboard) return false;
-    try { await navigator.clipboard.writeText(url.href); return true; }
-    catch (err) { console.warn('Could not copy scene link', err); return false; }
-  }, []);
-
   if (loadError) {
     return (
       <div className="w-full h-full flex items-center justify-center bg-slate-950 text-red-300 p-6 text-sm">
@@ -200,8 +205,9 @@ export function App() {
           nearby={nearby}
           nearbyLabels={nearbyLabels}
           isMobile={isMobile}
+          photoStudy={photo ? {photo,air:photoAir,frame:photoFrame,onReady:setReadyPhoto} : undefined}
         />
-        {aerialVisible && <div className="absolute start-2 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-10">
+        {!studyOpen && aerialVisible && <div className="absolute start-2 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-10">
           <a href={ESRI_WORLD_IMAGERY} target="_blank" rel="noreferrer" dir="ltr" className="glass-panel px-1.5 rounded text-[10px] text-slate-200">
             © Esri World Imagery · Vantor
           </a>
@@ -209,6 +215,7 @@ export function App() {
       </main>
 
       {/* Crisp Zero-Portal Screen-Space 3D Plot Badges (z-10, never overlaps drawers/modals!) */}
+      <div hidden={studyOpen}>
       <PlotBadgesOverlay badges={activeMeta.plot_badges} elMapRef={badgeElMapRef} />
       {nearby && <NearbyLabelsOverlay directory={nearby} labelRefs={nearbyLabels}/>}
 
@@ -216,7 +223,7 @@ export function App() {
       <WelcomeChooser />
 
       {/* Minimal Floating Top Bar */}
-      <TopBar isMobile={isMobile} onCopyShareUrl={handleCopyShareUrl} />
+      <TopBar isMobile={isMobile} />
 
       {/* First-Person Balcony HUD (supports all 17 plots across 1961 & 1960) */}
       <BalconyHud p1961={combinedProjects} />
@@ -225,7 +232,7 @@ export function App() {
       <PlotInspectorCard p1961={activeP1961} p1960={activeP1960} isMobile={isMobile} />
 
       {/* On-Demand Unified Tools Drawer (Layers, Sun, Section, Sources — hidden by default) */}
-      <ToolsDrawer meta={activeMeta} isMobile={isMobile} />
+      <ToolsDrawer meta={activeMeta} isMobile={isMobile} onPhotoStudy={() => {setPhotoAir('clear');setStudyOpen(true);}} />
       <NearbyPanel crest={activeMeta.terrain.carmel_crest?.bounds_local} state={nearbyState} retry={retryNearby} isMobile={isMobile}
         plot={combinedProjects.plots.find(p => p.plot === selectedPlot) ?? null}/>
 
@@ -237,6 +244,11 @@ export function App() {
 
       {/* Data Provenance & Geodetic Accuracy Modal */}
       <ProvenanceModal meta={activeMeta} />
+      </div>
+      {studyOpen && <Suspense fallback={<div role="status" className="absolute inset-0 z-50 grid place-content-center bg-slate-900 text-white">{t(lang,'loadingScene')}</div>}>
+        <PhotoComparison lang={lang} frame={photoFrame} readyId={readyPhoto} onSelect={setPhoto} onClose={closeStudy}
+          air={photoAir} setAir={setPhotoAir}/>
+      </Suspense>}
     </div>
   );
 }

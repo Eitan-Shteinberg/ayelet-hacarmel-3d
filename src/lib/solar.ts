@@ -101,13 +101,23 @@ function mixRgb(a: number, b: number, t: number) {
 const hex = (rgb: number) => `#${rgb.toString(16).padStart(6, '0')}`;
 
 export function solarAngles(season: SeasonId, localHour: number) {
-  const pos = SunCalc.getPosition(new Date(MIDNIGHT[season] + localHour * HOUR_MS), SITE_LAT, SITE_LON);
+  return anglesAt(new Date(MIDNIGHT[season] + localHour * HOUR_MS),SITE_LAT,SITE_LON);
+}
+function anglesAt(instant: Date, latitude: number, longitude: number) {
+  const pos = SunCalc.getPosition(instant, latitude, longitude);
   return { altitudeDeg: pos.altitude * DEG, azimuthCompassDeg: (pos.azimuth * DEG + 180 + 360) % 360 };
 }
 
 export function computeSolarPosition(season: SeasonId, localHour: number, radius = 850,
   visibilityMode: VisibilityMode = 'clear'): SolarPosition3D {
-  const { altitudeDeg: alt, azimuthCompassDeg } = solarAngles(season, localHour);
+  return sceneSun(solarAngles(season,localHour),radius,visibilityMode);
+}
+
+export function photoSun(instant: string, latitude: number, longitude: number, visibilityMode: VisibilityMode) {
+  return sceneSun(anglesAt(new Date(instant),latitude,longitude),900,visibilityMode);
+}
+
+function sceneSun({altitudeDeg:alt, azimuthCompassDeg}: ReturnType<typeof solarAngles>, radius:number, visibilityMode:VisibilityMode): SolarPosition3D {
   const az = azimuthCompassDeg / DEG, horizontal = Math.cos(alt / DEG);
   const dx = horizontal * Math.sin(az), dy = Math.sin(alt / DEG), dz = -horizontal * Math.cos(az);
   let i = 1;

@@ -1,16 +1,21 @@
 import type {
   CameraPresetId,
   Language,
+  LayerVisibility,
   PlanMode,
   Project1961Data,
   ProjectId,
   ProjectScope,
   SeasonId,
   TerrainMode,
+  TravelPace,
   VisualStyle,
   VisibilityMode,
 } from '../types';
 import { MIN_SOLAR_HOUR, MAX_SOLAR_HOUR } from './solar';
+import { decodeCameraPose, encodeCameraPose, type CameraPose } from './cameraPose';
+import { presetPace } from './navigation';
+import type { NearbyFilter } from './nearby';
 
 export const ITM_ORIGIN = { E0: 198193.0, N0: 739794.0, Z0: 0.0 } as const;
 export type BoundsEN = [west: number, south: number, east: number, north: number];
@@ -68,7 +73,15 @@ export interface ShareableUrlState {
   project?: ProjectScope;
   plot?: string | null;
   apt?: string | null;
+  building?: string | null;
   view?: CameraPresetId;
+  pose?: CameraPose;
+  pace?: TravelPace;
+  pin?: string | null;
+  guideOpen?: boolean;
+  category?: NearbyFilter;
+  layers?: LayerVisibility;
+  section?: { id: string; z: number };
   terrain?: TerrainMode;
   style?: VisualStyle;
   satelliteOverlay?: boolean;
@@ -78,6 +91,16 @@ export interface ShareableUrlState {
   visibilityMode?: VisibilityMode;
   hour?: number;
 }
+
+// Stable field order for the optional layer mask; old links retain the original defaults.
+export const DEFAULT_LAYERS: LayerVisibility = {
+  p1961:true, p1960:true, otherPlanned:true, publicSites:true, retainingWalls:true,
+  proposedInfrastructure:true, osmExisting:true, trees:true, plotBadges:true, contextBadges:false,
+};
+const layerKeys = Object.keys(DEFAULT_LAYERS) as (keyof LayerVisibility)[];
+const maskOf = (layers: LayerVisibility) => layerKeys.reduce((n, k, i) => n | (Number(layers[k]) << i), 0);
+const sceneId = (s?: string | null): s is string => !!s && /^[a-z0-9][a-z0-9-]{0,63}$/i.test(s);
+const sectionId = (s: string) => /^sec-([3456])-\1$/.test(s);
 
 export const VALID_1961_PLOTS = new Set(['1', '3', '4', '5', '6', '7', '8', '16']);
 export const VALID_1960_PLOTS = new Set(['29', '30', '31', '32', '33', '34', '35', '36', '37']);
@@ -125,9 +148,32 @@ export function decodeUrlState(search: string): ShareableUrlState {
     if (!out.project) out.project = inferProjectForPlot(plot);
   }
   const apt = params.get('apt');
-  if (apt) out.apt = apt;
+  if (sceneId(apt)) out.apt = apt;
+  const building = params.get('building');
+  if (sceneId(building)) out.building = building;
   const view = params.get('view') as CameraPresetId | null;
   if (view && VALID_VIEWS.has(view)) out.view = view;
+  const pose = decodeCameraPose(params.get('pose'));
+  if (pose) out.pose = pose;
+  const pace = params.get('pace');
+  if (pace === 'fly' || pace === 'walk') out.pace = pace;
+  const pin = params.get('pin');
+  if (sceneId(pin)) {
+    out.pin = pin;
+    if (params.get('guide') === '1' && params.get('nearby') !== '0') out.guideOpen = true;
+  }
+  const category = params.get('category');
+  if (category === 'street' || category === 'landmark' || category === 'entrance' || category === 'destination') out.category = category;
+  const mask = params.get('layers');
+  if (mask && /^\d{1,4}$/.test(mask) && Number(mask) < 2 ** layerKeys.length) {
+    out.layers = {...DEFAULT_LAYERS};
+    layerKeys.forEach((key, i) => { out.layers![key] = !!(Number(mask) & (1 << i)); });
+  }
+  const section = params.get('cut')?.split(',');
+  if (section?.length === 2 && sectionId(section[0]) && /^-?\d{1,3}(\.\d{1,2})?$/.test(section[1])) {
+    const z = Number(section[1]);
+    if (z >= -220 && z <= 370) out.section = {id:section[0], z};
+  }
   const terrain = params.get('terrain');
   if (terrain === 'proposed' || terrain === 'existing') out.terrain = terrain;
   const style = params.get('style');
@@ -156,8 +202,20 @@ export function encodeUrlState(state: ShareableUrlState): string {
   if (state.lang) params.set('lang', state.lang);
   if (state.project) params.set('project', state.project);
   if (state.plot) params.set('plot', state.plot);
-  if (state.apt) params.set('apt', state.apt);
-  if (state.view && state.view !== 'overview') params.set('view', state.view);
+  if (sceneId(state.apt)) params.set('apt', state.apt);
+  if (sceneId(state.building)) params.set('building', state.building);
+  // An absent view means project default on legacy links, not Top Map.
+  if (state.view) params.set('view', state.view);
+  const pose = state.pose && encodeCameraPose(state.pose);
+  if (pose) params.set('pose', pose);
+  if (state.pace && state.pace !== presetPace(state.view ?? 'west_uphill')) params.set('pace', state.pace);
+  if (sceneId(state.pin)) {
+    params.set('pin', state.pin);
+    if (state.guideOpen === true && state.nearbyEnabled !== false) params.set('guide', '1');
+  }
+  if (state.category && state.category !== 'all') params.set('category', state.category);
+  if (state.layers && maskOf(state.layers) !== maskOf(DEFAULT_LAYERS)) params.set('layers', String(maskOf(state.layers)));
+  if (state.section) params.set('cut', `${state.section.id},${Number(state.section.z.toFixed(2))}`);
   if (state.terrain && state.terrain !== 'proposed') params.set('terrain', state.terrain);
   if (state.style && state.style !== 'concept') params.set('style', state.style);
   if (state.satelliteOverlay === false) params.set('sat', '0');

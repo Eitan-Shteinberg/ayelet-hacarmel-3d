@@ -342,8 +342,15 @@ def main() -> int:
         print(f"  {p.name:<34} raw={rkb:7.1f} KB   gzip={gkb:7.1f} KB")
     print(f"  {'TOTAL':<34} raw={total_raw_kb:7.1f} KB   gzip={total_gz_kb:7.1f} KB")
 
-    if total_gz_kb * 1024 > 5_200_000:
-        errors.append(f"Gzipped asset payload ({total_gz_kb:.0f} KiB) exceeds 5.2 MB mobile target")
+    reference_dir = OUT_DATA.parent / "photo-references"
+    references = [reference_dir/name for name in ("choresh-2.webp", "nahal-galim.webp", "CREDITS.txt")]
+    if not all(p.is_file() for p in references):
+        errors.append("Missing offline reference photo or license credits")
+    reference_bytes = sum(len(gzip.compress(p.read_bytes(), compresslevel=6)) for p in references if p.is_file())
+    combined_bytes = round(total_gz_kb * 1024) + reference_bytes
+    print(f"  Optional photographic references: {reference_bytes:,} gzip bytes; scene + references: {combined_bytes:,} bytes")
+    if combined_bytes > 5_200_000:
+        errors.append(f"Combined scene and reference payload ({combined_bytes:,} gzip bytes) exceeds 5.2 MB target")
 
     print("\n=== VALIDATION SUMMARY ===")
     print(f"  Project 1961: {len(found_1961)} plots, Base={total_apts}u / Sheves+19%={sheves_apts}u, {total_1961_sqm:,} m2 statutory rights")

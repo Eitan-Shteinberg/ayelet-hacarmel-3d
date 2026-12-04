@@ -1,6 +1,6 @@
 import { memo, useCallback, type RefObject } from 'react';
 import { Landmark, MapPin, Signpost, Waypoints } from 'lucide-react';
-import { nameOf, nearbyViewAllowed, placeFilters, type NearbyDirectory, type NearbyPlace } from '../lib/nearby';
+import { nameOf, nearbyViewAllowed, type NearbyDirectory, type NearbyPlace } from '../lib/nearby';
 import { useAppStore } from '../store/useAppStore';
 import type { Language } from '../types';
 import './nearbyLabels.css';
@@ -39,14 +39,13 @@ const PlaceButton = memo(function PlaceButton({p,lang,labelRefs,selected,hovered
 });
 
 export function NearbyLabelsOverlay({directory,labelRefs}: {directory: NearbyDirectory; labelRefs: LabelRefs}) {
-  const lang = useAppStore(s => s.lang), filter = useAppStore(s => s.nearbyFilter);
+  const lang = useAppStore(s => s.lang);
   const selected = useAppStore(s => s.selectedPlaceId), hovered = useAppStore(s => s.hoveredPlaceId);
   const enabled = useAppStore(s => s.nearbyEnabled && nearbyViewAllowed(s));
   if (!enabled) return null;
   return <div role="group" className="nearby-scene-labels" dir={lang==='he' ? 'rtl' : 'ltr'}
     aria-label={lang==='he' ? 'שמות מקומות בסביבה' : 'Nearby place labels'}>
-    {[...directory.places,...directory.planned_streets].filter(p => p.in_model &&
-      (filter==='all' || placeFilters[p.kind]===filter)).map(p =>
+    {[...directory.places,...directory.planned_streets].filter(p => p.in_model).map(p =>
       <PlaceButton key={p.id} p={p} lang={lang} labelRefs={labelRefs} selected={selected===p.id} hovered={hovered===p.id}/>)}
   </div>;
 }

@@ -1,0 +1,19 @@
+These two photographs are not covered by the software's license.
+
+choresh-2.webp
+“Choresh 2”, Gideon Pisanty (Gidip), 20 October 2007.
+Source: https://commons.wikimedia.org/wiki/File:Choresh_2.JPG
+License: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+https://creativecommons.org/licenses/by/3.0/
+Original JPEG SHA-256: 35bdc0ffbc75b8a65a246df784ab48f78982a7d4d69d2f716ad2241a29a8c4c4
+
+nahal-galim.webp
+“Nahal Galim Nature reserve 1 (6)”, Hanay, 15 February 2011.
+Source: https://commons.wikimedia.org/wiki/File:Nahal_Galim_Nature_reserve_1_(6).JPG
+Original and derivative license: Creative Commons Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://creativecommons.org/licenses/by-sa/3.0/
+Original JPEG SHA-256: 85469957ad672500deb4bf1347c787d75224d82390bffc493f007f6e4432f60e
+
+Changes to both: entire upright 4:3 image resized to 768 × 576 with Lanczos,
+encoded as WebP, metadata omitted. No crop, geometric warp or added objects.
+Registration, model overlays and interpretation are by the explorer, not the photographers.

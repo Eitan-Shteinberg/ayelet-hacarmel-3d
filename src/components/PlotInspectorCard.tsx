@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { ChevronDown, Eye, Sunset, X } from 'lucide-react';
 import { SeaViewReadout } from './SeaViewReadout';
+import { BalconyComparison } from './BalconyComparison';
 import type { Plot1961, Project1961Data } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { t } from '../i18n/translations';
@@ -21,17 +22,22 @@ export function PlotInspectorCard({ p1961, p1960, isMobile }: PlotInspectorCardP
   const cameraPreset = useAppStore((s) => s.cameraPreset);
   const chooserOpen = useAppStore((s) => s.chooserOpen);
   const returnTo = useRef<{ plot: string; sunset: boolean } | null>(null);
-  if (!selectedPlot || chooserOpen || cameraPreset === 'balcony_west' || cameraPreset === 'balcony_east') return null;
+  const plots = useMemo(() => [...p1961.plots, ...p1960.plots], [p1961, p1960]);
+  const balcony = cameraPreset === 'balcony_west' || cameraPreset === 'balcony_east';
+  const fromBalcony = useRef(false);
+  useEffect(() => { fromBalcony.current = balcony; }, [balcony]);
+  if (!selectedPlot || chooserOpen || balcony) return null;
 
   const plot1960 = p1960.plots.find((p) => p.plot === selectedPlot);
   const plot = plot1960 ?? p1961.plots.find((p) => p.plot === selectedPlot);
   if (!plot || !plot.buildings.length) return null;
-  return <Inspector key={`${plot.plot}:${isMobile}`} plot={plot} projectData={plot1960 ? p1960 : p1961}
+  return <Inspector key={`${plot.plot}:${isMobile}`} plots={plots} plot={plot} projectData={plot1960 ? p1960 : p1961}
+    fromBalcony={fromBalcony.current}
     is1960={Boolean(plot1960)} isMobile={isMobile} returnTo={returnTo} />;
 }
 
-function Inspector({ plot, projectData, is1960, isMobile, returnTo }: {
-  plot: Plot1961; projectData: Project1961Data; is1960: boolean; isMobile: boolean;
+function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromBalcony }: {
+  plots: Plot1961[]; plot: Plot1961; projectData: Project1961Data; is1960: boolean; isMobile: boolean; fromBalcony: boolean;
   returnTo: RefObject<{ plot: string; sunset: boolean } | null>;
 }) {
   const lang = useAppStore((s) => s.lang);
@@ -56,10 +62,12 @@ function Inspector({ plot, projectData, is1960, isMobile, returnTo }: {
   const detailsId = useId();
   const entryRef = useRef<HTMLButtonElement>(null);
   const sunsetRef = useRef<HTMLButtonElement>(null);
+  const restoreFallback = useRef(fromBalcony);
   useEffect(() => {
     if (returnTo.current?.plot === plot.plot) {
       (returnTo.current.sunset ? sunsetRef : entryRef).current?.focus({ preventScroll: true });
-    }
+    } else if (restoreFallback.current) entryRef.current?.focus({ preventScroll: true });
+    restoreFallback.current = false;
     returnTo.current = null;
   }, [returnTo, plot.plot]);
 
@@ -113,6 +121,7 @@ function Inspector({ plot, projectData, is1960, isMobile, returnTo }: {
           {t(lang, 'floorWord')} <bdi dir="ltr">{entrySlot.floor}</bdi></> : copy.noWest}</p>
       </div>
 
+      <BalconyComparison apt={entrySlot} plots={plots} />
       <div id={detailsId} hidden={isMobile && !expanded} className="inspector-details custom-scroll p-3 space-y-2.5">
         {nearbyAllowed && <button type="button" id="nearby-open-plot" aria-haspopup="dialog" className="scene-control min-h-11 border border-slate-700"
           onClick={() => openNearby('plot')}>{lang === 'he' ? 'בסביבה ומרחקים' : 'Nearby & distances'}</button>}

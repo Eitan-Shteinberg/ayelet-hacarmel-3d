@@ -1,41 +1,100 @@
 import { useEffect } from 'react';
-import { encodeUrlState } from './geo';
-import { useAppStore } from '../store/useAppStore';
+import { decodeUrlState, encodeUrlState } from './geo';
+import { readCameraPose, type CameraPose } from './cameraPose';
+import { nearbyViewAllowed, type NearbyDirectory } from './nearby';
+import { openedNearbyGuide, useAppStore } from '../store/useAppStore';
 
 type SceneState = ReturnType<typeof useAppStore.getState>;
 
-export function shareQuery(s: SceneState) {
+function sharePin(s: SceneState, retainIncoming: boolean) {
+  const pin = s.selectedPlaceId ?? (retainIncoming ? s.pendingSharedPin?.id : null);
+  return pin && s.nearbyEnabled && nearbyViewAllowed(s) ? pin : null;
+}
+
+export function resolveSharedPin(directory: NearbyDirectory | null) {
+  const s = useAppStore.getState(), pin = s.pendingSharedPin;
+  if (!pin) return;
+  if (!s.nearbyEnabled || !nearbyViewAllowed(s)) useAppStore.setState({ pendingSharedPin:null });
+  else if (directory) {
+    const known = directory.places.some(p => p.id === pin.id) || directory.planned_streets.some(p => p.id === pin.id);
+    useAppStore.setState({ pendingSharedPin:null, selectedPlaceId:known ? pin.id : null,
+      ...(known && pin.guideOpen && !s.nearbyPanelOpen && openedNearbyGuide(s,'share')) });
+  }
+}
+
+export function shareQuery(s: SceneState, pose?: CameraPose, retainIncoming = false) {
   return encodeUrlState({ lang: s.lang, project: s.activeProject, plot: s.selectedPlot, apt: s.selectedAptId,
-    view: s.cameraPreset, terrain: s.terrainMode, style: s.visualStyle, satelliteOverlay: s.satelliteOverlay,
+    view: s.cameraPreset, pose, pin: sharePin(s, retainIncoming), category:s.nearbyEnabled ? s.nearbyFilter : undefined,
+    guideOpen:s.nearbyPanelOpen || (retainIncoming && s.pendingSharedPin?.guideOpen),
+    pace:s.travelPace, building:s.selectedBuildingCode,
+    layers:s.layers, section:s.sectionEnabled ? {id:s.sectionId, z:s.sectionZ} : undefined,
+    terrain: s.terrainMode, style: s.visualStyle, satelliteOverlay: s.satelliteOverlay,
     plan: s.planMode, season: s.season, hour: s.sunHour, visibilityMode: s.visibilityMode,
     nearbyEnabled: s.nearbyEnabled });
 }
 
-/** Skip all transient playback frames; on pause/selection the settled share URL is written once. */
-export function syncShareUrl(s: SceneState, location: Location, history: History) {
-  if (s.chooserOpen || s.sunsetPlayback === 'playing') return;
-  const search = shareQuery(s);
-  if (search !== location.search) history.replaceState(history.state, '', location.pathname + search + location.hash);
+export type CopyViewResult = { status:'copied' | 'manual'; url:string } | { status:'unavailable' };
+
+function replaceQuery(location: Location, history: History, search: string) {
+  if (search === location.search) return;
+  // Embeds can disallow address-bar changes; the generated link remains usable.
+  try { history.replaceState(history.state, '', location.pathname + search + location.hash); } catch { /* optional */ }
 }
 
-export function useSceneClock() {
+export async function copyViewLink(): Promise<CopyViewResult> {
+  const pose = readCameraPose();
+  if (!pose) return {status:'unavailable'};
+  const s = useAppStore.getState();
+  if (s.sunsetPlayback === 'playing') s.toggleSunsetPlayback();
+  const url = new URL(window.location.pathname, window.location.origin);
+  url.search = shareQuery(useAppStore.getState(), pose);
+  replaceQuery(window.location, window.history, url.search);
+  try {
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(url.href);
+      return {status:'copied', url:url.href};
+    }
+  } catch { /* Present the exact same URL for manual copying. */ }
+  return {status:'manual', url:url.href};
+}
+
+/** Skip all transient playback frames; on pause/selection the settled share URL is written once. */
+export function syncShareUrl(s: SceneState, location: Location, history: History, pose?: CameraPose) {
+  if (s.chooserOpen || s.sunsetPlayback === 'playing') return;
+  replaceQuery(location, history, shareQuery(s, pose, true));
+}
+
+export function useSceneClock(suspended = false) {
   const playing = useAppStore(s => s.sunsetPlayback === 'playing');
   useEffect(() => {
-    const sync = (s: SceneState) => syncShareUrl(s, window.location, window.history);
-    sync(useAppStore.getState());
+    const sync = (s: SceneState, pose?: CameraPose) => syncShareUrl(s, window.location, window.history, pose);
+    // Keep an explicit inbound snapshot intact across startup and StrictMode remounts.
+    sync(useAppStore.getState(), decodeUrlState(window.location.search).pose);
     // Compass/hover and per-frame sunlight changes are not navigation events.
     return useAppStore.subscribe((s, prev) => {
+      const navigated = s.cameraSeq !== prev.cameraSeq || s.activeProject !== prev.activeProject ||
+        s.selectedPlot !== prev.selectedPlot || s.selectedAptId !== prev.selectedAptId || s.focusPoint !== prev.focusPoint ||
+        s.cameraAction !== prev.cameraAction || s.sectionZ !== prev.sectionZ || s.terrainMode !== prev.terrainMode;
+      if (s.pendingSharedPose && navigated) useAppStore.setState({pendingSharedPose:null});
       if (s.sunsetPlayback === 'playing') return;
+      const pinChanged = (s.selectedPlaceId !== prev.selectedPlaceId || s.pendingSharedPin !== prev.pendingSharedPin) &&
+        sharePin(s, true) !== sharePin(prev, true);
+      const guideChanged = s.nearbyPanelOpen !== prev.nearbyPanelOpen && !!sharePin(s, true);
       if (s.chooserOpen !== prev.chooserOpen || s.sunsetPlayback !== prev.sunsetPlayback ||
           s.lang !== prev.lang || s.activeProject !== prev.activeProject || s.selectedPlot !== prev.selectedPlot ||
           s.selectedAptId !== prev.selectedAptId || s.cameraPreset !== prev.cameraPreset || s.terrainMode !== prev.terrainMode ||
           s.visualStyle !== prev.visualStyle || s.satelliteOverlay !== prev.satelliteOverlay ||
-          s.visibilityMode !== prev.visibilityMode || s.nearbyEnabled !== prev.nearbyEnabled ||
-          s.planMode !== prev.planMode || s.season !== prev.season || s.sunHour !== prev.sunHour) sync(s);
+          s.visibilityMode !== prev.visibilityMode || s.nearbyEnabled !== prev.nearbyEnabled || s.nearbyFilter !== prev.nearbyFilter || pinChanged || guideChanged ||
+          s.layers !== prev.layers || s.sectionEnabled !== prev.sectionEnabled || s.sectionId !== prev.sectionId ||
+          s.sectionZ !== prev.sectionZ || s.travelPace !== prev.travelPace || s.selectedBuildingCode !== prev.selectedBuildingCode ||
+          s.planMode !== prev.planMode || s.season !== prev.season || s.sunHour !== prev.sunHour) {
+        const keepPose = !navigated && (pinChanged || guideChanged || (prev.pendingSharedPin && !s.pendingSharedPin));
+        sync(s, keepPose ? decodeUrlState(window.location.search).pose : undefined);
+      }
     });
   }, []);
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || suspended) return;
     let frame: number, last = performance.now();
     const tick = (now: number) => {
       if (now-last >= 1000/24) {
@@ -51,5 +110,5 @@ export function useSceneClock() {
     frame = requestAnimationFrame(tick);
     document.addEventListener('visibilitychange', pauseHidden);
     return () => { cancelAnimationFrame(frame); document.removeEventListener('visibilitychange', pauseHidden); };
-  }, [playing]);
+  }, [playing, suspended]);
 }

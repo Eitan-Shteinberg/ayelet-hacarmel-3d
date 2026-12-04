@@ -1,12 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { act, createElement, forwardRef, useImperativeHandle, useLayoutEffect } from 'react';
+import { act, createElement, Fragment, forwardRef, useImperativeHandle, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { Mesh, Object3D, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
+import { Box3, Line3, Mesh, Object3D, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
 import { OrbitControls } from 'three-stdlib';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { ALTITUDE_SPEED_MPS, TerrainElevationIndex } from '../lib/terrainCollision';
+import { resolveActiveProject1961 } from '../lib/geo';
+import { streetBuilding, streetFrontage } from '../lib/streetFrontage';
+import { TopBar } from '../components/TopBar';
 import { useAppStore } from '../store/useAppStore';
 import type { NavigationAction, Project1961Data, SceneMetadata } from '../types';
 import { CameraRig } from './CameraRig';
@@ -45,7 +48,7 @@ const shipped = new Map<string, Object3D>();
 let real: TerrainElevationIndex;
 beforeAll(async () => {
   const loader = new GLTFLoader();
-  for (const [key,file] of [['site-proposed','site-proposed'],['terrain-regional','regional']]) {
+  for (const [key,file] of [['site-proposed','site-proposed'],['site-existing','site-existing'],['terrain-regional','regional']]) {
     const bytes = Uint8Array.from(readFileSync(resolve('public','data',`terrain-${file}.glb`)));
     shipped.set(key, (await loader.parseAsync(bytes.buffer,'')).scene);
   }
@@ -454,6 +457,182 @@ it('walks at street pace, accelerates with Shift and takes a 1.5 m tap without c
   expect(travel(tapped)).toBeCloseTo(1.5, 6);
   act(() => useAppStore.getState().setCameraPreset('overview'));
   expect(useAppStore.getState().travelPace).toBe('fly');
+});
+
+it.each([
+  ['base_2019','proposed'], ['sheves_2026','proposed'], ['base_2019','existing'], ['sheves_2026','existing'],
+] as const)('starts all 19 %s buildings on the nearest station of their plan frontage on %s terrain', (mode, terrainMode) => {
+  const cells: {num:string; geometry_local:{coordinates:[number,number][][]}}[] =
+    JSON.parse(readFileSync(resolve('pipeline','infrastructure-plan.json'),'utf8')).cells;
+  const projects = [project, load('project1960-architecture.json') as Project1961Data];
+  published = shipped;
+  const surface = new TerrainElevationIndex(meta.terrain,terrainMode,shipped);
+  for (const data of projects.map(p => resolveActiveProject1961(p,mode))) for (const plot of data.plots) for (const b of plot.buildings) {
+    const cell = ['1','8','16'].includes(plot.plot) ? '501' : '502';
+    const preset = cell === '501' ? 'street5_eye' : 'street3_eye';
+    expect(streetFrontage(plot,b)?.preset, b.code).toBe(preset);
+    act(() => {
+      useAppStore.setState({selectedPlot:plot.plot, selectedBuildingCode:b.code, cameraPreset:preset, travelPace:'walk', terrainMode});
+      root.render(createElement(CameraRig,{key:b.id,meta,p1961:data}));
+    });
+    tick(2);
+    const eye = camera.position, gaze = camera.getWorldDirection(new Vector3());
+    expect(eye.y).toBeCloseTo(surface.cameraFloor(eye,controls.target),7);
+    expect(eye.y-surface.groundY(eye.x,eye.z)).toBeGreaterThanOrEqual(2.2-1e-8);
+    const box = new Box3();
+    for (const v of b.volumes.filter(v => v.kind === 'unit_slab')) {
+      box.expandByPoint(new Vector3(v.u0,v.y0,-v.v1)); box.expandByPoint(new Vector3(v.u1,v.y1,-v.v0));
+    }
+    const center = box.getCenter(new Vector3()).applyAxisAngle(new Vector3(0,1,0),b.angle_rad)
+      .add(new Vector3(b.center_local[0],0,-b.center_local[1]));
+    const range = Math.hypot(center.x-eye.x,center.z-eye.z);
+    const aimed = eye.clone().addScaledVector(gaze,range/Math.hypot(gaze.x,gaze.z));
+    expect(aimed.x).toBeCloseTo(center.x,7); expect(aimed.z).toBeCloseTo(center.z,7);
+    expect(aimed.y).toBeGreaterThan(b.datum_00_asl_m);
+    expect(aimed.y).toBeLessThan(b.roof_peak_asl_m);
+    // Independent check against the unsimplified archived statutory outlines (not the helper's rings).
+    center.y = 0;
+    for (const road of cells.filter(c => c.num === '501' || c.num === '502')) {
+      const ring = road.geometry_local.coordinates[0];
+      let crossings = 0, nearest = Infinity;
+      for (let i=1; i<ring.length; i++) {
+        const [x0,n0] = ring[i-1], [x1,n1] = ring[i];
+        if ((n0 > -eye.z) !== (n1 > -eye.z) && eye.x < x0+(x1-x0)*(-eye.z-n0)/(n1-n0)) crossings++;
+        const edge = new Line3(new Vector3(x0,0,-n0),new Vector3(x1,0,-n1));
+        nearest = Math.min(nearest,edge.closestPointToPoint(center,true,new Vector3()).distanceTo(center));
+      }
+      expect(crossings%2, `${b.code} in cell ${road.num}`).toBe(Number(road.num === cell));
+      if (road.num === cell) expect(Math.abs(range-nearest-3)).toBeLessThan(.2);
+      else if (plot.plot === '16' || plot.plot === '8') expect(nearest).toBeLessThan(range-3);
+      else expect(nearest).toBeGreaterThan(range-3);
+    }
+  }
+});
+
+it('matches a selected twin, falls back to its apartment or first building, and retains fixed views without a plot', () => {
+  const twins = project.plots[0], [a,b] = twins.buildings, aptB = twins.apartments.find(s => s.building === b.code)!;
+  const frontage = (code: string | null, id: string | null) => streetFrontage(twins,streetBuilding(twins,code,id))!;
+  const first = frontage(null,null), second = frontage(null,aptB.id);
+  expect(Math.hypot(second.x-first.x,second.z-first.z)).toBeGreaterThan(30);
+  expect(frontage(a.code,aptB.id)).toEqual(first);
+  expect(frontage('absent',aptB.id)).toEqual(second);
+  expect(frontage('absent','stale')).toEqual(first);
+  expect(streetFrontage(undefined,streetBuilding(undefined,b.code,aptB.id))).toBeNull();
+  mountShippedTerrain();
+  for (const preset of ['street5_eye','street3_eye'] as const) {
+    act(() => useAppStore.getState().setCameraPreset(preset)); tick(100);
+    const {pos,target} = meta.camera_presets[preset];
+    expect(camera.position.x).toBeCloseTo(pos[0],7); expect(camera.position.z).toBeCloseTo(pos[2],7);
+    const gaze = new Vector3(...target).sub(new Vector3(...pos)).normalize();
+    expect(camera.getWorldDirection(new Vector3()).distanceTo(gaze)).toBeLessThan(1e-7);
+  }
+});
+
+it('offers Plot 16 the Street 5 view on the far side of open-space 414, not the closer Street 3', () => {
+  const plot = project.plots.find(p => p.plot === '16')!;
+  const cells: {num:string; geometry_local:{coordinates:[number,number][][]}}[] =
+    JSON.parse(readFileSync(resolve('pipeline','garage-frontages.json'),'utf8')).cells;
+  const green = cells.find(c => c.num === '414')!.geometry_local.coordinates[0];
+  published = shipped;
+  act(() => {
+    useAppStore.setState({lang:'en',selectedPlot:plot.plot});
+    root.render(createElement(Fragment,null,createElement(CameraRig,{meta,p1961:project}),createElement(TopBar,{isMobile:false})));
+  });
+  const button = host.querySelector<HTMLButtonElement>('header nav button[aria-label="Street 5"]')!;
+  expect(button.title).toContain('not an access route');
+  act(() => button.click()); tick(100);
+  expect(useAppStore.getState().cameraPreset).toBe('street5_eye');
+  const gaze = camera.getWorldDirection(new Vector3());
+  expect(gaze.x).toBeGreaterThan(.8);
+  const crossings: number[] = [];
+  for (let i=1; i<green.length; i++) {
+    const [x0,n0] = green[i-1], [x1,n1] = green[i];
+    if ((n0 > -camera.position.z) !== (n1 > -camera.position.z)) {
+      crossings.push(x0+(x1-x0)*(-camera.position.z-n0)/(n1-n0));
+    }
+  }
+  expect(crossings).toHaveLength(2);
+  expect(camera.position.x).toBeLessThan(Math.min(...crossings));
+  expect(plot.centroid_3js[0]).toBeGreaterThan(Math.max(...crossings));
+});
+
+it('settles a cold Street start on the loaded surface and reframes when the selected twin changes', () => {
+  const plot = project.plots[0], [a,b] = plot.buildings;
+  const draw = () => root.render(createElement(CameraRig,{key:'cold-street',meta,p1961:project}));
+  published = new Map();
+  act(() => {
+    useAppStore.getState().selectPlot(plot.plot,plot.apartments.find(s => s.building === b.code)!.id);
+    useAppStore.getState().setCameraPreset('street5_eye'); draw();
+  });
+  tick(2);
+  const loadingY = camera.position.y;
+  published = shipped;
+  act(draw); tick(120);
+  const station = (p: typeof plot, building: typeof a) => {
+    const f = streetFrontage(p,building)!;
+    expect(camera.position.x).toBeCloseTo(f.x,7); expect(camera.position.z).toBeCloseTo(f.z,7);
+    expect(camera.position.y).toBeCloseTo(real.cameraFloor(camera.position,controls.target),7);
+  };
+  station(plot,b);
+  expect(camera.position.y).toBeLessThan(loadingY-20);
+  act(() => useAppStore.getState().selectBuildingCode(a.code)); tick(120);
+  station(plot,a);
+  const plot16 = project.plots.find(p => p.plot === '16')!;
+  act(() => {
+    useAppStore.getState().selectPlot(plot16.plot);
+    useAppStore.getState().setCameraPreset('street3_eye'); // A stale generic request still uses the plot frontage.
+  });
+  expect(useAppStore.getState().cameraPreset).toBe('street5_eye');
+  tick(120); station(plot16,plot16.buildings[0]);
+});
+
+it('follows a sustained descending and ascending grade in Walk, but retains deliberate altitude and Fly height', () => {
+  const start = () => {
+    camera.position.set(9,115,0); controls.target.set(-11,113,0);
+    const dy = index.cameraFloor(camera.position,controls.target)-camera.position.y;
+    camera.position.y += dy; controls.target.y += dy; controls.update();
+  };
+  start();
+  const y = camera.position.y, gaze = camera.getWorldDirection(new Vector3());
+  act(() => useAppStore.getState().setTravelPace('walk'));
+  let prev = y;
+  const follow = (direction: 1 | -1) => {
+    expect(camera.position.y-prev).toBeCloseTo(direction*1.8/60,7); prev = camera.position.y;
+    expect(prev).toBeCloseTo(index.cameraFloor(camera.position,controls.target),7);
+    expect(camera.getWorldDirection(new Vector3()).distanceTo(gaze)).toBeLessThan(1e-7);
+  };
+  key('keydown','KeyW'); tick(240,() => follow(-1)); key('keyup','KeyW');
+  expect(camera.position.y).toBeCloseTo(y-7.2,7);
+  act(() => useAppStore.getState().setNavigationHeld('back',true));
+  tick(240,() => follow(1));
+  act(() => useAppStore.getState().setNavigationHeld('back',false));
+  act(() => useAppStore.getState().triggerCameraAction('altitudeUp')); tick(100);
+  key('keydown','KeyW'); tick(120); key('keyup','KeyW');
+  expect(camera.position.y).toBeCloseTo(y+16,7);
+  start(); act(() => useAppStore.getState().setTravelPace('fly'));
+  key('keydown','KeyW'); tick(30); key('keyup','KeyW');
+  expect(9-camera.position.x).toBeGreaterThan(6);
+  expect(camera.position.y).toBeCloseTo(y,7);
+  expect(camera.getWorldDirection(new Vector3()).distanceTo(gaze)).toBeLessThan(1e-7);
+});
+
+it('eases off a steep Walk seam rather than dropping in a single frame, and Fly cancels settling', () => {
+  camera.position.set(15,202.2,0); controls.target.set(-5,202.2,0); controls.update();
+  act(() => useAppStore.getState().setTravelPace('walk'));
+  let prev = camera.position.y;
+  const bounded = () => {
+    expect(prev-camera.position.y).toBeLessThanOrEqual(.1+1e-8);
+    expect(camera.position.y).toBeGreaterThanOrEqual(index.cameraFloor(camera.position,controls.target)-1e-8);
+    prev = camera.position.y;
+  };
+  key('keydown','KeyW'); tick(100,bounded); key('keyup','KeyW');
+  const stop = camera.position.clone();
+  expect(stop.y).toBeLessThan(200);
+  tick(30,bounded);
+  expect(camera.position.x).toBeCloseTo(stop.x,8);
+  expect(camera.position.y).toBeCloseTo(stop.y-3,8);
+  act(() => useAppStore.getState().setTravelPace('fly')); tick(30);
+  expect(camera.position.y).toBeCloseTo(stop.y-3,8);
 });
 
 it('restores a low comparison viewpoint after lifting it clear of the higher alternative ground', () => {

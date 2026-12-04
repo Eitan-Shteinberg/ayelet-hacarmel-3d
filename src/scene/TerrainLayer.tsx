@@ -14,6 +14,7 @@ import type { SolarPosition3D } from '../lib/solar';
 const BASE = import.meta.env.BASE_URL;
 
 interface TerrainLayerProps {
+  reference?: boolean;
   terrain: SceneMetadata['terrain'];
   clippingPlanes: THREE.Plane[];
   solar: SolarPosition3D;
@@ -190,10 +191,10 @@ function RoundaboutsMesh({ clippingPlanes }: { clippingPlanes: THREE.Plane[] }) 
   return <primitive ref={occluder} object={cloned} />;
 }
 
-const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isMobile }: Omit<TerrainLayerProps, 'solar'>) {
-  const terrainMode = useAppStore((s) => s.terrainMode);
-  const satelliteOverlay = useAppStore((s) => s.satelliteOverlay);
-  const style = useAppStore(s => s.visualStyle);
+const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isMobile, reference }: Omit<TerrainLayerProps, 'solar'>) {
+  const terrainMode = useAppStore(s => reference ? 'existing' : s.terrainMode);
+  const satelliteOverlay = useAppStore(s => !reference && s.satelliteOverlay);
+  const style = useAppStore(s => reference ? 'concept' : s.visualStyle);
   const { aerial, roads: needsRoads, siteBase, regionalBase } = groundPresentation(terrainMode, style, satelliteOverlay);
   const maxSize = useThree(s => s.gl.capabilities.maxTextureSize);
   // Keep the decoded local maps resident independently of the remote request.
@@ -282,10 +283,10 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isM
   );
 });
 
-export function TerrainLayer({ terrain, clippingPlanes, solar, isMobile }: TerrainLayerProps) {
+export function TerrainLayer({ terrain, clippingPlanes, solar, isMobile, reference }: TerrainLayerProps) {
   return (
     <group name="terrain-root">
-      <TerrainGround terrain={terrain} clippingPlanes={clippingPlanes} isMobile={isMobile} />
+      <TerrainGround terrain={terrain} clippingPlanes={clippingPlanes} isMobile={isMobile} reference={reference} />
       <MediterraneanSea coast={terrain.coastline_local_en} regionalWest={terrain.regional_bounds_local[0]} solar={solar} />
     </group>
   );

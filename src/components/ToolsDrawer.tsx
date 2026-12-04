@@ -4,18 +4,21 @@ import { useAppStore } from '../store/useAppStore';
 import { t } from '../i18n/translations';
 import { LayersTab } from './LayersTab';
 import { AnalysisTab } from './AnalysisTab';
+import { frontagePreset, isStreetPreset } from '../lib/navigation';
 
 interface ToolsDrawerProps {
   meta: SceneMetadata;
   isMobile: boolean;
+  onPhotoStudy?: () => void;
 }
 
-export function ToolsDrawer({ meta, isMobile }: ToolsDrawerProps) {
+export function ToolsDrawer({ meta, isMobile, onPhotoStudy }: ToolsDrawerProps) {
   const lang = useAppStore((s) => s.lang);
   const toolsOpen = useAppStore((s) => s.toolsOpen);
   const toolsTab = useAppStore((s) => s.toolsTab);
   const cameraPreset = useAppStore((s) => s.cameraPreset);
   const activeProject = useAppStore((s) => s.activeProject);
+  const plotStreet = useAppStore(s => frontagePreset(s.selectedPlot));
   const setCameraPreset = useAppStore((s) => s.setCameraPreset);
   const setToolsOpen = useAppStore((s) => s.setToolsOpen);
   const setToolsTab = useAppStore((s) => s.setToolsTab);
@@ -79,8 +82,8 @@ export function ToolsDrawer({ meta, isMobile }: ToolsDrawerProps) {
       <div className="flex-1 overflow-y-auto custom-scroll p-3.5">
         {/* Quick Camera Angles on Mobile */}
         {isMobile && (
-          <div className="grid grid-cols-4 gap-1 mb-3.5 p-1 rounded-xl bg-slate-900/80 border border-slate-700/80">
-            {mobileViews.map((v) => (
+          <div className={`grid ${plotStreet ? 'grid-cols-3' : 'grid-cols-4'} gap-1 mb-3.5 p-1 rounded-xl bg-slate-900/80 border border-slate-700/80`}>
+            {mobileViews.filter(v => !plotStreet || !isStreetPreset(v.id) || v.id === plotStreet).map((v) => (
               <button
                 key={v.id}
                 type="button"
@@ -102,6 +105,9 @@ export function ToolsDrawer({ meta, isMobile }: ToolsDrawerProps) {
 
         {toolsTab === 'layers' ? <LayersTab /> : <AnalysisTab meta={meta} />}
 
+        {onPhotoStudy && <button type="button" id="photo-study-open" onClick={onPhotoStudy}
+          aria-haspopup="dialog" className="scene-control mt-3 min-h-11 w-full border border-slate-700">
+          {isHe ? 'השוואה לתצלומי נוף' : 'Compare landscape photos'}</button>}
         <div className="mt-4 pt-3 border-t border-slate-700/70 flex items-center justify-between">
           <button
             type="button"

@@ -184,7 +184,7 @@ it.each(['en', 'he'] as const)('exposes all three mobile views and traverses all
   useAppStore.setState({ lang, activeProject: 'both' });
   vi.stubGlobal('innerWidth', 390);
   act(() => root.render(h(Fragment, null,
-    h(TopBar, { isMobile: true, onCopyShareUrl: async () => true }),
+    h(TopBar, { isMobile: true }),
     h(PlotQuickBar, { isMobile: true, p1961, p1960 }))));
   const views = host.querySelectorAll<HTMLButtonElement>('header nav button');
   expect(views).toHaveLength(3);
@@ -210,7 +210,7 @@ it('keeps global navigation out of both balcony perspectives, even on desktop', 
   const meta = JSON.parse(readFileSync(resolve('public', 'data', 'scene-metadata.json'), 'utf8')) as SceneMetadata;
   useAppStore.setState({ toolsOpen: true });
   act(() => root.render(h(Fragment, null,
-    h(TopBar, { isMobile: false, onCopyShareUrl: async () => true }),
+    h(TopBar, { isMobile: false }),
     h(NavigationHud, { isMobile: false }),
     h(ToolsDrawer, { isMobile: false, meta }),
     h(PlotQuickBar, { isMobile: false, p1961, p1960 }))));
@@ -230,7 +230,7 @@ it('launches sunset as a secondary action without replacing any project choice',
   try {
     useAppStore.setState({ chooserOpen: true, activeProject: '1960' });
     act(() => root.render(h(Fragment, null, h(WelcomeChooser),
-      h(TopBar, { isMobile: true, onCopyShareUrl: async () => true }))));
+      h(TopBar, { isMobile: true }))));
     const dialog = host.querySelector('dialog[open]')!;
     expect(dialog.querySelectorAll('.project-choices button')).toHaveLength(3);
     const launch = Array.from(dialog.querySelectorAll('button')).find(b => b.textContent.includes('sunset'))!;
@@ -245,12 +245,16 @@ it('launches sunset as a secondary action without replacing any project choice',
   }
 });
 
-it('announces success only after copying, with an address-bar fallback on failure', async () => {
-  const copy = vi.fn<() => Promise<boolean>>().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+it('keeps the actual view URL selected for manual copy, and only announces confirmed success', async () => {
+  const url = `${location.origin}/?view=overview&pin=city-hall&pose=1,2,3,4,5,6,46`;
+  const copy = vi.fn()
+    .mockResolvedValueOnce({status:'manual',url}).mockResolvedValueOnce({status:'copied',url});
   act(() => root.render(h(TopBar, { isMobile: true, onCopyShareUrl: copy })));
   const share = host.querySelector<HTMLButtonElement>('button[aria-label="Copy view link"]')!;
   await act(async () => share.click());
-  expect(host.querySelector('[role="status"]')?.textContent).toBe('Copy the link from the address bar.');
+  const field = host.querySelector<HTMLInputElement>('input[readonly]')!;
+  expect(field.value).toBe(url);
+  expect(document.activeElement).toBe(field);
   await act(async () => share.click());
   expect(host.querySelector('[role="status"]')?.textContent).toBe('Link copied');
 });

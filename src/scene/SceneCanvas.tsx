@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useState, type MutableRefObject } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useState, type RefObject, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
@@ -7,9 +7,10 @@ import type {
   Project1961Data,
   SceneMetadata,
   TreeTuple,
+  VisibilityMode,
 } from '../types';
 import { useAppStore } from '../store/useAppStore';
-import { computeSolarPosition, solarFogRange, type SolarPosition3D } from '../lib/solar';
+import { computeSolarPosition, photoSun, solarFogRange, type SolarPosition3D } from '../lib/solar';
 import { fitSunShadow, shadowReceivers } from '../lib/shadow';
 import { TerrainLayer } from './TerrainLayer';
 import { ContextLayers } from './ContextLayers';
@@ -21,6 +22,8 @@ import { TerrainSunProbe } from './TerrainSunProbe';
 import type { NearbyDirectory } from '../lib/nearby';
 import { NearbyProjector } from './NearbyProjector';
 import { t } from '../i18n/translations';
+import { PhotoRenderPass } from './PhotoRenderPass';
+import type { PhotoReference } from '../lib/photoMatch';
 
 const NO_TREES: TreeTuple[] = [];
 
@@ -35,6 +38,7 @@ interface SceneCanvasProps {
   nearby: NearbyDirectory | null;
   nearbyLabels: MutableRefObject<Map<string,HTMLButtonElement>>;
   isMobile: boolean;
+  photoStudy?: {photo:PhotoReference; air:VisibilityMode; frame:RefObject<HTMLDivElement|null>; onReady:(id:string|null)=>void};
 }
 
 const BOUNCE = {
@@ -92,7 +96,7 @@ function SceneContents({
   trees,
   badgeElMapRef,
   nearby, nearbyLabels,
-  isMobile,
+  isMobile, photoStudy,
 }: SceneCanvasProps) {
   const season = useAppStore((s) => s.season);
   const scope = useAppStore(s => s.activeProject);
@@ -103,8 +107,11 @@ function SceneContents({
   const sectionZ = useAppStore((s) => s.sectionZ);
   const sectionId = useAppStore((s) => s.sectionId);
   const slope = meta.sections.find(s => s.id === sectionId)?.north_per_east ?? 0;
-  const solar = useMemo(() => computeSolarPosition(season, sunHour, 900, visibility), [season, sunHour, visibility]);
-  const [fogNear, fogFar] = solarFogRange(solar.sunsetFactor, visibility);
+  const photo = photoStudy?.photo, air = photoStudy?.air ?? visibility, reference = Boolean(photo);
+  const solar = useMemo(() => photo
+    ? photoSun(photo.taken.replace(' ','T')+photo.utcOffset,photo.station.lat,photo.station.lon,air)
+    : computeSolarPosition(season,sunHour,900,air), [season,sunHour,air,photo]);
+  const [fogNear, fogFar] = solarFogRange(solar.sunsetFactor, air);
   const direct = THREE.MathUtils.smoothstep(solar.direction[1], 0, 0.012) * solar.sunIntensity;
   const shadowMapSize = isMobile ? 1024 : 2048;
   const receivers = useMemo(() => {
@@ -141,8 +148,8 @@ function SceneContents({
   }, [clipPlane, slope, sectionZ]);
 
   const clippingPlanes = useMemo(
-    () => (sectionEnabled ? [clipPlane] : []),
-    [sectionEnabled, clipPlane]
+    () => (sectionEnabled && !reference ? [clipPlane] : []),
+    [sectionEnabled, clipPlane, reference]
   );
 
   return (
@@ -160,8 +167,9 @@ function SceneContents({
 
       <Occluders>
         <TerrainSunProbe meta={meta} project={combinedProjects} />
-        <TerrainLayer terrain={meta.terrain} clippingPlanes={clippingPlanes} solar={solar} isMobile={isMobile} />
+        <TerrainLayer terrain={meta.terrain} clippingPlanes={clippingPlanes} solar={solar} isMobile={isMobile} reference={reference} />
         <ContextLayers
+          reference={reference}
           p1961={p1961} p1960={p1960} duskFactor={solar.duskFactor}
           solarAltitude={solar.altitudeDeg}
           osmBuildings={osmBuildings}
@@ -170,13 +178,14 @@ function SceneContents({
           badgeElMapRef={badgeElMapRef}
           clippingPlanes={clippingPlanes}
         />
-        <SightlineAnalyzer p1961={combinedProjects} coast={meta.terrain.coastline_local_en} trees={trees} />
-        <CameraRig meta={meta} p1961={combinedProjects} />
-        {nearby && <NearbyProjector directory={nearby} labelRefs={nearbyLabels} plotBadgeRefs={badgeElMapRef}
+        {!reference && <SightlineAnalyzer p1961={combinedProjects} coast={meta.terrain.coastline_local_en} trees={trees} />}
+        <CameraRig meta={meta} p1961={combinedProjects} paused={reference} />
+        {photoStudy && <PhotoRenderPass photo={photoStudy.photo} terrain={meta.terrain} frame={photoStudy.frame} onReady={photoStudy.onReady}/>}
+        {!reference && nearby && <NearbyProjector directory={nearby} labelRefs={nearbyLabels} plotBadgeRefs={badgeElMapRef}
           isMobile={isMobile} terrain={meta.terrain}/>}
       </Occluders>
 
-      <SectionPlaneMarker z3js={sectionZ} slope={slope} visible={sectionEnabled} />
+      <SectionPlaneMarker z3js={sectionZ} slope={slope} visible={sectionEnabled && !reference} />
     </>
   );
 }

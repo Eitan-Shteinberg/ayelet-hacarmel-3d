@@ -7,6 +7,8 @@ import { balconyCopy } from '../i18n/balcony';
 import { adjacentBalconySlot, balconyLocation } from '../lib/balcony';
 import { LightingPill } from './LightingPill';
 import { SeaViewReadout } from './SeaViewReadout';
+import { BalconyComparison } from './BalconyComparison';
+import { CopyViewAction } from './CopyViewAction';
 import './balconyExplorer.css';
 
 function BalconyHint({ seen, lang }: { seen: RefObject<boolean>; lang: Language }) {
@@ -29,8 +31,8 @@ function BalconyHint({ seen, lang }: { seen: RefObject<boolean>; lang: Language 
 
 type Tool = 'down' | 'up' | 'sea' | 'carmel';
 
-function BalconyControls({ plot, apt, west, hintSeen }: {
-  plot: Plot1961; apt: ApartmentSlot; west: boolean; hintSeen: RefObject<boolean>;
+function BalconyControls({ plots, plot, apt, west, hintSeen }: {
+  plots: Plot1961[]; plot: Plot1961; apt: ApartmentSlot; west: boolean; hintSeen: RefObject<boolean>;
 }) {
   const lang = useAppStore((s) => s.lang);
   const copy = balconyCopy[lang];
@@ -84,6 +86,7 @@ function BalconyControls({ plot, apt, west, hintSeen }: {
             {rays && proposed ? <SeaViewReadout lang={lang} result={rays} frame={frame} /> :
               <span className="balcony-rays">{proposed ? copy.noEstimate : t(lang,'seaExisting')}</span>}
           </div>
+          <CopyViewAction className="balcony-exit"/>
           <button type="button" ref={exitRef} className="balcony-exit" onClick={() => setCameraPreset('west_uphill')}
             title={t(lang, 'exitBalcony')} aria-label={t(lang, 'exitBalcony')} aria-keyshortcuts="Escape">
             <X aria-hidden="true" /><span>{copy.exit}</span>
@@ -91,8 +94,9 @@ function BalconyControls({ plot, apt, west, hintSeen }: {
         </div>
       </div>
 
-      <div className="balcony-dock-wrap">
+      <div className="balcony-dock-wrap ab-dock-stack">
         <BalconyHint seen={hintSeen} lang={lang} />
+        <BalconyComparison plots={plots} apt={apt} balcony />
         <div className="balcony-dock">
           <div role="toolbar" aria-label={copy.controls} aria-orientation="horizontal"
             className="balcony-navigation" onKeyDown={navigateToolbar}>
@@ -127,5 +131,5 @@ export function BalconyHud({ p1961 }: { p1961: Project1961Data }) {
   if (chooserOpen || (preset !== 'balcony_west' && preset !== 'balcony_east')) return null;
 
   const { plot, apt } = balconyLocation(p1961, plotId, aptId);
-  return plot && apt ? <BalconyControls plot={plot} apt={apt} west={preset === 'balcony_west'} hintSeen={hintSeen} /> : null;
+  return plot && apt ? <BalconyControls plots={p1961.plots} plot={plot} apt={apt} west={preset === 'balcony_west'} hintSeen={hintSeen} /> : null;
 }

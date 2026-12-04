@@ -28,7 +28,7 @@ it('projects only the documented planning badge at each shipped street eye above
     const aim = new Vector3(...pose.target);
     camera.position.fromArray(pose.pos); constrainFreeCamera(ground,camera.position,aim); camera.lookAt(aim); camera.updateMatrixWorld();
     const labels = nearbyCandidates(directory,roads,camera,(x,z) => ground.groundY(x,z),390,844,true,
-      camera.position.distanceTo(aim),'all',null,null,new Map());
+      camera.position.distanceTo(aim),null,null,new Map());
     expect(labels.map(c=>c.id),preset).toEqual([id]);
     expect(depth.hidesLabel(camera.position,labels[0].world),preset).toBe(false);
   }

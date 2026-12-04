@@ -39,6 +39,7 @@ function staticMaterial(source: THREE.Material, textures: ArchTextures) {
 }
 
 interface ContextLayersProps {
+  reference?: boolean;
   p1961: Project1961Data;
   p1960: Project1961Data;
   duskFactor: number;
@@ -94,12 +95,11 @@ function StaticGlbLayer({
   return <primitive ref={occluder} object={cloned} />;
 }
 
-function PlantBatch({ kind, trees, clippingPlanes }: {
-  kind: Species; trees: TreeTuple[]; clippingPlanes: THREE.Plane[];
+function PlantBatch({ kind, trees, clippingPlanes, existing }: {
+  kind: Species; trees: TreeTuple[]; clippingPlanes: THREE.Plane[]; existing: boolean;
 }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const geometry = useMemo(() => makeVegetationGeometry(kind), [kind]);
-  const existing = useAppStore(s => s.terrainMode === 'existing');
   useEffect(() => () => geometry.dispose(), [geometry]);
   useLayoutEffect(() => {
     const mesh = ref.current;
@@ -127,16 +127,15 @@ function PlantBatch({ kind, trees, clippingPlanes }: {
   );
 }
 
-function CarmelTreesInstanced({ trees, visible, clippingPlanes }: {
-  trees: TreeTuple[]; visible: boolean; clippingPlanes: THREE.Plane[];
+function CarmelTreesInstanced({ trees, visible, clippingPlanes, existing }: {
+  trees: TreeTuple[]; visible: boolean; clippingPlanes: THREE.Plane[]; existing: boolean;
 }) {
-  const existing = useAppStore(s => s.terrainMode === 'existing');
   const batches = useMemo(() => SPECIES.map((_, kind) => trees.filter(t => t[5] === kind &&
     (!existing || (t[6] ?? 0) >= 2))), [trees, existing]); // CAD and proposed street planting are not existing trees.
   if (!visible) return null;
   return <group name="carmel-trees">
     {batches.map((batch, kind) => batch.length ? (
-      <PlantBatch key={kind} kind={kind as Species} trees={batch} clippingPlanes={clippingPlanes} />
+      <PlantBatch key={kind} kind={kind as Species} trees={batch} clippingPlanes={clippingPlanes} existing={existing}/>
     ) : null)}
   </group>;
 }
@@ -200,7 +199,7 @@ function PlotBadgesProjector({
 }
 
 export function ContextLayers({
-  p1961, p1960, duskFactor,
+  p1961, p1960, duskFactor, reference=false,
   solarAltitude,
   osmBuildings,
   trees,
@@ -209,7 +208,7 @@ export function ContextLayers({
   clippingPlanes,
 }: ContextLayersProps) {
   const layers = useAppStore((s) => s.layers);
-  const proposed = useAppStore(s => s.terrainMode === 'proposed');
+  const proposed = useAppStore(s => !reference && s.terrainMode === 'proposed');
 
   return (
     <group name="context-layers">
@@ -229,15 +228,16 @@ export function ContextLayers({
       </group>}
       <CityContext
         buildings={osmBuildings}
-        visible={layers.osmExisting}
+        visible={reference || layers.osmExisting}
         clippingPlanes={clippingPlanes}
       />
       <CarmelTreesInstanced
         trees={trees}
-        visible={layers.trees}
+        visible={reference || layers.trees}
+        existing={!proposed}
         clippingPlanes={clippingPlanes}
       />
-      <PlotBadgesProjector badges={badges} elMapRef={badgeElMapRef} />
+      {!reference && <PlotBadgesProjector badges={badges} elMapRef={badgeElMapRef} />}
     </group>
   );
 }

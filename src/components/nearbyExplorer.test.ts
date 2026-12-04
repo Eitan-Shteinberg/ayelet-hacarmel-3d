@@ -51,6 +51,12 @@ const byText = (parent: Element, text: string) => {
   return found;
 };
 const requestCount = () => calls.filter(c => c === 'local-wayfinding.json').length;
+function typeSearch(input: HTMLInputElement, value: string) {
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,value);
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+}
 
 it.each([[390,'en'],[390,'he'],[1280,'en'],[1280,'he']] as const)('browses Plot 16 → Map → Nearby → MATAM at %d px in %s without moving the camera', async (width,lang) => {
   await mount(width,lang);
@@ -63,6 +69,9 @@ it.each([[390,'en'],[390,'he'],[1280,'en'],[1280,'he']] as const)('browses Plot 
   expect(host.querySelector('#nearby-panel')).toBeNull();
   const before = get();
   const trigger = host.querySelector<HTMLButtonElement>('#nearby-open-map')!;
+  const labels = () => [...host.querySelectorAll<HTMLButtonElement>('.nearby-scene-label')].map(e=>e.id);
+  const initialLabels = labels();
+  expect(initialLabels.length).toBeGreaterThan(10);
   await click(trigger);
   expect(requestCount()).toBe(1);
   expect(calls.filter(n => n === 'local-wayfinding-geometry.json')).toHaveLength(1);
@@ -71,8 +80,15 @@ it.each([[390,'en'],[390,'he'],[1280,'en'],[1280,'he']] as const)('browses Plot 
   expect(panel.dataset.mobile).toBe(String(width === 390));
   expect(host.querySelector<HTMLElement>('.plot-inspector')!.hidden).toBe(width === 390);
   await click(panel.querySelector<HTMLButtonElement>('.nearby-filters button:last-child')!);
+  const input = panel.querySelector<HTMLInputElement>('input[type=search]')!;
+  for (const q of ['מתם','מת״ם','MATAM']) {
+    typeSearch(input,q);
+    expect(panel.querySelectorAll('.nearby-category button')).toHaveLength(1);
+    expect(labels()).toEqual(initialLabels);
+  }
   const entry = [...panel.querySelectorAll<HTMLButtonElement>('.nearby-category button')].find(b => b.textContent.includes(nameOf(matam,lang)))!;
-  act(() => entry.focus()); expect(get().hoveredPlaceId).toBe('matam'); expect(get().selectedPlaceId).toBeNull();
+  act(() => {input.focus();input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));});
+  expect(document.activeElement).toBe(entry); expect(get().hoveredPlaceId).toBe('matam'); expect(get().selectedPlaceId).toBeNull();
   await click(entry);
   const card = panel.querySelector<HTMLElement>('.nearby-detail')!;
   expect(card.textContent).toContain(nameOf(matam,lang));
@@ -89,6 +105,8 @@ it.each([[390,'en'],[390,'he'],[1280,'en'],[1280,'he']] as const)('browses Plot 
   expect(shareQuery(get())).not.toContain('nearby=');
   act(() => { card.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true})); });
   expect(host.querySelector('#nearby-panel')).toBeNull();
+  expect(labels()).toEqual(initialLabels);
+  expect(get().selectedPlaceId).toBe('matam');
   expect(get()).toMatchObject({selectedPlot:'16',selectedAptId:before.selectedAptId,cameraPreset:'overview',nearbyEnabled:true,nearbyReturnState:null});
   expect(document.activeElement).toBe(trigger);
   await click(trigger);
