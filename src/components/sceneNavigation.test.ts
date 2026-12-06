@@ -8,6 +8,7 @@ import { useAppStore } from '../store/useAppStore';
 import type { Project1961Data, SceneMetadata } from '../types';
 import { NavigationHud } from './NavigationHud';
 import { LayersTab } from './LayersTab';
+import { usePlanningRecords } from '../lib/approvedNearby';
 import { PlotBadgesOverlay } from './PlotBadgesOverlay';
 import { requiredOccluders } from '../lib/coast';
 import { horizontalSpeed } from '../lib/navigation';
@@ -146,12 +147,30 @@ it('hides proposed layers and concept badges for comparison, without losing laye
   setMode('Existing site · Feb 2025 aerial');
   expect(badges()).toBeNull();
   expect(requiredOccluders(get().layers,'existing')).toEqual(['site-existing','terrain-regional','osm-instances','osm-complex-buildings']);
-  const boxes = Array.from(host.querySelectorAll<HTMLInputElement>('label input[type="checkbox"]')).slice(-10);
-  expect(boxes.filter(b => b.disabled && !b.checked)).toHaveLength(8);
+  const boxes = Array.from(host.querySelectorAll<HTMLInputElement>('fieldset input[type="checkbox"]'));
+  expect(boxes.filter(b => b.disabled && !b.checked)).toHaveLength(9);
   act(() => get().setVisualStyle('zoning'));
   expect(badges()).not.toBeNull();
   setMode('Proposed build-out');
   expect(get()).toMatchObject({ cameraSeq:before.cameraSeq, cameraPreset:before.cameraPreset, layers:before.layers, planMode:before.planMode });
+});
+
+it.each(['en','he'] as const)('keeps the optional record legend in the planning group with accessible source and scale in %s', lang => {
+  useAppStore.setState({lang});
+  const records = JSON.parse(readFileSync(resolve('public','data','approved-nearby.json'),'utf8'));
+  usePlanningRecords.setState({data:records});
+  try {
+    act(() => root.render(h(LayersTab)));
+    const toggle = host.querySelector<HTMLInputElement>('input[aria-describedby="planning-records-note"]')!;
+    const group = toggle.closest('fieldset')!;
+    expect(group.querySelector('legend')!.textContent).toContain(lang === 'he' ? 'שלב א׳' : 'Stage A');
+    expect(toggle.checked).toBe(false);
+    act(() => toggle.click());
+    expect(group.textContent).toContain('3.1');
+    expect(group.textContent).toContain('355-0898726');
+    expect(group.textContent).toContain(lang === 'he' ? 'לא גובה גג מדוד' : 'Not a measured roof');
+    expect(group.querySelectorAll('a')).toHaveLength(2);
+  } finally {act(() => usePlanningRecords.setState({data:null}));}
 });
 
 it('releases each thumb independently, including cancellations, focus loss and HUD changes', () => {

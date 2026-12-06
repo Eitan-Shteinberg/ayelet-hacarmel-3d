@@ -81,6 +81,7 @@ export interface ShareableUrlState {
   guideOpen?: boolean;
   category?: NearbyFilter;
   layers?: LayerVisibility;
+  approvedNearby?: boolean; // Separate from the legacy visibility mask and scientific scene state.
   section?: { id: string; z: number };
   terrain?: TerrainMode;
   style?: VisualStyle;
@@ -165,6 +166,7 @@ export function decodeUrlState(search: string): ShareableUrlState {
   }
   const category = params.get('category');
   if (category === 'street' || category === 'landmark' || category === 'entrance' || category === 'destination') out.category = category;
+  if (params.get('approved') === '1') out.approvedNearby = true;
   const mask = params.get('layers');
   if (mask && /^\d{1,4}$/.test(mask) && Number(mask) < 2 ** layerKeys.length) {
     out.layers = {...DEFAULT_LAYERS};
@@ -216,6 +218,7 @@ export function encodeUrlState(state: ShareableUrlState): string {
   }
   if (state.category && state.category !== 'all') params.set('category', state.category);
   if (state.layers && maskOf(state.layers) !== maskOf(DEFAULT_LAYERS)) params.set('layers', String(maskOf(state.layers)));
+  if (state.approvedNearby) params.set('approved', '1');
   if (state.section) params.set('cut', `${state.section.id},${Number(state.section.z.toFixed(2))}`);
   if (state.terrain && state.terrain !== 'proposed') params.set('terrain', state.terrain);
   if (state.style && state.style !== 'concept') params.set('style', state.style);

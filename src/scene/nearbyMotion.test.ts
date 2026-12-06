@@ -4,6 +4,7 @@ import { act, createElement as h, Fragment } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BoxGeometry, Mesh, PerspectiveCamera, Vector3, type Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { NearbyLabelsOverlay } from '../components/NearbyLabelsOverlay';
 import { TerrainElevationIndex } from '../lib/terrainCollision';
@@ -21,7 +22,7 @@ const roots = new Map<string,Object3D>(), dir = resolve('public','data');
 const meta: SceneMetadata = JSON.parse(readFileSync(resolve(dir,'scene-metadata.json'),'utf8'));
 let ground: TerrainElevationIndex;
 beforeAll(async () => {
-  const loader = new GLTFLoader();
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   for (const [key,name] of [['site-proposed','terrain-site-proposed'],['terrain-regional','terrain-regional'],
     ['terrain-carmel-crest','terrain-carmel-crest'],['osm-complex-buildings','osm-complex']]) {
     const bytes = Uint8Array.from(readFileSync(resolve(dir,`${name}.glb`)));

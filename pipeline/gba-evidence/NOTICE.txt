@@ -1,0 +1,69 @@
+GlobalBuildingAtlas — rights and reproducibility (checked 2026-12-05)
+
+odbl/footprints-itm-cm.json.gz is ODbL 1.0, not MIT:
+https://opendatacommons.org/licenses/odbl/1-0/
+© OpenStreetMap contributors (https://www.openstreetmap.org/copyright);
+Microsoft Global ML Building Footprints (https://github.com/microsoft/GlobalMLBuildingFootprints);
+GlobalBuildingAtlas by Xiao Xiang Zhu, Sining Chen, Fahong Zhang, Yilei Shi and Yuanyuan Wang.
+Source: https://huggingface.co/datasets/zhu-xlab/GBA.ODbLPolygon/blob/ddf775455af217f9909593c090a52e67be887e7a/README.md
+Credit the dataset and upstream contributors; retain ODbL notices and assess share-alike
+and database-availability obligations when distributing a derivative database.
+
+Changes: retained entire valid polygons intersecting WGS84 [34.938,32.733,34.990,32.772],
+reprojected EPSG:3857 → EPSG:2039, rounded to a centimetre, normalized WKB/ring order,
+and retained upstream source, native ID and region. The ROI contains only "ms"/"ISR" rows.
+Dataset: https://doi.org/10.14459/2025mp1782307
+Study: Zhu et al., Earth System Science Data 17 (2025), 6647–6668,
+https://doi.org/10.5194/essd-17-6647-2025
+
+There are NO GlobalBuildingAtlas heights in this directory. GBA.LoD1 height/variance
+values are CC BY-NC 4.0; the ODbL license of associated footprints does not grant
+commercial rights to the estimates. The article's CC BY license is NOT the data license.
+https://huggingface.co/datasets/zhu-xlab/GBA.LoD1/blob/9da24b3a8dce436a7420d5c3589de718d7ba14d6/README.md
+https://creativecommons.org/licenses/by-nc/4.0/
+Shape-to-height key convention (source + id + region, no separators):
+https://huggingface.co/datasets/zhu-xlab/GBA.LoD1/blob/9da24b3a8dce436a7420d5c3589de718d7ba14d6/produce_lod1.py
+This public project's baseline commit 2cdebb1 has no tracked project-wide LICENSE;
+GitHub reported licenseInfo=null. Public visibility, a code license, and lack of a
+license file do not change upstream rights. No combined public redistribution
+clearance has been established. Keep joined data AND NC-derived meshes/reports in
+private noncommercial use absent separate permissions and legal review.
+
+From the pipeline Python environment:
+  python pipeline/gba_sources.py
+  python pipeline/gba_audit.py
+Explicit private research only:
+  python pipeline/gba_sources.py --noncommercial
+  python pipeline/gba_audit.py --noncommercial
+  python pipeline/gba_sources.py --noncommercial --check-direct-ids
+  python pipeline/gba_audit.py --noncommercial --refresh-validation-totals
+Only compact subsets are cached. Fetching consumes up to 975,402,604 bytes for the
+polygon tile and 1,221,252,349 bytes for the height dictionary before retries; at
+most two concurrent 16 MiB ranges with a 12-minute wall clock budget per tile.
+Process order and SHA-256 are verified. There are no complete tiles on disk and no
+GBA.Polygon (non-ODbL geometry), third-party orthophotos or raster tiles are fetched.
+Pinned subset digests in gba_sources.py are of decoded, canonical JSON. Projection
+and geometry versions used: pyproj 3.8.0/PROJ 9.8.1; Shapely 2.2.0/GEOS 3.14.1.
+
+Private opt-in outputs are ignored under pipeline/work/gba-noncommercial/.
+No command above overwrites public/data. direct-id-counts.json reports a full
+tile ID-count check; validation-totals.json contains only aggregate evaluation
+statistics, never the private joined building records. The private audit compares the checked-in
+instances/complex features against actual, separately emitted and reloaded private
+boxes/GLB extras. Its full summary includes independent numeric comparisons before
+and after filtering, reference rows, every >=35 m building, distributions and
+NASA ATL08 broad-segment overlaps. Floor proxies and ML estimates are not surveys.
+
+With a built frontend, 04_build_buildings_and_apartments.py --private-gba
+rebuilds a complete local viewer inside ignored work/gba-noncommercial/viewer.
+Use 05_validate_scene.py --private-gba for the same scene checks. Do not publish
+that viewer as the baseline or redistribute it without appropriate clearance.
+
+Python hooks (post apply_building_truth, pre build_city):
+  run = gba_match.apply_gba(standing_city, origin_itm, truth_summary)
+  # For private, separately scoped artifacts ONLY: pass noncommercial=True above.
+  boxes, scene, stats = city_mesh.build_city(standing_city, blueline, terrain)
+  report = gba_match.summarize_gba(run, boxes, scene)
+  geometry_review_only = run.unmatched_polygons
+Never attach an opt-in report to a public scene as if it described public heights.
+The review queue is ODbL-only and unverified; it is not automatically inserted.

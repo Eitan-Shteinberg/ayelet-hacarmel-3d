@@ -8,6 +8,8 @@ import numpy as np
 from pyproj import Transformer
 import tifffile
 import trimesh
+from city_mesh import CORE_TOP, CORE_BASE
+from city_glb import load_city
 
 from marine_shelf import SEA_SURFACE_Y
 
@@ -149,7 +151,12 @@ def city_triangles(boxes, complex_scene):
         turn = style == "terracotta" and width < depth
         cap = caps[style] * [depth if turn else width, b["roof_rise"] if style == "terracotta" else 1, width if turn else depth]
         roof = _world(cap, pos + [0, height/2, 0], b["rotY"] + (math.pi/2 if turn else 0))
-        pieces.append((np.concatenate([body, roof]), index))
+        solids = [body, roof]
+        if "core" in b:
+            x, z, w, d = b["core"]
+            solids.append(_world(UNIT_BOX * [w, CORE_TOP-CORE_BASE, d],
+                                 [x, pos[1]+height/2+(CORE_BASE+CORE_TOP)/2, z], b["rotY"]))
+        pieces.append((np.concatenate(solids), index))
     if complex_scene is not None:
         features = complex_scene.metadata["complex_buildings"]
         for name, kind in [("CityFacades", "wall"), ("CityRoofs", "roof")]:
@@ -313,7 +320,7 @@ def validate_blocker_audit(out, meta, projects, boxes, mask_path):
     """Replay from delivered assets when the source WBM is present; never silently assume water."""
     city = meta["osm_city"]
     try:
-        scene = trimesh.load_scene(out / "osm-complex.glb", process=False)
+        scene = load_city(out / "osm-complex.glb")
         if mask_path.is_file():
             replay = audit_sightline_blockers(out, meta["terrain"], meta["site"]["crs"],
                                                projects, boxes, scene, mask_path)

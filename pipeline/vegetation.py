@@ -61,7 +61,9 @@ def _transform(geom, angle, cx, cn):
 
 
 def _projected_glb(path):
-    mesh = trimesh.load(path, force="mesh", process=False)
+    from city_glb import load_city
+    mesh = (load_city(path).to_geometry() if path.name == "osm-complex.glb"
+            else trimesh.load(path, force="mesh", process=False))
     faces = mesh.triangles[:, :, [0, 2]].copy()
     faces[:, :, 1] *= -1
     a, b = faces[:, 1] - faces[:, 0], faces[:, 2] - faces[:, 0]

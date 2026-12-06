@@ -301,7 +301,8 @@ def roof_at(tri, x, n):
 
 def build_landmarks(ev, ground, out):
     boxes = {b["osm_id"]: b for b in read(out / "osm-buildings.json")}
-    scene = trimesh.load_scene(out / "osm-complex.glb", process=False)
+    from city_glb import load_city
+    scene = load_city(out / "osm-complex.glb")
     complex_roofs = {b["osm_id"]: b for b in scene.metadata["complex_buildings"]}
     roof_triangles = scene.geometry["CityRoofs"].triangles
     items = []
@@ -321,6 +322,13 @@ def build_landmarks(ev, ground, out):
             point = Point(x, -z)
             # At the box centre: ridge for pitched roofs, gravel/collector for flat roofs.
             cap = {"terracotta": b["roof_rise"], "flat": .04, "solar": .26}[b["roof_style"]]
+            if "core" in b:
+                from city_mesh import CORE_TOP
+                cx, cz, cw, cd = b["core"]
+                ca, sa = math.cos(b["rotY"]), math.sin(b["rotY"])
+                dx, dz = x-cx, z-cz
+                if abs(ca*dx-sa*dz) <= cw/2 and abs(sa*dx+ca*dz) <= cd/2:
+                    cap = CORE_TOP
             top = y + b["size"][1] / 2 + cap
         else:
             b = complex_roofs[i]

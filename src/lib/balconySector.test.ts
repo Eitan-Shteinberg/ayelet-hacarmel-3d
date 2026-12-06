@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { FAN_DEGREES, nearshoreTarget, type Coast } from './coast';
 import { analyzeSightline, nearshoreFrameMask } from './sightline';
 import { hitHeightSource, registerCityFaces, registerCityInstances, type CityFaceRange } from './cityEvidence';
@@ -56,6 +57,9 @@ it('labels the actual nearest city height source; a crown on a clear ray never b
   registerCityInstances(city,[{height_source:'si5281_floors'},{height_source:'osm_height'}]);
   expect(analyzeSightline(eye,coast,new Map([['osm-instances',root]]),['osm-instances'])!.result.rays[3])
     .toMatchObject({heightSource:'si5281_floors',estimatedHeight:true});
+  registerCityInstances(city,[{height_source:'gba_lod1_ml'},{height_source:'osm_height'}]);
+  expect(analyzeSightline(eye,coast,new Map([['osm-instances',root]]),['osm-instances'])!.result.rays[3])
+    .toMatchObject({heightSource:'gba_lod1_ml',estimatedHeight:true});
 });
 
 it('maps roof and façade triangle IDs through their separate merged ranges', () => {
@@ -72,7 +76,7 @@ it('maps roof and façade triangle IDs through their separate merged ranges', ()
 
 it('covers every delivered merged city triangle with the correct footprint’s height evidence', async () => {
   const bytes = Uint8Array.from(readFileSync(resolve('public','data','osm-complex.glb')));
-  const {scene} = await new GLTFLoader().parseAsync(bytes.buffer,'');
+  const {scene} = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes.buffer,'');
   const records: CityFaceRange[] = scene.userData.complex_buildings;
   let groups = 0;
   scene.traverse(obj => {

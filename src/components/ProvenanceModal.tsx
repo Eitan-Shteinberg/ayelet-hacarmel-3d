@@ -5,6 +5,7 @@ import { useAppStore } from '../store/useAppStore';
 import { PERMIT_INQUIRY_TEMPLATE_HE, t } from '../i18n/translations';
 import { ConfidenceBadge } from './ConfidenceBadge';
 import { ESRI_WORLD_IMAGERY } from '../lib/geo';
+import { CitySkylineEvidence } from './CitySkylineEvidence';
 
 interface ProvenanceModalProps {
   meta: SceneMetadata;
@@ -91,8 +92,8 @@ export function ProvenanceModal({ meta }: ProvenanceModalProps) {
   const samples = cohorts.reduce((sum,c) => sum+c.rays,0);
   const cityHits = cohorts.reduce((sum,c) => sum+c.city_first,0);
   const sourceNames: Record<string, string> = lang === 'he'
-    ? { class_prior:'אומדן לפי סוג ושטח', glo30_residual:'אומדן גובה ממודל פני שטח', osm_levels:'מספר קומות מ־OSM', osm_height:'תג גובה מ־OSM', overture_height:'גובה מ־Overture', overture_floors:'קומות מ־Overture' }
-    : { class_prior:'Type/area estimate', glo30_residual:'Terrain-model estimate', osm_levels:'OSM floor-count estimate', osm_height:'OSM height tag', overture_height:'Overture height', overture_floors:'Overture floor-count estimate' };
+    ? { gba_lod1_ml:t(lang,'gbaEstimate'), class_prior:'אומדן לפי סוג ושטח', glo30_residual:'אומדן גובה ממודל פני שטח', osm_levels:'מספר קומות מ־OSM', osm_height:'תג גובה מ־OSM', overture_height:'גובה מ־Overture', overture_floors:'קומות מ־Overture' }
+    : { gba_lod1_ml:t(lang,'gbaEstimate'), class_prior:'Type/area estimate', glo30_residual:'Terrain-model estimate', osm_levels:'OSM floor-count estimate', osm_height:'OSM height tag', overture_height:'Overture height', overture_floors:'Overture floor-count estimate' };
 
   const handleCopy = async () => {
     try {
@@ -255,6 +256,7 @@ export function ProvenanceModal({ meta }: ProvenanceModalProps) {
           <div className="space-y-2">
             {meta.terrain.elevation_audit && <ElevationEvidence audit={meta.terrain.elevation_audit} he={lang==='he'}/>}
             {meta.osm_city.building_truth && <BuildingEvidence audit={meta.osm_city.building_truth} he={lang==='he'}/>}
+            <CitySkylineEvidence city={meta.osm_city} he={lang==='he'}/>
             {(!meta.terrain.elevation_audit || !meta.osm_city.building_truth) && <p role="status">{lang==='he'
               ? 'נתוני המקור שנטענו אינם כוללים את כל הבדיקות העדכניות.' : 'The loaded metadata does not include all current evidence checks.'}</p>}
             {audit && meta.osm_city.top_sightline_blockers && <details className="rounded-xl bg-slate-900/70 border border-slate-800 p-3">
@@ -310,7 +312,8 @@ export function ProvenanceModal({ meta }: ProvenanceModalProps) {
                           {b.osm_url ? <a href={b.osm_url} target="_blank" rel="noreferrer" className="text-sky-400 hover:underline">
                             OSM {b.osm_id}
                           </a> : String(b.osm_id)}: <bdi>{b.height_m} m</bdi>{' '}
-                          {b.height_source === 'osm_height' ? (lang === 'he' ? '(תג גובה)' : '(height tag)') : (lang === 'he' ? '(אומדן)' : '(estimate)')}
+                          {b.height_source === 'gba_lod1_ml' ? <>{t(lang,'gbaEstimate')} · <bdi>{b.gba_id}</bdi> · <bdi>var={b.gba_var}</bdi></> :
+                            b.height_source === 'osm_height' ? (lang === 'he' ? '(תג גובה)' : '(height tag)') : (lang === 'he' ? '(אומדן)' : '(estimate)')}
                           {b.osm_tags?.['building:levels'] && b.floor_estimate_m_not_a_measurement !== undefined && (
                             <> · <bdi>{b.osm_tags['building:levels']} × 3.1 m = {b.floor_estimate_m_not_a_measurement} m</bdi> {lang === 'he' ? 'לפי מספר קומות, לא מדידה' : 'from floor count, not a measurement'}</>
                           )}

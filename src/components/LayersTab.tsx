@@ -4,6 +4,7 @@ import { useAppStore } from '../store/useAppStore';
 import { t, type TranslationKey } from '../i18n/translations';
 import { availableLayer } from '../lib/comparison';
 import { nearbyViewAllowed } from '../lib/nearby';
+import { ApprovedNearbyControl } from './ApprovedNearbyControl';
 
 const LAYER_ITEMS: { key: keyof LayerVisibility; labelKey: TranslationKey; swatch: string }[] = [
   { key: 'p1961', labelKey: 'layer1961', swatch: 'bg-blue-500 border-sky-300' },
@@ -188,8 +189,9 @@ export function LayersTab() {
       <div className="space-y-1.5">
         <h3 className="text-xs font-semibold text-slate-200">{t(lang, 'visibilityHeading')}</h3>
         {GROUPS.map(group => <fieldset key={group.title} className="rounded-xl border border-slate-700 p-2 space-y-1">
-          <legend className="px-1 font-semibold text-xs">{t(lang,group.title)}</legend>
-          <p className="text-[11px] text-slate-400">{t(lang,group.note)}</p>
+          <legend className="px-1 font-semibold text-xs">{group.title === 'statusStatutory'
+            ? (lang === 'he' ? 'תכניות מאושרות ורשומות שלב א׳' : 'Approved plans and Stage A records') : t(lang,group.title)}</legend>
+          <p className="text-[11px] text-slate-400">{group.title === 'statusStatutory' && `${t(lang,group.title)}. `}{t(lang,group.note)}</p>
           {LAYER_ITEMS.filter(item => group.keys.includes(item.key)).map((item) => (
             <label
               key={item.key}
@@ -208,6 +210,7 @@ export function LayersTab() {
               />
             </label>
           ))}
+          {group.title === 'statusStatutory' && <ApprovedNearbyControl />}
         </fieldset>)}
       </div>
     </div>

@@ -1,11 +1,13 @@
 from collections import Counter
+from types import SimpleNamespace
 import unittest
 
 import numpy as np
 from shapely.geometry import LineString, Point, Polygon, box
 
-from city_context import RoofRelief, apply_overture_attributes, area_rel, fuse_overture, lower_city_roof_cells, tagged_height
-from city_mesh import IndexedPart, clay_roof, roof_treatment, solar_array
+from city_context import RoofRelief, apply_overture_attributes, area_rel, footprint, fuse_overture, lower_city_roof_cells, tagged_height
+from city_mesh import IndexedPart, build_city, clay_roof, roof_treatment, solar_array
+from city_sightline_audit import city_triangles
 
 
 class IdentityProjection:
@@ -14,6 +16,36 @@ class IdentityProjection:
 
 
 class CityContextTests(unittest.TestCase):
+    def test_tower_shapes_and_cores_stay_within_real_footprints_and_source_heights(self):
+        # This notch passes the old 1.15 rectangle test, but not the tower limit.
+        notch = box(0, 0, 25, 20).difference(box(20, 12, 26, 21))
+        hole = box(40, 0, 70, 25).difference(box(44, 5, 65, 17))
+        polys = [notch, hole, box(90, 0, 115, 20), box(140, 0, 153, 10)]
+        entries = [footprint(i, p, "apartments", "", "osm", 38., "osm_height") for i,p in enumerate(polys)]
+        city = {"buildings":entries, "source":{}, "roads":[], "green_areas":[], "dsm_rejections":{}}
+        boxes, scene, stats = build_city(city, [], SimpleNamespace(existing=lambda x,n: 12.0))
+        self.assertEqual(stats["tower_geometry"]["schematic_cores"], 3)
+        self.assertEqual([b["osm_id"] for b in scene.metadata["complex_buildings"]], [0,1])
+        self.assertEqual(["core" in b for b in boxes], [True, False])
+        pieces, records = city_triangles(boxes, scene)
+        for i, record in enumerate(records):
+            tris = np.concatenate([a for a, owner in pieces if owner == i])
+            self.assertAlmostEqual(tris[:,:,1].max(), 50., delta=.06)
+            if record["osm_id"] == 3:
+                continue
+            at_top = tris[np.all(abs(tris[:,:,1] - 50) <= .06, axis=1)]
+            self.assertEqual(len(at_top), 2)
+            for tri in at_top:
+                self.assertTrue(polys[record["osm_id"]].buffer(-.75).covers(Polygon([(x,-z) for x,_,z in tri])))
+
+    def test_no_inferred_clay_on_towers_or_unobserved_roofs(self):
+        b = {"height_m":11.5}
+        self.assertEqual(roof_treatment(b, True), ("flat",True,False))
+        b["orthophoto_roof_color"] = "terracotta"
+        self.assertEqual(roof_treatment(b, True), ("terracotta",True,False))
+        self.assertEqual(roof_treatment({**b,"height_m":11.51}, True), ("flat",True,False))
+        self.assertEqual(roof_treatment({**b,"roof_shape":"flat"}, True), ("flat",True,True))
+
     def test_explicit_tag_precedes_floor_estimate(self):
         self.assertEqual(tagged_height({"height": "20 ft", "building:levels": "4"}), (6.096, "osm_height"))
         self.assertEqual(tagged_height({"height": "9–12", "building:levels": "4"}), (12.4, "osm_levels"))
@@ -54,12 +86,12 @@ class CityContextTests(unittest.TestCase):
         b = {"btype": "yes", "height_m": 12}
         apply_overture_attributes(b, observed, counts, matched=True)
         self.assertEqual((b["btype"], b["class_source"], b["roof_height"]), ("library", "overture", 2))
-        self.assertEqual(roof_treatment(b, 600, 2, True), ("terracotta", False, True))
+        self.assertEqual(roof_treatment(b, True), ("terracotta", False, True))
         b = {"btype": "school", "height_m": 10, "roof_shape": "flat", "roof_shape_source": "osm"}
         apply_overture_attributes(b, observed, counts, matched=True)
         self.assertEqual((b["btype"], b["roof_shape_source"]), ("school", "osm"))
         self.assertNotIn("roof_height", b)
-        self.assertEqual(roof_treatment(b, 600, 2, True), ("flat", True, True))
+        self.assertEqual(roof_treatment(b, True), ("flat", True, True))
 
     def test_residual_requires_a_resolved_roof_and_gentle_ground(self):
         coords = np.arange(-150., 151., 30.)

@@ -1,0 +1,35 @@
+{
+  "checked_utc": "2026-12-06",
+  "city_bbox_wsen": [34.938, 32.733, 34.990, 32.772],
+  "world_imagery": {
+    "layer_terms": "https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9",
+    "permitted_uses": "https://www.arcgis.com/sharing/rest/content/items/8e90a00a0a6845a49262e0b756f57a10/data",
+    "export_terms": "https://www.arcgis.com/home/item.html?id=226d23f076da478bba4589e7eae95952",
+    "decision": "ArcGIS visual editing/tracing and licensed offline ArcGIS/Runtime exports do not identify a grant for offline pixel extraction in this pipeline. No imagery fetched or classifications derived.",
+    "citation_query": "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/2/query?f=json&geometryType=esriGeometryEnvelope&geometry=34.938,32.733,34.990,32.772&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=SRC_DATE,SRC_RES,NICE_DESC,ReleaseName&returnGeometry=false",
+    "city_intersecting_acquisitions": ["2024-10-23", "2025-02-20", "2025-02-28"],
+    "site_point_lon_lat": [34.9775464, 32.7525406],
+    "site_acquisition": "2025-02-20",
+    "site_source_resolution_m": 0.34,
+    "scope": "Metadata only. Intersecting source polygons in Esri's High Resolution 60cm Imagery layer, not a per-roof date or simultaneous city acquisition."
+  },
+  "public_alternatives": {
+    "openaerialmap_stac": "https://api.imagery.hotosm.org/stac/search?collections=openaerialmap&bbox=34.938,32.733,34.990,32.772&limit=100",
+    "intersecting_ortho_catalog_items": 1,
+    "item_id": "68f8f0ff860cbd9e9ed673ea",
+    "item_gsd_m": 30,
+    "item_license": "CC-BY-SA-4.0",
+    "roof_suitable_items": 0,
+    "worldcover": "https://registry.opendata.aws/esa-worldcover-vito-composites/",
+    "sentinel2": "CC BY 4.0, 2021 annual median at 10 m; suitable for regional terrain tint, not this ordinary-roof sampling policy. No roof colours taken from it.",
+    "other": "No Tirat Carmel roof-scale orthophoto with a verified reuse/derivation grant identified. Government portal and display-only maps not used."
+  },
+  "mapped_fallback": {
+    "osm": "https://www.openstreetmap.org/copyright",
+    "local_osm_snapshot_utc": "2026-12-03",
+    "ordinary_building_roof_tags_in_osm_map_extract": 0,
+    "overture_release": "2026-11-18.0",
+    "overture_building_rows_in_city_roi": 2856,
+    "nonnull_overture_roof_shapes": 0
+  }
+}

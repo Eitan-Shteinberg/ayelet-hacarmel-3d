@@ -9,14 +9,16 @@ import { ContextLayers } from './ContextLayers';
 import { TerrainLayer } from './TerrainLayer';
 import { computeSolarPosition } from '../lib/solar';
 import type { LayerVisibility, Project1961Data, SceneMetadata, TerrainMode } from '../types';
+import { usePlanningRecords } from '../lib/approvedNearby';
 
 // Exercise the real layer composition; only the mesh loaders/rendering leaves are stubs.
 let terrainMode: TerrainMode = 'proposed';
+let approvedNearby = false;
 const layers: LayerVisibility = { p1960:true,p1961:true,otherPlanned:true,publicSites:true,retainingWalls:true,
   proposedInfrastructure:true,osmExisting:true,trees:true,plotBadges:true,contextBadges:false };
 const requests: string[] = [];
 const drawn = new Map<string, Group>();
-vi.mock('../store/useAppStore', () => ({ useAppStore: (read: (s: {terrainMode: TerrainMode; layers: LayerVisibility; visualStyle:string; satelliteOverlay:boolean; setAerialStatus:()=>void}) => unknown) => read({terrainMode,layers,visualStyle:'concept',satelliteOverlay:true,setAerialStatus:()=>{}}) }));
+vi.mock('../store/useAppStore', () => ({ useAppStore: (read: (s: {terrainMode: TerrainMode; approvedNearby:boolean; layers: LayerVisibility; visualStyle:string; satelliteOverlay:boolean; setAerialStatus:()=>void}) => unknown) => read({terrainMode,approvedNearby,layers,visualStyle:'concept',satelliteOverlay:true,setAerialStatus:()=>{}}) }));
 vi.mock('@react-three/fiber', () => ({ useFrame: () => {}, useThree: (read: (s: unknown) => unknown) => read({gl:{capabilities:{maxTextureSize:4096}}}) }));
 vi.mock('@react-three/drei', () => ({ useGLTF: (path: string) => {
   const file = path.split('/').pop()!;
@@ -86,4 +88,39 @@ it('does not contact Esri or load regional albedos until the core gate releases'
     draw(true);
     expect(urls().filter(url=>url.startsWith('https:') && url.includes('World_Imagery'))).toHaveLength(3);
   } finally {act(()=>root.unmount()); vi.unstubAllGlobals();}
+});
+
+it('requests and draws the separate annotation geometry only after opt-in, outside photo and existing views', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+  const raw=JSON.parse(readFileSync(resolve('public','data','approved-nearby.json'),'utf8'));
+  const fetcher=vi.fn(async () => ({ok:true,json:async () => raw}));
+  vi.stubGlobal('fetch',fetcher);
+  const host=document.createElement('div'), root=createRoot(host);
+  const props={p1961:{} as Project1961Data,p1960:{} as Project1961Data,duskFactor:0,solarAltitude:30,
+    trees:[],osmBuildings:[],badges:[],badgeElMapRef:{current:new Map()},clippingPlanes:[]};
+  const draw=async (loadContext=true, reference=false, photoStudyOpen=false) => {
+    await act(async () => {root.render(h(ContextLayers,{...props,loadContext,reference,photoStudyOpen}));});
+    await act(async () => {await vi.dynamicImportSettled();});
+  };
+  try {
+    terrainMode='proposed'; await draw(); approvedNearby=true;
+    await draw(false); await draw(true,true); await draw(true,false,true);
+    terrainMode='existing'; await draw();
+    expect(fetcher).not.toHaveBeenCalled();
+    terrainMode='proposed'; await draw();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0][0]).toMatch(/\/data\/approved-nearby\.json$/);
+    const parcel=host.querySelector('[name="xplan-355-0898726-cell-760"]')!;
+    expect(parcel.querySelectorAll('lineLoop')).toHaveLength(2);
+    expect(parcel.querySelector('meshBasicMaterial')?.getAttribute('opacity')).toBe('0.075');
+    expect(host.querySelector('lineSegments')?.getAttribute('name')).toContain('stage-a-9144-241291');
+    expect(host.querySelectorAll('[name="nearby-planning-annotations"] mesh')).toHaveLength(1);
+    await draw(true,true); expect(host.querySelector('[name="nearby-planning-annotations"]')).toBeNull();
+    await draw(); approvedNearby=false; await draw();
+    expect(host.querySelector('[name="nearby-planning-annotations"]')).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  } finally {
+    approvedNearby=false; terrainMode='proposed'; act(() => root.unmount());
+    usePlanningRecords.setState({data:null,error:false}); vi.unstubAllGlobals();
+  }
 });

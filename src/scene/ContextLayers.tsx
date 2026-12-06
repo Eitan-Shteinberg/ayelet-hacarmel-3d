@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
@@ -13,6 +13,7 @@ import { useArchTextures, type ArchTextures } from './useArchTextures';
 import { makeVegetationGeometry, plantNoise, SPECIES, type Species } from './vegetationGeometry';
 
 const BASE = import.meta.env.BASE_URL;
+const ApprovedNearbyLayer = lazy(() => import('./ApprovedNearbyLayer'));
 const PROJ_VEC = new THREE.Vector3();
 const WORLD_VEC = new THREE.Vector3();
 const STATIC_CONTEXT = [
@@ -41,6 +42,7 @@ function staticMaterial(source: THREE.Material, textures: ArchTextures) {
 interface ContextLayersProps {
   loadContext?: boolean;
   reference?: boolean;
+  photoStudyOpen?: boolean;
   p1961: Project1961Data;
   p1960: Project1961Data;
   duskFactor: number;
@@ -198,7 +200,7 @@ function PlotBadgesProjector({
 }
 
 export function ContextLayers({
-  p1961, p1960, duskFactor, reference=false, loadContext=true,
+  p1961, p1960, duskFactor, reference=false, photoStudyOpen=false, loadContext=true,
   solarAltitude,
   osmBuildings,
   trees,
@@ -207,10 +209,14 @@ export function ContextLayers({
   clippingPlanes,
 }: ContextLayersProps) {
   const layers = useAppStore((s) => s.layers);
+  const approvedNearby = useAppStore(s => s.approvedNearby);
   const proposed = useAppStore(s => !reference && s.terrainMode === 'proposed');
 
   return (
     <group name="context-layers">
+      {approvedNearby && proposed && !photoStudyOpen && loadContext && <GlbErrorBoundary>
+        <Suspense fallback={null}><ApprovedNearbyLayer clippingPlanes={clippingPlanes} /></Suspense>
+      </GlbErrorBoundary>}
       {proposed && <group name="proposed-buildout">
         <Project1961Buildings data={p1961} variant="1961" clippingPlanes={clippingPlanes} duskFactor={duskFactor} />
         <Project1961Buildings data={p1960} variant="1960" clippingPlanes={clippingPlanes} duskFactor={duskFactor} />

@@ -58,6 +58,29 @@ The [Tirat Carmel SI 5281 registry](https://data.gov.il/dataset/greenbuildings) 
 
 The live OSM check covered 2,133 buildings, with three height tags, 32 level counts and no mapped roof shapes or entrances in that extract. Ten candidates overlapping mapped construction areas were withheld. Tagged roofs take precedence; schematic pitched roofs are not applied to tall blocks. A concept roof or a viewpoint on the planned road is not evidence of a finished roof or an entrance. Final access requires approved permit drawings.
 
+### City skyline: what changed, and what did not
+
+The scene checks [GlobalBuildingAtlas](https://doi.org/10.5194/essd-17-6647-2025) (Zhu et al., *Earth System Science Data*, 2025) against the actual Tirat Carmel footprints. Its [polygon release](https://huggingface.co/datasets/zhu-xlab/GBA.ODbLPolygon) is ODbL; its [LoD1 height/variance release](https://huggingface.co/datasets/zhu-xlab/GBA.LoD1) is **CC BY-NC 4.0**, not a survey. The two pinned tiles were verified by SHA-256 while streaming. No full tile is stored. None of the 1,881 native OSM way IDs matched either tested OSM key form in the full 14,295,777-key height dictionary. The 3,090 clipped source records are Microsoft polygons, not independently mapped OSM IDs.
+
+**The public scene and the private ML trial are different.** The public assets retain the mapped heights, corroborated floors, DSM estimates and clearly labeled priors; redistribution of a joined ODbL/CC BY-NC building database has not been cleared. The private trial matched original polygons in both directions, rejected splits/merges and screened height and variance **before** replacing 1,104 weak estimates. Neither profile overwrites a direct height or an explicit floor count.
+
+| Height across 2,801 rendered buildings | Previous / public baseline | Private ML trial |
+|---|---:|---:|
+| Min / 25th / median (m) | 3.50 / 6.80 / 9.00 | 2.51 / 5.16 / 6.80 |
+| 75th / 90th / 95th / max (m) | 9 / 9 / 9 / 80 | 9 / 9 / 9 / 80 |
+| Mean (m) | 7.999 | 6.831 |
+| Buildings ≥15 / ≥25 / ≥35 m | 10 / 7 / 3 | 13 / 7 / 3 |
+
+**Validation did not establish local roof accuracy.** Of three tagged metric heights, one matched: ML minus reference **−18.54 m** (MAE and RMSE 18.54 m; correlation undefined). Of 32 mapped floor proxies, 13 matched geometrically and four passed the numeric screen: MAE **18.38 m**, signed median **−18.08 m**, RMSE **18.41 m**, Pearson **r = 0.7458**. The 13 unscreened pairs had MAE 8.64 m; the screen is not an accuracy guarantee. Neither of the two Stage B SI 5281 footprints qualified. The groups can overlap, floor counts × 3.1 are estimates, and even the direct height tags are not surveyed. Forty approximate NASA ATL08 segment swaths intersect a building, none a ≥35 m building. A 100 m vegetation segment can mix buildings, canopy and ground; it is not an independent roof-height measurement.
+
+**Planning is shown separately:** Layers → Approved statutory plan → Nearby planning records is off by default and never participates in sun or sightline checks. In [Giora cell 760](https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051744.pdf#page=12), the transparent parcel gauge illustrates a limit of 35 m / 10 floors above the designated entrance (top floor partial), not an authorized building footprint. At 59 Jabotinsky St., the Stage A record supports 17 floors and an independently matched point, not a tower outline. Ambiguous block-level records are not turned into buildings.
+
+**Roofs and missing buildings:** The 20 Feb 2025, 0.34 m Vantor observation describes the site point, not the whole city. Esri’s citywide source footprints include 23 Oct 2024 and 28 Feb 2025 as well. The [imagery terms](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9) did not establish permission to extract an offline roof-feature database. No Vantor pixels were downloaded for classification. The available licensed 10 m Sentinel‑2 composite and 30 m OpenAerialMap item cannot resolve these roofs. Consequently **0 of 2,801 roofs have a verified orthophoto color**; the prior 346 invented terracotta roofs and 555 invented solar arrays are no longer presented as observations. With a licensed ≤1 m true orthophoto, Stage 04 accepts `--roof-manifest` ([format and limits](pipeline/roof_evidence.py)); it samples eroded interior pixels and rejects mixed colors, shadows and unsupported geometry. Warm pixels can suggest a clay treatment only at ≤11.5 m modeled height. Of 1,398 Atlas outlines intersecting the west window, four survived the residential/exclusion checks and none had independent completion/address evidence. **No unverified building was added.** This is not proof every existing building is represented.
+
+Five ≥18 m buildings now use exact polygons and nine have illustrative inset rooftop cores. The cores fit within the stated overall height, rather than being stacked on top of it. Across the same 3,829 nearshore rays the city was first on **663**, previously **679**; 16 now meet terrain first. The no-modeled-hit total is unchanged (**437**). The research height experiment likewise yields 663 city-first hits. These are first-obstruction counts, not guarantees of a view.
+
+To reproduce the [isolated noncommercial experiment](pipeline/gba-evidence/NOTICE.txt), run `python pipeline/gba_sources.py --noncommercial`, then `python pipeline/gba_audit.py --noncommercial`. After `npm run build`, `python pipeline/04_build_buildings_and_apartments.py --private-gba` creates the **local-only** viewer under `pipeline/work/gba-noncommercial/viewer`; check it with `python pipeline/05_validate_scene.py --private-gba`. The public pipeline never needs the NC height cache. The shared [validation totals](pipeline/gba-evidence/validation-totals.json) contain aggregate statistics, not a per-building join.
+
 ### Historical landscape comparison
 
 **Layers → Compare landscape photos** opens two optional, uncropped references. The wipe compares photo and existing-site model at the same 4:3 aspect and lens on phones and desktops. It does not navigate the interactive camera. Sun direction uses the EXIF capture time (Israel standard time); clear/coastal haze changes the model only. The originals are linked for higher-resolution inspection.
@@ -97,6 +120,8 @@ pipeline/.venv/Scripts/python pipeline/05_validate_scene.py
 ```
 
 For a before/after terrain audit, run `python pipeline/terrain_checks.py --compare <commit>` with the pipeline environment. It measures the actual GLB triangles without checking out the older revision. The topology and cliff checks work on shipped assets alone; survey and DEM comparisons also need the local source inputs from stages 1–2.
+
+Stage 04 packs the exact-footprint city GLB with the project's pinned `meshoptimizer` Node dependency (run `npm ci` before an offline rebuild). The encoder verifies every vertex, UV, color and index buffer byte-for-byte after decoding. Stage 05 and the viewer use the same triangle order, including each building's roof and wall ranges. This changes the transfer size, not the skyline. Window bands use 3.2 m bays and 3.1 m storeys; features on façades and roofs are illustrative.
 
 ## Disclaimer
 

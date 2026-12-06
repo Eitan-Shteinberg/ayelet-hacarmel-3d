@@ -66,6 +66,8 @@ interface AppState {
   aerialVisible: boolean;
   setAerialStatus: (status: AppState['aerialStatus'], visible: boolean) => void;
   layers: LayerVisibility;
+  approvedNearby: boolean;
+  setApprovedNearby: (enabled: boolean) => void;
   season: SeasonId;
   sunHour: number;
   visibilityMode: VisibilityMode;
@@ -247,6 +249,8 @@ export const useAppStore = create<AppState>((set) => ({
   aerialVisible: false,
   setAerialStatus: (aerialStatus, aerialVisible) => set({ aerialStatus, aerialVisible }),
   layers: initialUrl.layers ?? {...DEFAULT_LAYERS},
+  approvedNearby: initialUrl.approvedNearby ?? false,
+  setApprovedNearby: approvedNearby => set({ approvedNearby }),
   season: initialUrl.season ?? 'equinox',
   sunHour: initialUrl.hour ?? 15.5,
   visibilityMode: initialUrl.visibilityMode ?? 'clear',

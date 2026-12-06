@@ -28,7 +28,7 @@ export function shareQuery(s: SceneState, pose?: CameraPose, retainIncoming = fa
     view: s.cameraPreset, pose, pin: sharePin(s, retainIncoming), category:s.nearbyEnabled ? s.nearbyFilter : undefined,
     guideOpen:s.nearbyPanelOpen || (retainIncoming && s.pendingSharedPin?.guideOpen),
     pace:s.travelPace, building:s.selectedBuildingCode,
-    layers:s.layers, section:s.sectionEnabled ? {id:s.sectionId, z:s.sectionZ} : undefined,
+    layers:s.layers, approvedNearby:s.approvedNearby, section:s.sectionEnabled ? {id:s.sectionId, z:s.sectionZ} : undefined,
     terrain: s.terrainMode, style: s.visualStyle, satelliteOverlay: s.aerialPreference === 'auto' ? undefined : s.satelliteOverlay,
     explicitAerial:s.aerialPreference === 'on',
     plan: s.planMode, season: s.season, hour: s.sunHour, visibilityMode: s.visibilityMode,
@@ -83,15 +83,16 @@ export function useSceneClock(suspended = false) {
       const pinChanged = (s.selectedPlaceId !== prev.selectedPlaceId || s.pendingSharedPin !== prev.pendingSharedPin) &&
         sharePin(s, true) !== sharePin(prev, true);
       const guideChanged = s.nearbyPanelOpen !== prev.nearbyPanelOpen && !!sharePin(s, true);
+      const recordsChanged = s.approvedNearby !== prev.approvedNearby;
       if (s.chooserOpen !== prev.chooserOpen || s.sunsetPlayback !== prev.sunsetPlayback ||
           s.lang !== prev.lang || s.activeProject !== prev.activeProject || s.selectedPlot !== prev.selectedPlot ||
           s.selectedAptId !== prev.selectedAptId || s.cameraPreset !== prev.cameraPreset || s.terrainMode !== prev.terrainMode ||
           s.visualStyle !== prev.visualStyle || s.aerialPreference !== prev.aerialPreference || s.satelliteOverlay !== prev.satelliteOverlay ||
           s.visibilityMode !== prev.visibilityMode || s.nearbyEnabled !== prev.nearbyEnabled || s.nearbyFilter !== prev.nearbyFilter || pinChanged || guideChanged ||
-          s.layers !== prev.layers || s.sectionEnabled !== prev.sectionEnabled || s.sectionId !== prev.sectionId ||
+          recordsChanged || s.layers !== prev.layers || s.sectionEnabled !== prev.sectionEnabled || s.sectionId !== prev.sectionId ||
           s.sectionZ !== prev.sectionZ || s.travelPace !== prev.travelPace || s.selectedBuildingCode !== prev.selectedBuildingCode ||
           s.planMode !== prev.planMode || s.season !== prev.season || s.sunHour !== prev.sunHour) {
-        const keepPose = !navigated && (pinChanged || guideChanged || (prev.pendingSharedPin && !s.pendingSharedPin));
+        const keepPose = !navigated && (recordsChanged || pinChanged || guideChanged || (prev.pendingSharedPin && !s.pendingSharedPin));
         sync(s, keepPose ? decodeUrlState(window.location.search).pose : undefined);
       }
     });

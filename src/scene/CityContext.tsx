@@ -8,6 +8,8 @@ import { registerCityFaces, registerCityInstances, type CityFaceRange } from '..
 
 const DATA = `${import.meta.env.BASE_URL}data/`;
 type CityMaterialProps = { map: THREE.Texture | null; clippingPlanes: THREE.Plane[] };
+// The bundled image contains four 3.2 m bays and two 3.1 m storeys; match CityFacades' exported UVs.
+const BAY_REPEAT_M = 12.8, STOREY_REPEAT_M = 6.2;
 
 function boxFacadeUv(shader: Parameters<THREE.MeshStandardMaterial['onBeforeCompile']>[0]) {
   shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `
@@ -15,11 +17,12 @@ function boxFacadeUv(shader: Parameters<THREE.MeshStandardMaterial['onBeforeComp
     #if defined(USE_MAP) && defined(USE_INSTANCING)
       float wallLength = abs(normal.x) > .5 ? length(instanceMatrix[2].xyz) : length(instanceMatrix[0].xyz);
       float wallHeight = length(instanceMatrix[1].xyz);
-      vMapUv = vec2(uv.x * wallLength / 12.8, (uv.y - 1.) * wallHeight / 6.2);
+      vMapUv = vec2(uv.x * wallLength / ${BAY_REPEAT_M}, (uv.y - 1.) * wallHeight / ${STOREY_REPEAT_M});
     #endif`);
 }
 
 type RoofStyle = NonNullable<OsmBuildingInstance['roof_style']>;
+const CORE_BASE = .04, CORE_TOP = 2.4; // Same cap coordinates as pipeline/city_mesh.py (inside the height estimate).
 
 function roofGeometry(style: RoofStyle) {
   const positions: number[] = [], colors: number[] = [], indices: number[] = [];
@@ -87,7 +90,7 @@ function CityRoofs({ buildings, style, clippingPlanes }: {
       d.scale.set(b.size[turnRidge ? 2 : 0], style === 'terracotta' ? (b.roof_rise ?? 1) : 1, b.size[turnRidge ? 0 : 2]);
       d.updateMatrix();
       cap.setMatrixAt(i, d.matrix);
-      const v = (i * 19 % 12) * .007;
+      const v = (i * 19 % 12) * .007 + (b.light_roof ? .09 : 0);
       cap.setColorAt(i, style === 'terracotta' ? color.setRGB(.49 + v, .19 + v / 2, .105 + v / 3)
         : color.setRGB(.66 + v, .62 + v, .56 + v));
     });
@@ -100,9 +103,31 @@ function CityRoofs({ buildings, style, clippingPlanes }: {
   </instancedMesh>;
 }
 
+function CityCores({buildings,clippingPlanes}:{buildings:(OsmBuildingInstance & {core:NonNullable<OsmBuildingInstance['core']>})[];
+  clippingPlanes:THREE.Plane[]}) {
+  const ref=useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(()=>{
+    const mesh=ref.current;
+    if(!mesh)return;
+    registerCityInstances(mesh,buildings);
+    const tmp=new THREE.Object3D();
+    buildings.forEach((b,i)=>{
+      const [x,z,w,d]=b.core;
+      tmp.position.set(x,b.pos[1]+b.size[1]/2+(CORE_BASE+CORE_TOP)/2,z);
+      tmp.scale.set(w,CORE_TOP-CORE_BASE,d);tmp.rotation.set(0,b.rotY,0);tmp.updateMatrix();
+      mesh.setMatrixAt(i,tmp.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();
+  },[buildings]);
+  return <instancedMesh ref={ref} name="osm-existing-schematic-roof-cores" args={[undefined,undefined,buildings.length]} castShadow receiveShadow>
+    <boxGeometry args={[1,1,1]}/><meshStandardMaterial color="#cbc8bc" roughness={.92} clippingPlanes={clippingPlanes} clipShadows/>
+  </instancedMesh>;
+}
+
 function CityInstances({ buildings, map, clippingPlanes }: CityMaterialProps & { buildings: OsmBuildingInstance[] }) {
   const bodyRef = useRef<THREE.InstancedMesh>(null);
   const occluder = useOccluder('osm-instances');
+  const cores=useMemo(()=>buildings.filter((b):b is OsmBuildingInstance & {core:NonNullable<OsmBuildingInstance['core']>}=>!!b.core),[buildings]);
   const roofGroups = useMemo(() => {
     const groups: Record<RoofStyle, OsmBuildingInstance[]> = { flat: [], solar: [], terracotta: [] };
     for (const b of buildings) groups[b.roof_style ?? 'flat'].push(b);
@@ -120,8 +145,8 @@ function CityInstances({ buildings, map, clippingPlanes }: CityMaterialProps & {
       d.scale.fromArray(b.size);
       d.updateMatrix();
       body.setMatrixAt(i, d.matrix);
-      const shade = .86 + (i * 37 % 13) * .01;
-      body.setColorAt(i, color.setRGB(shade, shade * .98, shade * .94));
+      const shade = b.h >= 18 ? .9 + (i % 7)*.012 : .86 + (i * 37 % 13) * .01;
+      body.setColorAt(i, color.setRGB(shade, shade * .98, shade * (b.h >= 18 ? .97 : .94)));
     });
     body.instanceMatrix.needsUpdate = true;
     if (body.instanceColor) body.instanceColor.needsUpdate = true;
@@ -136,6 +161,7 @@ function CityInstances({ buildings, map, clippingPlanes }: CityMaterialProps & {
     </instancedMesh>
     {(['flat', 'solar', 'terracotta'] as const).map(style => roofGroups[style].length > 0 &&
       <CityRoofs key={style} style={style} buildings={roofGroups[style]} clippingPlanes={clippingPlanes} />)}
+    {cores.length>0&&<CityCores buildings={cores} clippingPlanes={clippingPlanes}/>}
   </group>;
 }
 

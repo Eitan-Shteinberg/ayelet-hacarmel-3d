@@ -6,9 +6,11 @@ scene-metadata.json (including official Section 3-3..6-6 elevation profiles).
 """
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import pathlib
+import shutil
 import sys
 from datetime import datetime, timezone
 
@@ -17,6 +19,13 @@ from shapely.geometry import LineString, Point, Polygon, shape
 import trimesh
 from building_truth import apply_building_truth, permit_fields, read_evidence, reconcile_rendered
 from city_sightline_audit import audit_sightline_blockers
+from city_glb import export_city
+from city_mesh import released_heights
+from gba_match import apply_gba, summarize_gba
+from gba_audit import VALIDATION as GBA_TOTALS
+from gba_sources import FOOTPRINTS as GBA_FOOTPRINTS
+from roof_evidence import annotate_roofs
+from roof_evidence_west import audit_west_corridor
 from carmel_crest import merge_crest_metadata
 from elevation_audit import build_summary as build_elevation_audit
 from section_controls import TRACES, section_line
@@ -24,6 +33,7 @@ from terrain_surface import MeshHeights, grid_height
 from worldcover import CREDIT, MAP_URL, S2_URL
 from infrastructure import export_infrastructure, PROVENANCE as INFRA_PROVENANCE
 from wayfinding import export_wayfinding
+from approved_nearby import build_approved_nearby
 from garage_geometry import fit_garage, outside_box, wall_footprint
 from garage_routes import apartment_neighbors, fixture_mask, plan_masks, ShippedGround
 
@@ -1148,7 +1158,15 @@ def export_project_architectures(cells_by_num, cad_plots, terrain, building_evid
     return p1961, p1960
 
 
-def main() -> int:
+def main(*, private_gba=False, roof_manifest=None) -> int:
+    global OUT_DATA
+    if private_gba:
+        dist = ROOT / "dist"
+        if not (dist / "index.html").is_file():
+            raise ValueError("Run npm run build before creating the private noncommercial viewer")
+        viewer = WORK / "gba-noncommercial" / "viewer"
+        shutil.copytree(dist, viewer, dirs_exist_ok=True)
+        OUT_DATA = viewer / "data"
     plan_data = json.loads((WORK / "plan-cells-local.json").read_text(encoding="utf-8"))
     cad_data = json.loads((WORK / "cad-footprints-local.json").read_text(encoding="utf-8"))
     osm_local = json.loads((WORK / "osm-context-local.json").read_text(encoding="utf-8"))
@@ -1157,6 +1175,10 @@ def main() -> int:
     # that footprint for planting. Keep vegetation's source obstacle inventory.
     standing_city = osm_local.copy()
     building_truth = apply_building_truth(standing_city, plan_data["crs"]["origin_itm"], building_evidence)
+    prior_heights = {b["id"]: b["height_m"] for b in standing_city["buildings"]}
+    atlas_run = apply_gba(standing_city, plan_data["crs"]["origin_itm"], building_truth, noncommercial=private_gba)
+    roof_study = annotate_roofs(standing_city["buildings"],plan_data["crs"]["origin_itm"],manifest_path=roof_manifest)
+    west_study = audit_west_corridor(standing_city["buildings"],plan_data["crs"]["origin_itm"],plan_data["blueline_local"])
     terrain_meta = json.loads((WORK / "terrain-meta.json").read_text(encoding="utf-8"))
     grids = dict(np.load(WORK / "terrain-grids.npz"))
     terrain = TerrainSampler(grids)
@@ -1204,6 +1226,19 @@ def main() -> int:
 
     # 4. Existing Tirat Carmel OSM buildings (instanced boxes + exact-polygon complex campuses) + Carmel trees
     osm_inst, osm_complex, city_stats = build_osm_instances(standing_city, plan_data["blueline_local"], terrain)
+    city_stats["height_distribution"] = released_heights(osm_inst, osm_complex, prior_heights)
+    city_stats["roof_evidence"] = roof_study
+    city_stats["west_corridor"] = west_study
+    atlas = summarize_gba(atlas_run, osm_inst, osm_complex, atl08=False)
+    city_stats["atlas_study"] = {
+        "private_build": private_gba, "public_ml_heights": 0,
+        "geometry_pairs_before_scene_filter": atlas["atlas_polygon_decisions"]["one_to_one"],
+        "delivered_geometry_pairs": sum("gba_id" in atlas_run.rows[b["osm_id"]] for b in
+                                        [*osm_inst, *osm_complex.metadata["complex_buildings"]]),
+        "direct_id_check": json.loads((GBA_FOOTPRINTS.parent.parent / "direct-id-counts.json").read_bytes()),
+        "experiment": json.loads(GBA_TOTALS.read_bytes()),
+        "limits":"Noncommercial LoD1 research results, not the baseline heights. No cleared public redistribution of "
+                 "the joined ODbL/CC BY-NC feature database; the small independent checks also show substantial bias."}
     city_stats["building_truth"] = reconcile_rendered(building_truth, osm_inst, osm_complex)
     ov = city_stats["overture"]
     roof_count = ov["field_availability"]["roof_shape"]["nonnull"]
@@ -1211,7 +1246,7 @@ def main() -> int:
     (OUT_DATA / "osm-buildings.json").write_text(json.dumps(osm_inst, separators=(",", ":")), encoding="utf-8")
     if osm_complex is not None:
         osm_complex_path = OUT_DATA / "osm-complex.glb"
-        osm_complex.export(osm_complex_path)
+        export_city(osm_complex, osm_complex_path)
         glb_sizes["osm-complex.glb"] = round(osm_complex_path.stat().st_size / 1024, 1)
         print(f"  Exported osm-complex.glb: {glb_sizes['osm-complex.glb']} KB ({city_stats['exact_footprints']} exact footprints)")
     city_stats.update(audit_sightline_blockers(OUT_DATA, terrain_meta, plan_data["crs"],
@@ -1449,10 +1484,13 @@ def main() -> int:
                     f"Heights: {city_stats['rendered_height_sources'].get('osm_height', 0)} OSM height tags; "
                     f"{city_stats['rendered_height_sources'].get('osm_levels', 0)} OSM floor counts × 3.1 m; "
                     f"{city_stats['rendered_height_sources'].get('si5281_floors', 0)} matched SI 5281 floor-count estimates; "
+                    f"{city_stats['rendered_height_sources'].get('gba_lod1_ml', 0)} GlobalBuildingAtlas ML estimates; "
                     f"{city_stats['rendered_height_sources'].get('overture_height', 0)} Overture heights, "
                     f"{city_stats['rendered_height_sources'].get('overture_floors', 0)} Overture floor estimates; "
                     f"{city_stats['rendered_height_sources'].get('glo30_residual', 0)} low-slope GLO-30 roof-to-nearby-ground estimates (not surveyed ground); "
-                    f"{city_stats['rendered_height_sources'].get('class_prior', 0)} type/area defaults. Façades, clay roofs, parapets and solar collectors are illustrative; all stay within the modeled roof height."
+                    f"{city_stats['rendered_height_sources'].get('class_prior', 0)} type/area defaults. "
+                    "Façades, parapets and rooftop cores are illustrative; none add to the reported height. "
+                    "Missing evidence does not imply a pitched roof or solar collectors."
                 ),
                 "notes_he": (
                     f"{len(osm_inst)} מעטפות מלבניות ועוד {city_stats['exact_footprints']} תכסיות בצורתן הממופה. "
@@ -1467,10 +1505,11 @@ def main() -> int:
                     f"גבהים: {city_stats['rendered_height_sources'].get('osm_height', 0)} לפי תג גובה ב־OSM; "
                     f"{city_stats['rendered_height_sources'].get('osm_levels', 0)} לפי מספר קומות ב־OSM כפול 3.1 מ׳; "
                     f"{city_stats['rendered_height_sources'].get('si5281_floors', 0)} אומדנים לפי מספר קומות מותאם מת״י 5281; "
+                    f"{city_stats['rendered_height_sources'].get('gba_lod1_ml', 0)} אומדני ML מ־GlobalBuildingAtlas; "
                     f"{city_stats['rendered_height_sources'].get('overture_height', 0)} לפי גובה ב־Overture, "
                     f"{city_stats['rendered_height_sources'].get('overture_floors', 0)} לפי מספר קומות ב־Overture; "
                     f"{city_stats['rendered_height_sources'].get('glo30_residual', 0)} לפי הפרש גובה ב־GLO-30 ביחס לקרקע סמוכה בשיפוע נמוך (לא מדידה); "
-                    f"{city_stats['rendered_height_sources'].get('class_prior', 0)} לפי סוג וגודל המבנה בלבד. החזיתות, גגות הרעפים, המעקות וקולטי השמש להמחשה ואינם חורגים מגובה הגג במודל."
+                    f"{city_stats['rendered_height_sources'].get('class_prior', 0)} לפי סוג וגודל המבנה בלבד. החזיתות, המעקות והמבנים שעל הגג להמחשה ואינם מוסיפים לגובה המדווח. ללא מקור אין להניח גג רעפים או קולטי שמש."
                 ),
             },
         ],
@@ -1478,6 +1517,17 @@ def main() -> int:
 
     export_infrastructure(OUT_DATA, cells, terrain_meta["coastline_local_en"])
     export_wayfinding(OUT_DATA, scene_meta, cells)
+    scene_meta["approved_nearby"] = build_approved_nearby(OUT_DATA)
+    scene_meta["provenance"].append({
+        "layer_en":"Nearby approved plan cell and Stage A registry point",
+        "layer_he":"תא שטח סמוך בתכנית מאושרת ונקודה ברישום שלב א׳",
+        "confidence":"registry_record", "source":"XPLAN 355-0898726, Table 5; SI 5281 project 9144",
+        "url":"https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051744.pdf#page=12",
+        "notes_en":"Giora cell 760: 35 m / 10 floors above the designated entrance, including a partial top floor. "
+                   "The lot outline is not a footprint. At Jabotinsky 59, a 17-floor Stage A point has no verified "
+                   "footprint. Both are optional indications, not completed buildings, permits or baseline obstructions.",
+        "notes_he":"בתא 760 בגיורא מותרות 10 קומות ועד 35 מ׳ מעל הכניסה הקובעת, כולל קומה עליונה חלקית. גבול התא אינו תכסית בניין. "
+                   "בז׳בוטינסקי 59 רשומת שלב א׳ מדווחת על 17 קומות, ללא תכסית מאומתת. אלה סימונים לבחירה, לא מבנים גמורים, היתרים או חסימות בקווי הראייה."})
     # Vegetation and lamp placement need the original building envelopes
     # above. Fit the final garages against the fixtures actually shipped.
     walls = wall_footprint(walls_mesh.to_geometry())
@@ -1499,9 +1549,19 @@ def main() -> int:
     (OUT_DATA / "scene-metadata.json").write_text(
         json.dumps(scene_meta, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    print("\nSaved public/data/scene-metadata.json!")
+    print(f"\nSaved {OUT_DATA / 'scene-metadata.json'}")
+    if private_gba:
+        (OUT_DATA.parent / "NONCOMMERCIAL.txt").write_text(
+            "Private research viewer only; not cleared for public distribution. "
+            "Contains spatially joined ODbL footprints and CC BY-NC 4.0 model estimates.\n"
+            + (GBA_FOOTPRINTS.parent.parent / "NOTICE.txt").read_text(encoding="utf-8"), encoding="utf-8")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--private-gba", action="store_true",
+                        help="rebuild the full noncommercial research viewer in ignored pipeline/work only")
+    parser.add_argument("--roof-manifest", type=pathlib.Path, help="optional local, rights-cleared photograph and acquisition manifest")
+    args = parser.parse_args()
+    sys.exit(main(private_gba=args.private_gba, roof_manifest=args.roof_manifest))

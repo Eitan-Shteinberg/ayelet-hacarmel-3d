@@ -98,7 +98,7 @@ describe('balcony & inspector without a scene renderer', () => {
     const aptId = useAppStore.getState().selectedAptId!;
     const rays = Array.from({length:7},(_,i) => ({
       clear: i%2 === 0, bearingDeg:294-8*i, blockerKind: i%2 === 0 ? null : 'city' as const,
-      heightSource: i%2 === 0 ? null : 'class_prior', estimatedHeight:i%2 === 1, treeOnClearRay:i === 0,
+      heightSource: i%2 === 0 ? null : i===1 ? 'gba_lod1_ml' : 'class_prior', estimatedHeight:i%2 === 1, treeOnClearRay:i === 0,
     }));
     act(() => useAppStore.setState({sightline:{ aptId, rays, clearRays:4,totalRays:7,verdict:'partial',coastDistanceKm:2.6,
       treesChecked:true,treesInClearRays:1,nearestBlockerDistM:100,blockerSummary:'city' }, sightlineFrame:0b0011100}));
@@ -106,6 +106,10 @@ describe('balcony & inspector without a scene renderer', () => {
     expect(result.textContent).toContain('4/7 open to sea');
     expect(result.textContent).toContain('2/3 clear in frame');
     expect(result.textContent).toContain('Estimated roof height');
+    expect(result.textContent).toContain('GlobalBuildingAtlas ML height estimate');
+    act(()=>useAppStore.getState().setLang('he'));
+    expect(result.textContent).toContain('אומדן גובה מ־GlobalBuildingAtlas (ML)');
+    act(()=>useAppStore.getState().setLang('en'));
     expect(result.textContent).toContain('Crowns on clear path');
     expect(result.querySelectorAll('i[data-in-frame=true]')).toHaveLength(3);
     click(button('Carmel · look east from this balcony'));
@@ -130,6 +134,11 @@ describe('balcony & inspector without a scene renderer', () => {
     expect(host.textContent).toContain('Project updated: 16/02/2025');
     expect(host.textContent).toContain('Designation record: 16/02/2026');
     expect(host.textContent).toContain('100 m spaceborne segments');
+    const skyline=[...host.querySelectorAll('details')].find(el=>el.querySelector('summary')?.textContent?.startsWith('City skyline:'));
+    expect(skyline?.textContent).toContain('ML trial only');
+    expect(skyline?.textContent).toContain('public city uses 0 Atlas heights');
+    expect(skyline?.textContent).toContain(String(meta.osm_city.atlas_study!.experiment.reference_errors.mapped_levels_x_3_1m.rmse_m));
+    expect(skyline?.textContent).toContain('Independently confirmed additions: 0');
     expect(host.querySelector('tbody tr')?.textContent).toContain(String(meta.terrain.elevation_audit.survey_cv.all.rmse_m));
     const audit = [...host.querySelectorAll('details')].find(el => el.textContent.includes('City buildings most often obscuring'));
     expect(audit?.querySelectorAll('li')).toHaveLength(meta.osm_city.top_sightline_blockers.length);

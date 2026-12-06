@@ -4,6 +4,7 @@ of all compiled 3D assets in public/data/.
 """
 from __future__ import annotations
 
+import argparse
 import gzip
 import json
 import math
@@ -24,6 +25,9 @@ from vegetation import validate_vegetation
 from context_checks import validate_context
 from city_sightline_audit import validate_blocker_audit
 from building_truth import read_evidence, validate_building_truth
+from approved_nearby import validate_approved_nearby
+from gba_audit import VALIDATION as GBA_TOTALS
+from gba_sources import LOD1, ODBL, FOOTPRINTS
 from infrastructure import validate_infrastructure
 from wayfinding import validate_wayfinding
 from terrain_checks import print_report as print_terrain_report, validate_terrain
@@ -39,6 +43,7 @@ OUT_DATA = ROOT / "public" / "data"
 
 def main() -> int:
     errors = []
+    errors.extend(validate_approved_nearby(OUT_DATA))
     warnings = []
 
     meta = json.loads((OUT_DATA / "scene-metadata.json").read_text(encoding="utf-8"))
@@ -65,6 +70,39 @@ def main() -> int:
     tall = {str(b["osm_id"]) for b in buildings if b.get("h", b.get("height_m")) >= 35}
     if tall != {str(b["osm_id"]) for b in city["tall_height_audit_at_least_35m"]}:
         errors.append("A tall skyline occluder is missing its source audit")
+    indexed = {str(b["osm_id"]): b for b in buildings}
+    for row in city["tall_height_audit_at_least_35m"]:
+        if row["height_source"] == "gba_lod1_ml":
+            record = indexed.get(str(row["osm_id"]), {})
+            if (not row.get("gba_id") or not isinstance(row.get("gba_var"), (int, float))
+                    or not np.isfinite(row["gba_var"]) or row["gba_var"] < 0
+                    or record.get("gba") != [row["gba_id"], row["gba_var"]]
+                    or abs(row["height_m"] - record.get("h", record.get("height_m", -1))) > .01):
+                errors.append(f"Missing or inconsistent ML height/variance evidence: {row['osm_id']}")
+    if (sum(bool(b.get("core")) for b in buildings) != city["tower_geometry"]["schematic_cores"]
+            or any(b.get("core") and (b["roof_style"] != "flat" or b.get("h", b.get("height_m")) < 18)
+                   for b in buildings)):
+        errors.append("Schematic rooftop cores do not agree with the released tower inventory")
+    city_h = np.array([b.get("h", b.get("height_m")) for b in buildings])
+    distribution = city["height_distribution"]["after"]
+    if (distribution["n"] != len(city_h)
+            or distribution["at_least_m"] != {str(h): int((city_h >= h).sum()) for h in (15, 25, 35)}
+            or abs(distribution["median_m"] - float(np.median(city_h))) > .001
+            or sum(city["orthophoto_roof_color_counts"].values()) != len(city_h)):
+        errors.append("Released heights or roof-classification coverage disagree with displayed metadata")
+    study = city["atlas_study"]
+    experiment = json.loads(GBA_TOTALS.read_bytes())
+    private = OUT_DATA == ROOT / "pipeline" / "work" / "gba-noncommercial" / "viewer" / "data"
+    if (study["experiment"] != experiment or study["private_build"] != private
+            or experiment["source_sha256"] != LOD1["sha256"] or experiment["geometry_sha256"] != ODBL["sha256"]
+            or study["direct_id_check"] != json.loads((FOOTPRINTS.parent.parent / "direct-id-counts.json").read_bytes())
+            or (private and not (OUT_DATA.parent / "NONCOMMERCIAL.txt").is_file())
+            or sum(b["height_source"] == "gba_lod1_ml" for b in buildings) != (experiment["eligible_ml"] if private else 0)):
+        errors.append("GlobalBuildingAtlas research evidence/usage does not match this release profile")
+    if private and (distribution != experiment["research_distribution"]
+                    or experiment["research_city_first"] != {k: c["city_first"] for k,c in
+                                                              city["top_sightline_blockers_scope"]["cohorts"].items()}):
+        errors.append("Private research profile differs from the independently rebuilt ML trial")
     if (city["bbox_swne"] != [32.735, 34.946, 32.770, 34.988] or not city["route_4_segments"]
             or not city["green_areas"].get("park") or not city["green_areas"].get("pitch")):
         errors.append("Incomplete city coverage: expanded bbox, Route 4, parks or pitches missing")
@@ -390,4 +428,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--private-gba", action="store_true", help="validate the isolated local research viewer, not public/data")
+    if parser.parse_args().private_gba:
+        OUT_DATA = ROOT / "pipeline" / "work" / "gba-noncommercial" / "viewer" / "data"
     sys.exit(main())

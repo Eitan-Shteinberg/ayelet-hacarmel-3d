@@ -218,6 +218,7 @@ export function App() {
           nearbyLabels={nearbyLabels}
           isMobile={isMobile}
           loadContext={loadContext}
+          photoStudyOpen={studyOpen}
           onCoreMounted={onCoreMounted}
           photoStudy={photo ? {photo,air:photoAir,frame:photoFrame,onReady:setReadyPhoto} : undefined}
         />

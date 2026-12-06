@@ -1,0 +1,39 @@
+import { usePlanningRecords } from '../lib/approvedNearby';
+import { useAppStore } from '../store/useAppStore';
+
+export function ApprovedNearbyControl() {
+  const lang = useAppStore(s => s.lang), he = lang === 'he';
+  const selected = useAppStore(s => s.approvedNearby);
+  const setSelected = useAppStore(s => s.setApprovedNearby);
+  const available = useAppStore(s => s.terrainMode === 'proposed');
+  const {data, error} = usePlanningRecords();
+  return <div className="rounded-xl border border-slate-700 bg-slate-900/60 px-2.5 pb-2">
+    <label className="flex items-center justify-between gap-2 min-h-11 text-xs cursor-pointer">
+      <span title={he?'תא תכנית מאושרת וסימון שלב א׳; לא בניינים קיימים':'Approved plan cell and Stage A marker; not existing buildings'}>{he ? 'רשומות תכנון נוספות בסביבה' : 'Nearby planning records'}</span>
+      <input type="checkbox" checked={selected && available} disabled={!available} aria-describedby="planning-records-note"
+        onChange={e => setSelected(e.target.checked)} className="w-4 h-4 accent-cyan-400" />
+    </label>
+    <p id="planning-records-note" className="text-[11px] leading-snug text-slate-300">
+      {he ? 'רשומות נבחרות, במצב המוצע בלבד. קו תכלת מסמן תא שטח בתב״ע מאושרת, לא קו מתאר של בניין. סרגל ענברי מסמן נקודה מרשומת ת״י 5281 בשלב א׳. אלה אינם היתרי בנייה ואינם משתתפים בבדיקות שמש או קווי ראייה.'
+        : 'Selected records, proposed view only. A cyan outline marks an approved plan cell, not a building footprint. An amber gauge marks an SI 5281 Stage A registry point. Neither is a building permit or affects sun or sightline checks.'}
+    </p>
+    <p className="text-[11px] text-slate-300">{he?'הדפנות השקופות ממחישות את מגבלת הגובה מעל פני השטח במודל. גובה הכניסה הקובעת אינו ידוע: זו אינה מעטפת חוקית תלת־ממדית או נפח שמותר לבנות בכל המגרש.':
+      'The translucent sides illustrate the height limit above modeled terrain. The designated entrance elevation is unknown: this is neither a legal 3D envelope nor permission to build across the whole lot.'}</p>
+    {selected && available && (data ? <ul className="mt-2 space-y-2 text-[11px] leading-snug text-slate-200">
+      {data.statutory.map(p => <li key={`${p.plan}/${p.cell}`}>
+        <strong>{p.name[lang]}</strong> · {he ? 'תכנית' : 'Plan'} <bdi>{p.plan}</bdi>, {he ? 'תא' : 'cell'} <bdi>{p.cell}</bdi>.
+        {' '}{he ? `עד ${p.height_m_above_designated_entrance} מ׳ ו־${p.floors_above_designated_entrance} קומות מעל הכניסה הקובעת`
+          : `Up to ${p.height_m_above_designated_entrance} m and ${p.floors_above_designated_entrance} floors above the designated entrance`}
+        {p.partial_top_floor && (he ? ', כולל קומה עליונה חלקית' : ', including a partial top floor')}.
+        {' '}<a href={p.rights_url} target="_blank" rel="noreferrer" className="underline">{he ? 'טבלת זכויות' : 'Rights table'} {p.table}</a>
+      </li>)}
+      {data.stage_a.map(r => <li key={r.building_id}>
+        <strong>{r.name[lang]}</strong> · {he ? `שלב א׳, ${r.floors_above_ground} קומות מעל הקרקע. הסרגל מסמל ${data.marker.metres_per_floor} מ׳ לקומה, ברדיוס המחשה של ${data.marker.radius_m} מ׳; לא גובה גג מדוד.`
+          : `Stage A: ${r.floors_above_ground} above-ground floors. Gauge scale: ${data.marker.metres_per_floor} m per floor; ${data.marker.radius_m} m display radius. Not a measured roof.`}
+        {' '}<a href={r.source_url} target="_blank" rel="noreferrer" className="underline">{he ? 'רשומת ת״י 5281' : 'SI 5281 record'} <bdi>{r.project_id}</bdi></a>
+      </li>)}
+    </ul> : <p role="status" className="mt-2 text-[11px]">{error
+      ? (he ? 'טעינת הרשומות נכשלה. אפשר לכבות ולהפעיל את השכבה כדי לנסות שוב.' : 'Records unavailable. Turn the layer off and on to retry.')
+      : (he ? 'טוען רשומות תכנון…' : 'Loading planning records…')}</p>)}
+  </div>;
+}

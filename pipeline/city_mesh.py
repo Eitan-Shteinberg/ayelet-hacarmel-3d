@@ -6,7 +6,7 @@ import math
 import zlib
 
 import numpy as np
-from shapely import constrained_delaunay_triangles, get_parts
+from shapely import constrained_delaunay_triangles, get_parts, maximum_inscribed_circle
 from shapely.geometry import LineString, Point, Polygon, box, shape
 from shapely.geometry.polygon import orient
 from shapely.ops import split, unary_union
@@ -109,7 +109,49 @@ def solar_array(part, inset, deck):
     return made
 
 
-def roof_treatment(building, area, seed, boxable):
+CORE_TOP = 2.4  # m above wall eaves, INCLUDED in the reported overall height
+CORE_BASE = .04  # gravel elevation above wall eaves
+
+
+def released_heights(boxes, scene, prior):
+    records = [*boxes, *(scene.metadata["complex_buildings"] if scene is not None else [])]
+    def distribution(values):
+        a = np.asarray(values, dtype=float)
+        if not len(a) or not np.isfinite(a).all():
+            raise ValueError("Height distribution requires real, finite building heights")
+        return {"n": len(a), **{name: round(float(v), 3) for name, v in zip(
+            ("min_m", "q25_m", "median_m", "q75_m", "p90_m", "p95_m", "max_m", "mean_m"),
+            [*np.percentile(a, [0, 25, 50, 75, 90, 95, 100]), a.mean()], strict=True)},
+            "at_least_m": {str(h): int(np.sum(a >= h)) for h in (15, 25, 35)}}
+    old = [prior[b["osm_id"]] for b in records if b["osm_id"] in prior]
+    new = [b.get("h", b.get("height_m")) for b in records]
+    return {"before": distribution(old), "after": distribution(new),
+            "added_footprints": len(new) - len(old)}
+
+
+def inset_core(poly, rect):
+    """An illustrative rooftop volume, never an inferred stair/entrance location."""
+    inside = poly.buffer(-.8, join_style="mitre")
+    if inside.is_empty:
+        return None
+    center = maximum_inscribed_circle(inside, tolerance=.3).coords[0]
+    a, b, c = np.asarray(rect.exterior.coords)[:3]
+    axis = (b-a)/np.linalg.norm(b-a)
+    cross = np.array([-axis[1], axis[0]])
+    width, depth = min(7., np.linalg.norm(b-a)*.25), min(5.5, np.linalg.norm(c-b)*.24)
+    x, n = (round(v, 1) for v in center)
+    for fraction in (1., .8, .6, .4):
+        w, d = round(width*fraction, 1), round(depth*fraction, 1)
+        if min(w,d) < 1.8:
+            break
+        outline = orient(Polygon([np.array([x,n])+i*w/2*axis+j*d/2*cross
+                                  for i,j in ((-1,-1),(1,-1),(1,1),(-1,1))]), sign=1)
+        if inside.covers(outline):
+            return outline, [x, -n, w, d]
+    return None
+
+
+def roof_treatment(building, boxable):
     shape = building.get("roof_shape")
     if shape == "flat":
         return "flat", boxable, True
@@ -121,10 +163,9 @@ def roof_treatment(building, area, seed, boxable):
         return "terracotta", True, True
     if shape:
         return "flat", boxable, False  # Plain massing, not a random decorative substitute for an unsupported shape.
-    lowrise = (building["height_m"] <= 7.5 and area <= 400
-               and building["btype"] in ("yes", "house", "detached", "semidetached_house", "residential"))
-    return ("terracotta" if lowrise and seed % 4 == 1 else "solar" if area >= 90 and seed % 4 == 2 else "flat",
-            boxable, False)
+    # An observed colour supports only a schematic treatment, not pitch or cladding.
+    clay = building["height_m"] <= 11.5 and building.get("orthophoto_roof_color") == "terracotta"
+    return ("terracotta" if clay else "flat", boxable, False)
 
 
 def build_city(osm, blueline, terrain):
@@ -132,6 +173,8 @@ def build_city(osm, blueline, terrain):
     boxes, features, sources, roof_kinds = [], [], Counter(), Counter()
     footprint_sources, scene_exclusions, mapped_roofs, tall = Counter(), Counter(), Counter(), []
     facades, roofs = IndexedPart(), IndexedPart()
+    core_count = exact_towers = 0
+    roof_colors = Counter()
     for building in osm["buildings"]:
         cx, cn = building["centroid"]
         poly = orient(Polygon(building["ring"], building.get("holes")), sign=1)
@@ -152,12 +195,17 @@ def build_city(osm, blueline, terrain):
         top = ground + h
         token = str(building["id"]).rsplit("/", 1)[-1]
         seed = int(token) if token.isdecimal() else zlib.crc32(str(building["id"]).encode())
-        boxable = not poly.interiors and rect.area / poly.area <= 1.15 and rect.area < 2500
-        style, use_box, applied = roof_treatment(building, poly.area, seed, boxable)
+        boxable = not poly.interiors and rect.area / poly.area <= (1.06 if h >= 18 else 1.15) and rect.area < 2500
+        style, use_box, applied = roof_treatment(building, boxable)
+        core = (inset_core(poly, rect) if h >= 18 and poly.area >= 180 and style == "flat"
+                and building.get("roof_shape") in (None, "flat") else None)
+        core_count += int(core is not None)
+        exact_towers += int(h >= 18 and not use_box)
+        roof_colors[building.get("orthophoto_roof_color", "unclassified")] += 1
         rise = round(min(2.3, min(width, depth) * .22, h * .25), 2) if style == "terracotta" else .48
         if applied and style == "terracotta" and 0 < (building.get("roof_height") or 0) < h:
             rise = building["roof_height"]
-        deck = top - rise
+        deck = top - (CORE_TOP if core else rise)
         outline = np.array(poly.exterior.coords)[:-1]
         foundation = min(ground, *(terrain.existing(x, n) for x, n in outline)) - 1.0
         sources[source] += 1
@@ -166,6 +214,8 @@ def build_city(osm, blueline, terrain):
         # neither downstream occluder IDs nor OSM way/relation IDs are reassigned.
         identity = {"osm_id": building["id"], "footprint_source": building["footprint_source"],
                     "height_source": source}
+        if source == "gba_lod1_ml":
+            identity["gba"] = [building["gba_id"], building["gba_var"]]
         if "si5281_building_id" in building:
             identity["si5281_building_id"] = building["si5281_building_id"]
         if building.get("class_source"):
@@ -182,6 +232,8 @@ def build_city(osm, blueline, terrain):
             if building.get("osm_ref"):
                 typ = "way" if building["osm_ref"].startswith("w") else "relation"
                 audit["osm_url"] = f"https://www.openstreetmap.org/{typ}/{building['osm_ref'][1:]}"
+            if source == "gba_lod1_ml":
+                audit.update(gba_id=building["gba_id"], gba_var=building["gba_var"])
             tags = audit["osm_tags"] or {}
             try:
                 floor_estimate = round(float(tags["building:levels"]) * 3.1, 2)
@@ -197,6 +249,8 @@ def build_city(osm, blueline, terrain):
             center = rect.centroid
             boxes.append({
                 **identity,
+                **({"core": core[1]} if core else {}),
+                **({"light_roof": True} if style == "flat" and building.get("orthophoto_roof_color") == "light_flat" else {}),
                 "roof_style": style, "roof_rise": rise,
                 "pos": [round(center.x, 1), round((foundation + deck) / 2, 1), round(-center.y, 1)],
                 "size": [round(width, 1), round(deck - foundation, 1), round(depth, 1)],
@@ -206,10 +260,10 @@ def build_city(osm, blueline, terrain):
             continue
 
         first_wall, first_roof = len(facades.faces), len(roofs.faces)
-        shade = 221 + seed % 33
-        tint = (shade, shade - (seed % 7), shade - (seed % 15), 255)
+        shade = (231 + seed % 20) if h >= 18 else (221 + seed % 33)
+        tint = (shade, shade - (seed % 5), shade - seed % (7 if h >= 18 else 15), 255)
         facades.walls(poly, foundation, deck, tint=tint)
-        gravel = (175, 167, 152, 255) if poly.area < 1000 else (181, 178, 169, 255)
+        gravel = (193, 190, 180, 255) if building.get("orthophoto_roof_color") == "light_flat" else (175, 170, 159, 255)
         coping = (213, 203, 184, 255)
         if style == "terracotta":
             clay_roof(roofs, poly, rect, deck, top, (177 + seed % 16, 105 + seed % 12, 72, 255),
@@ -218,13 +272,16 @@ def build_city(osm, blueline, terrain):
             inset = poly.buffer(-0.25, join_style="mitre")
             roofs.top(inset, deck + 0.04, gravel)
             lip = poly.difference(inset)
-            roofs.top(lip, top, coping)
+            roofs.top(lip, deck+rise, coping)
             for p in get_parts(lip):
-                roofs.walls(orient(p, sign=1), deck, top, coping)
+                roofs.walls(orient(p, sign=1), deck, deck+rise, coping)
+            if core:
+                roofs.walls(core[0], deck+CORE_BASE, top, (207, 205, 194, 255))
+                roofs.top(core[0], top, gravel)
             if style == "solar" and (inset.is_empty or not solar_array(roofs, inset, deck)):
                 style = "flat"
         roof_kinds[style] += 1
-        features.append({**identity, "height_m": h, "roof_style": style,
+        features.append({**identity, "height_m": h, "roof_style": style, **({"core": True} if core else {}),
                          "first_wall_triangle": first_wall, "wall_triangles": len(facades.faces) - first_wall,
                          "first_roof_triangle": first_roof, "roof_triangles": len(roofs.faces) - first_roof})
 
@@ -240,8 +297,14 @@ def build_city(osm, blueline, terrain):
         "rendered_footprint_sources": dict(footprint_sources), "scene_exclusions": dict(scene_exclusions),
         "tall_height_audit_at_least_35m": tall,
         "tall_height_caveat": "Tagged height is not a survey; floors use an assumed 3.1 m per storey. "
+                              "GlobalBuildingAtlas LoD1 is an ML estimate with model variance, not a measured roof. "
                               "An Overture record sourced from the same OSM feature is not independent confirmation.",
         "illustrative_roof_styles": dict(roof_kinds),
+        "orthophoto_roof_color_counts": dict(roof_colors),
+        "tower_geometry": {"threshold_m": 18, "max_box_area_ratio": 1.06, "exact_footprints": exact_towers,
+                           "schematic_cores": core_count, "core_top_above_eaves_m": CORE_TOP,
+                           "limits": "Mechanical core shapes and positions are illustrative, not mapped access. "
+                                     "They remain inside the footprint and do not add to the reported height."},
         "mapped_roof_shape_counts": {"applied": mapped_roofs["applied"], "unsupported": mapped_roofs["unsupported_shape"]},
         "road_segments": len(osm["roads"]), "route_4_segments": sum(r["ref"] == "4" for r in osm["roads"]),
         "green_areas": dict(Counter(g["kind"] for g in osm["green_areas"])),

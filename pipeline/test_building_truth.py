@@ -104,7 +104,7 @@ class BuildingTruthTests(unittest.TestCase):
         audit = apply_building_truth(city, ORIGIN, ev)
         self.assertEqual([b["id"] for b in city["buildings"]], [1])
         self.assertEqual(audit["osm"]["withheld"], {"construction_area": 1})
-        self.assertEqual(roof_treatment({"roof_shape": "dome"}, 250, 2, True), ("flat", True, False))
+        self.assertEqual(roof_treatment({"roof_shape": "dome"}, True), ("flat", True, False))
 
     def test_pinned_public_evidence_and_dated_registry_are_reconcilable_offline(self):
         e = read_evidence()

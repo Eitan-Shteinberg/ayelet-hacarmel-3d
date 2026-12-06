@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-06T00:26:01.866527+00:00",
+  "generated_utc": "2026-12-06T03:21:07.046761+00:00",
   "site": {
     "name_he": "איילת הכרמל, טירת כרמל",
     "name_en": "Ayelet HaCarmel, Tirat Carmel",
@@ -9253,7 +9253,7 @@
     "buildings-planned-other.glb": 2147.5,
     "buildings-public.glb": 98.4,
     "retaining-walls.glb": 214.0,
-    "osm-complex.glb": 1079.6
+    "osm-complex.glb": 480.7
   },
   "permit_registry": [
     {
@@ -10838,8 +10838,8 @@
       }
     },
     "input_footprints": 2804,
-    "box_instances": 2367,
-    "exact_footprints": 434,
+    "box_instances": 2362,
+    "exact_footprints": 439,
     "rendered_height_sources": {
       "class_prior": 2746,
       "glo30_residual": 23,
@@ -10949,11 +10949,20 @@
         "floor_estimate_m_not_a_measurement": 37.2
       }
     ],
-    "tall_height_caveat": "Tagged height is not a survey; floors use an assumed 3.1 m per storey. An Overture record sourced from the same OSM feature is not independent confirmation.",
+    "tall_height_caveat": "Tagged height is not a survey; floors use an assumed 3.1 m per storey. GlobalBuildingAtlas LoD1 is an ML estimate with model variance, not a measured roof. An Overture record sourced from the same OSM feature is not independent confirmation.",
     "illustrative_roof_styles": {
-      "flat": 1900,
-      "solar": 555,
-      "terracotta": 346
+      "flat": 2801
+    },
+    "orthophoto_roof_color_counts": {
+      "unclassified": 2801
+    },
+    "tower_geometry": {
+      "threshold_m": 18,
+      "max_box_area_ratio": 1.06,
+      "exact_footprints": 5,
+      "schematic_cores": 9,
+      "core_top_above_eaves_m": 2.4,
+      "limits": "Mechanical core shapes and positions are illustrative, not mapped access. They remain inside the footprint and do not add to the reported height."
     },
     "mapped_roof_shape_counts": {
       "applied": 0,
@@ -10976,6 +10985,267 @@
       "small_footprint": 1528,
       "one_sided_ground": 57,
       "slope_or_rough_ground": 37
+    },
+    "height_distribution": {
+      "before": {
+        "n": 2801,
+        "min_m": 3.5,
+        "q25_m": 6.8,
+        "median_m": 9.0,
+        "q75_m": 9.0,
+        "p90_m": 9.0,
+        "p95_m": 9.0,
+        "max_m": 80.0,
+        "mean_m": 7.999,
+        "at_least_m": {
+          "15": 10,
+          "25": 7,
+          "35": 3
+        }
+      },
+      "after": {
+        "n": 2801,
+        "min_m": 3.5,
+        "q25_m": 6.8,
+        "median_m": 9.0,
+        "q75_m": 9.0,
+        "p90_m": 9.0,
+        "p95_m": 9.0,
+        "max_m": 80.0,
+        "mean_m": 7.999,
+        "at_least_m": {
+          "15": 10,
+          "25": 7,
+          "35": 3
+        }
+      },
+      "added_footprints": 0
+    },
+    "roof_evidence": {
+      "method": "native-rgb-eroded-v1",
+      "low_rise_max_m": 11.5,
+      "input_count": 2804,
+      "decisions_before_mesh": {
+        "no_rights_cleared_roof_imagery": 2770,
+        "nonresidential_or_out_of_scope": 34
+      },
+      "classified": 0,
+      "colour_counts": {
+        "terracotta": 0,
+        "light_flat": 0,
+        "grey_flat": 0
+      },
+      "interpretation": "Modeled height gate. At least 25 native-spaced interior pixels, 85% valid, 75% colour agreement and support across at least three quadrants. Colour does not measure pitch or materials.",
+      "photo": null,
+      "source_review": {
+        "checked_utc": "2026-12-06",
+        "city_bbox_wsen": [
+          34.938,
+          32.733,
+          34.99,
+          32.772
+        ],
+        "world_imagery": {
+          "layer_terms": "https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9",
+          "permitted_uses": "https://www.arcgis.com/sharing/rest/content/items/8e90a00a0a6845a49262e0b756f57a10/data",
+          "export_terms": "https://www.arcgis.com/home/item.html?id=226d23f076da478bba4589e7eae95952",
+          "decision": "ArcGIS visual editing/tracing and licensed offline ArcGIS/Runtime exports do not identify a grant for offline pixel extraction in this pipeline. No imagery fetched or classifications derived.",
+          "citation_query": "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/2/query?f=json&geometryType=esriGeometryEnvelope&geometry=34.938,32.733,34.990,32.772&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=SRC_DATE,SRC_RES,NICE_DESC,ReleaseName&returnGeometry=false",
+          "city_intersecting_acquisitions": [
+            "2024-10-23",
+            "2025-02-20",
+            "2025-02-28"
+          ],
+          "site_point_lon_lat": [
+            34.9775464,
+            32.7525406
+          ],
+          "site_acquisition": "2025-02-20",
+          "site_source_resolution_m": 0.34,
+          "scope": "Metadata only. Intersecting source polygons in Esri's High Resolution 60cm Imagery layer, not a per-roof date or simultaneous city acquisition."
+        },
+        "public_alternatives": {
+          "openaerialmap_stac": "https://api.imagery.hotosm.org/stac/search?collections=openaerialmap&bbox=34.938,32.733,34.990,32.772&limit=100",
+          "intersecting_ortho_catalog_items": 1,
+          "item_id": "68f8f0ff860cbd9e9ed673ea",
+          "item_gsd_m": 30,
+          "item_license": "CC-BY-SA-4.0",
+          "roof_suitable_items": 0,
+          "worldcover": "https://registry.opendata.aws/esa-worldcover-vito-composites/",
+          "sentinel2": "CC BY 4.0, 2021 annual median at 10 m; suitable for regional terrain tint, not this ordinary-roof sampling policy. No roof colours taken from it.",
+          "other": "No Tirat Carmel roof-scale orthophoto with a verified reuse/derivation grant identified. Government portal and display-only maps not used."
+        },
+        "mapped_fallback": {
+          "osm": "https://www.openstreetmap.org/copyright",
+          "local_osm_snapshot_utc": "2026-12-03",
+          "ordinary_building_roof_tags_in_osm_map_extract": 0,
+          "overture_release": "2026-11-18.0",
+          "overture_building_rows_in_city_roi": 2856,
+          "nonnull_overture_roof_shapes": 0
+        }
+      }
+    },
+    "west_corridor": {
+      "bbox_wsen": [
+        34.952,
+        32.747,
+        34.977,
+        32.763
+      ],
+      "source": "https://huggingface.co/datasets/zhu-xlab/GBA.ODbLPolygon/blob/ddf775455af217f9909593c090a52e67be887e7a/README.md",
+      "license": "ODbL-1.0",
+      "attribution": "© OpenStreetMap contributors; Microsoft Global ML Building Footprints; GlobalBuildingAtlas, X. X. Zhu, S. Chen, F. Zhang, Y. Shi and Y. Wang (2025)",
+      "city_roi_odbl_rows": 3090,
+      "west_intersecting_rows": 1398,
+      "decisions": {
+        "already_mapped_overlap_or_within_2m": 797,
+        "construction_nonstanding_or_nonresidential_area": 14,
+        "crosses_window_edge": 24,
+        "no_independent_completion_point": 4,
+        "not_an_ordinary_single_footprint": 110,
+        "not_wholly_mapped_residential": 435,
+        "protected_plan_or_buffer": 14
+      },
+      "independent_completed_points_in_window": 3,
+      "osm_address_nodes_in_window": 17,
+      "independent_source": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22municipality_name%22%3A%22%D7%98%D7%99%D7%A8%D7%AA%20%D7%9B%D7%A8%D7%9E%D7%9C%22%7D",
+      "address_crosscheck": "https://services9.arcgis.com/YHLZihrmjYRMHnll/arcgis/rest/services/כתובות/FeatureServer/0",
+      "residential_mask_source": "https://api.openstreetmap.org/api/0.6/map.json?bbox=34.946,32.735,34.988,32.77",
+      "confirmed_new_footprints": 0,
+      "policy": "Audit only. Original standing outlines + 2 m duplicate guard, positive OSM residential land use, single 25–1600 m² footprints, plan + 10 m and exclusion polygons, completed SI 5281 + exact address + floor-area checks. The green-building register is not a census; a missing record does not establish absence. GBA and Overture can reuse Microsoft/OSM. No automatic additions."
+    },
+    "atlas_study": {
+      "private_build": false,
+      "public_ml_heights": 0,
+      "geometry_pairs_before_scene_filter": 1500,
+      "delivered_geometry_pairs": 1497,
+      "direct_id_check": {
+        "tile_sha256": "2e0e591f0f5be3cde0f3929235811a89439bd03ac2e290f77c699b24c766d5e2",
+        "all_tile_keys": 14295777,
+        "city_way_ids": 1881,
+        "osm_way_list_sha256": "7f00a4507d1767044058a1f42a4a7a5a14467db8e80829d0d83ba352410798b3",
+        "tested_forms": [
+          "osm<way-number>ISR",
+          "osmw<way-number>ISR"
+        ],
+        "matching_native_ids": 0
+      },
+      "experiment": {
+        "source_sha256": "2e0e591f0f5be3cde0f3929235811a89439bd03ac2e290f77c699b24c766d5e2",
+        "geometry_sha256": "2c43c0ec69d5fe499617501bec4fdfb6fd50ea1bc505a7bd3a3900daefa4cd79",
+        "candidate_buildings": 2801,
+        "eligible_ml": 1104,
+        "research_distribution": {
+          "n": 2801,
+          "min_m": 2.51,
+          "q25_m": 5.16,
+          "median_m": 6.8,
+          "q75_m": 9.0,
+          "p90_m": 9.0,
+          "p95_m": 9.0,
+          "max_m": 80.0,
+          "mean_m": 6.831,
+          "at_least_m": {
+            "15": 13,
+            "25": 7,
+            "35": 3
+          }
+        },
+        "reference_errors": {
+          "mapped_height_m": {
+            "available": 3,
+            "one_to_one_polygon": 1,
+            "n": 1,
+            "median_signed_m": -18.54,
+            "mean_signed_m": -18.54,
+            "mae_m": 18.54,
+            "rmse_m": 18.54,
+            "pearson_r": null,
+            "p90_abs_m": 18.54,
+            "within_5m": 0
+          },
+          "mapped_levels_x_3_1m": {
+            "available": 32,
+            "one_to_one_polygon": 13,
+            "n": 4,
+            "median_signed_m": -18.08,
+            "mean_signed_m": -18.38,
+            "mae_m": 18.38,
+            "rmse_m": 18.41,
+            "pearson_r": 0.7458,
+            "p90_abs_m": 19.51,
+            "within_5m": 0
+          },
+          "si5281_floors_x_3_1m": {
+            "available": 2,
+            "one_to_one_polygon": 0,
+            "n": 0,
+            "median_signed_m": null,
+            "mean_signed_m": null,
+            "mae_m": null,
+            "rmse_m": null,
+            "pearson_r": null,
+            "p90_abs_m": null,
+            "within_5m": 0
+          }
+        },
+        "before_numeric_screen": {
+          "mapped_height_m": {
+            "available": 3,
+            "one_to_one_polygon": 1,
+            "n": 1,
+            "median_signed_m": -18.54,
+            "mean_signed_m": -18.54,
+            "mae_m": 18.54,
+            "rmse_m": 18.54,
+            "pearson_r": null,
+            "p90_abs_m": 18.54,
+            "within_5m": 0
+          },
+          "mapped_levels_x_3_1m": {
+            "available": 32,
+            "one_to_one_polygon": 13,
+            "n": 13,
+            "median_signed_m": -4.56,
+            "mean_signed_m": -8.64,
+            "mae_m": 8.64,
+            "rmse_m": 10.83,
+            "pearson_r": 0.9835,
+            "p90_abs_m": 18.23,
+            "within_5m": 7
+          },
+          "si5281_floors_x_3_1m": {
+            "available": 2,
+            "one_to_one_polygon": 0,
+            "n": 0,
+            "median_signed_m": null,
+            "mean_signed_m": null,
+            "mae_m": null,
+            "rmse_m": null,
+            "pearson_r": null,
+            "p90_abs_m": null,
+            "within_5m": 0
+          }
+        },
+        "atl08": {
+          "cached_segments": 569,
+          "no_local_beam_direction": 15,
+          "approximate_roi_segments": 249,
+          "segments_intersecting_city_footprints": 40,
+          "centerlines_intersecting_city_footprints": 30,
+          "singleton_intersections": 12,
+          "mixed_intersections": 28,
+          "screened_intersections": 17,
+          "segments_intersecting_at_least_35m": 0
+        },
+        "research_city_first": {
+          "1960_base": 182,
+          "1961_base": 137,
+          "1960_alternate": 188,
+          "1961_alternate": 156
+        }
+      },
+      "limits": "Noncommercial LoD1 research results, not the baseline heights. No cleared public redistribution of the joined ODbL/CC BY-NC feature database; the small independent checks also show substantial bias."
     },
     "building_truth": {
       "acquired_utc": "2026-12-06T00:19:47+00:00",
@@ -11110,20 +11380,20 @@
         "osm_url": "https://www.openstreetmap.org/way/1421137765"
       },
       {
-        "osm_id": 1001011075,
-        "height_source": "osm_levels",
-        "height_m": 37.2,
-        "blocked_rays": 52,
-        "affected_apartments": 52,
-        "osm_url": "https://www.openstreetmap.org/way/1001011075"
-      },
-      {
         "osm_id": 1421181293,
         "height_source": "class_prior",
         "height_m": 9.0,
         "blocked_rays": 39,
         "affected_apartments": 39,
         "osm_url": "https://www.openstreetmap.org/way/1421181293"
+      },
+      {
+        "osm_id": 1001011075,
+        "height_source": "osm_levels",
+        "height_m": 37.2,
+        "blocked_rays": 34,
+        "affected_apartments": 34,
+        "osm_url": "https://www.openstreetmap.org/way/1001011075"
       },
       {
         "osm_id": 1421181294,
@@ -11209,13 +11479,13 @@
           "outside_region": 0,
           "not_mask_ocean": 0,
           "incomplete_fans": 0,
-          "city_first": 145,
-          "terrain_first": 400,
+          "city_first": 137,
+          "terrain_first": 408,
           "planned_first": 45,
           "no_modeled_hit": 40,
           "city_first_by_height_source": {
-            "class_prior": 119,
-            "osm_levels": 26
+            "class_prior": 120,
+            "osm_levels": 17
           }
         },
         "1960_alternate": {
@@ -11240,13 +11510,13 @@
           "outside_region": 0,
           "not_mask_ocean": 0,
           "incomplete_fans": 0,
-          "city_first": 164,
-          "terrain_first": 471,
+          "city_first": 156,
+          "terrain_first": 479,
           "planned_first": 62,
           "no_modeled_hit": 52,
           "city_first_by_height_source": {
-            "class_prior": 138,
-            "osm_levels": 26
+            "class_prior": 139,
+            "osm_levels": 17
           }
         }
       }
@@ -13355,8 +13625,17 @@
       "confidence": "scenario_estimate",
       "source": "© OpenStreetMap contributors; Overture Maps Foundation, Buildings 2026-11-18.0, including Microsoft Global ML Building Footprints (ODbL 1.0); Copernicus DEM GLO-30",
       "url": "https://docs.overturemaps.org/attribution/#buildings",
-      "notes_en": "2367 rectangular + 434 exact footprints. Overture ROI: 2856 features, 3 with a height and 32 with a floor count (can overlap). Building classes: 44; roof shapes: 0. Building parts in ROI: 0. Full-ROI OSM: 32 tagged records share their OSM version with Overture; these are not independent measurements. Heights: 3 OSM height tags; 27 OSM floor counts × 3.1 m; 2 matched SI 5281 floor-count estimates; 0 Overture heights, 0 Overture floor estimates; 23 low-slope GLO-30 roof-to-nearby-ground estimates (not surveyed ground); 2746 type/area defaults. Façades, clay roofs, parapets and solar collectors are illustrative; all stay within the modeled roof height.",
-      "notes_he": "2367 מעטפות מלבניות ועוד 434 תכסיות בצורתן הממופה. בחלון Overture התקבלו 2856 מבנים, ל־3 ערך גובה ול־32 מספר קומות (ייתכן ששניהם זמינים). סוג מבנה צוין ב־44 רשומות; מספר צורות הגג שצוינו: 0. מספר חלקי המבנים בחלון: 0. בחלון OSM המלא, 32 רשומות מתויגות הן אותה גרסת OSM שמופיעה ב־Overture, ולא מדידות בלתי תלויות. גבהים: 3 לפי תג גובה ב־OSM; 27 לפי מספר קומות ב־OSM כפול 3.1 מ׳; 2 אומדנים לפי מספר קומות מותאם מת״י 5281; 0 לפי גובה ב־Overture, 0 לפי מספר קומות ב־Overture; 23 לפי הפרש גובה ב־GLO-30 ביחס לקרקע סמוכה בשיפוע נמוך (לא מדידה); 2746 לפי סוג וגודל המבנה בלבד. החזיתות, גגות הרעפים, המעקות וקולטי השמש להמחשה ואינם חורגים מגובה הגג במודל."
+      "notes_en": "2362 rectangular + 439 exact footprints. Overture ROI: 2856 features, 3 with a height and 32 with a floor count (can overlap). Building classes: 44; roof shapes: 0. Building parts in ROI: 0. Full-ROI OSM: 32 tagged records share their OSM version with Overture; these are not independent measurements. Heights: 3 OSM height tags; 27 OSM floor counts × 3.1 m; 2 matched SI 5281 floor-count estimates; 0 GlobalBuildingAtlas ML estimates; 0 Overture heights, 0 Overture floor estimates; 23 low-slope GLO-30 roof-to-nearby-ground estimates (not surveyed ground); 2746 type/area defaults. Façades, parapets and rooftop cores are illustrative; none add to the reported height. Missing evidence does not imply a pitched roof or solar collectors.",
+      "notes_he": "2362 מעטפות מלבניות ועוד 439 תכסיות בצורתן הממופה. בחלון Overture התקבלו 2856 מבנים, ל־3 ערך גובה ול־32 מספר קומות (ייתכן ששניהם זמינים). סוג מבנה צוין ב־44 רשומות; מספר צורות הגג שצוינו: 0. מספר חלקי המבנים בחלון: 0. בחלון OSM המלא, 32 רשומות מתויגות הן אותה גרסת OSM שמופיעה ב־Overture, ולא מדידות בלתי תלויות. גבהים: 3 לפי תג גובה ב־OSM; 27 לפי מספר קומות ב־OSM כפול 3.1 מ׳; 2 אומדנים לפי מספר קומות מותאם מת״י 5281; 0 אומדני ML מ־GlobalBuildingAtlas; 0 לפי גובה ב־Overture, 0 לפי מספר קומות ב־Overture; 23 לפי הפרש גובה ב־GLO-30 ביחס לקרקע סמוכה בשיפוע נמוך (לא מדידה); 2746 לפי סוג וגודל המבנה בלבד. החזיתות, המעקות והמבנים שעל הגג להמחשה ואינם מוסיפים לגובה המדווח. ללא מקור אין להניח גג רעפים או קולטי שמש."
+    },
+    {
+      "layer_en": "Nearby approved plan cell and Stage A registry point",
+      "layer_he": "תא שטח סמוך בתכנית מאושרת ונקודה ברישום שלב א׳",
+      "confidence": "registry_record",
+      "source": "XPLAN 355-0898726, Table 5; SI 5281 project 9144",
+      "url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051744.pdf#page=12",
+      "notes_en": "Giora cell 760: 35 m / 10 floors above the designated entrance, including a partial top floor. The lot outline is not a footprint. At Jabotinsky 59, a 17-floor Stage A point has no verified footprint. Both are optional indications, not completed buildings, permits or baseline obstructions.",
+      "notes_he": "בתא 760 בגיורא מותרות 10 קומות ועד 35 מ׳ מעל הכניסה הקובעת, כולל קומה עליונה חלקית. גבול התא אינו תכסית בניין. בז׳בוטינסקי 59 רשומת שלב א׳ מדווחת על 17 קומות, ללא תכסית מאומתת. אלה סימונים לבחירה, לא מבנים גמורים, היתרים או חסימות בקווי הראייה."
     },
     {
       "layer_en": "Proposed streetlights and pedestrian stairs (illustrative)",
@@ -13367,5 +13646,11 @@
       "notes_en": "Lamps on Streets 5 and 3 and a stone stair/walk through open-space cell 412, between plot 8 and civic 201. Plots 8 and 16 share a boundary, not a public crossing. Alignments, grades and fixtures are illustrative, not an engineering or accessibility plan.",
       "notes_he": "הפנסים לאורך רחובות 5 ו־3 והשביל המדורג בשטח הציבורי הפתוח 412, בין מגרש 8 למגרש הציבורי 201, להמחשה. למגרשים 8 ו־16 גבול משותף ללא מעבר ציבורי. המיקום, השיפועים והפרטים אינם תוכנית הנדסית או תוכנית נגישות."
     }
-  ]
+  ],
+  "approved_nearby": {
+    "asset": "approved-nearby.json",
+    "statutory_cells": 1,
+    "stage_a_sites": 1,
+    "gzip_bytes": 1664
+  }
 }

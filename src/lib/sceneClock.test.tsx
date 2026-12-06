@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { getSeasonSolarPresets, SUNSET_PLAYBACK_MS } from './solar';
 import { shareQuery, useSceneClock } from './sceneClock';
+import { decodeUrlState } from './geo';
 import { useAppStore } from '../store/useAppStore';
 
 function Clock() { useSceneClock(); return null; }
@@ -11,6 +12,30 @@ afterEach(() => {
   vi.restoreAllMocks(); vi.unstubAllGlobals();
   useAppStore.setState(initial);
   window.history.replaceState(null, '', '/');
+});
+
+it('shares planning annotations without changing the legacy mask, the camera snapshot, or scientific evidence', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const legacy = '?layers=1023&pose=12,100,20,12,100,-30,54&view=overview&sat=0&nearby=0&lang=en';
+  const old = decodeUrlState(legacy);
+  expect(old.approvedNearby).toBeUndefined();
+  for (const flag of ['0','true','2']) expect(decodeUrlState(`${legacy}&approved=${flag}`)).toEqual(old);
+  expect(decodeUrlState('?layers=1024')).toEqual({});
+  useAppStore.setState({layers:old.layers!,lang:'en',cameraPreset:'overview',chooserOpen:false,sightlineFrame:7,
+    satelliteOverlay:false,aerialPreference:'off',nearbyEnabled:false});
+  window.history.replaceState(null,'',legacy);
+  const clock=createRoot(document.createElement('div')), get=useAppStore.getState;
+  try {
+    act(() => clock.render(<Clock />));
+    const before=location.search;
+    act(() => get().setApprovedNearby(true));
+    expect(decodeUrlState(location.search)).toEqual({...decodeUrlState(before),approvedNearby:true});
+    expect(shareQuery(get(),old.pose)).toBe(location.search);
+    expect(get().layers).toBe(old.layers);
+    expect(get().sightlineFrame).toBe(7);
+    act(() => get().setApprovedNearby(false));
+    expect(location.search).toBe(before);
+  } finally {act(() => clock.unmount());}
 });
 
 it('pauses at the displayed time when reduced motion changes, but retains discrete solar presets', () => {

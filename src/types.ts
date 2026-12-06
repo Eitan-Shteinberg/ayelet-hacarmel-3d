@@ -257,6 +257,19 @@ export interface BuildingTruth {
 export interface SceneMetadata {
   generated_utc: string;
   osm_city: {
+    height_distribution?:{before:CityHeightDistribution;after:CityHeightDistribution;added_footprints:number};
+    tower_geometry?:{exact_footprints:number;schematic_cores:number};
+    orthophoto_roof_color_counts?:Record<string,number>;
+    roof_evidence?:{photo:{source:string;attribution:string;acquisition_date:string;license:string;rights_reference:string}|null;
+      source_review:{world_imagery:{layer_terms:string;city_intersecting_acquisitions:string[];site_acquisition:string}}};
+    west_corridor?:{west_intersecting_rows:number;confirmed_new_footprints:number};
+    atlas_study?:{
+      private_build:boolean; public_ml_heights:number; delivered_geometry_pairs:number;
+      direct_id_check:{city_way_ids:number; matching_native_ids:number};
+      experiment:{eligible_ml:number; research_distribution:CityHeightDistribution;
+        reference_errors:Record<'mapped_height_m'|'mapped_levels_x_3_1m'|'si5281_floors_x_3_1m',AtlasValidation>;
+        atl08:{segments_intersecting_city_footprints:number;segments_intersecting_at_least_35m:number}};
+    };
     building_truth: BuildingTruth;
     overture: { attribution_url: string };
     top_sightline_blockers: {
@@ -271,6 +284,8 @@ export interface SceneMetadata {
       osm_url?: string;
       height_source: string;
       height_m: number;
+      gba_id?: string;
+      gba_var?: number;
       osm_tags: { 'building:levels'?: string } | null;
       floor_estimate_m_not_a_measurement?: number;
     }[];
@@ -333,12 +348,23 @@ export interface SceneMetadata {
   provenance: ProvenanceEntry[];
 }
 
+export interface CityHeightDistribution {
+  n:number; min_m:number; q25_m:number; median_m:number; q75_m:number; p90_m:number; p95_m:number; max_m:number; mean_m:number;
+  at_least_m:{'15':number;'25':number;'35':number};
+}
+
+interface AtlasValidation {
+  available:number;n:number;mae_m:number|null;median_signed_m:number|null;rmse_m:number|null;pearson_r:number|null;
+}
+
 export interface OsmBuildingInstance {
   height_source: string;
   pos: [number, number, number];
   size: [number, number, number];
   rotY: number;
   h: number;
+  core?: [x:number, z:number, width:number, depth:number];
+  light_roof?: boolean;
   roof_style?: 'flat' | 'solar' | 'terracotta';
   roof_rise?: number;
 }

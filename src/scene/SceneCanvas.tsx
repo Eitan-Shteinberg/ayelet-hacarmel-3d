@@ -42,6 +42,7 @@ interface SceneCanvasProps {
   nearbyLabels: MutableRefObject<Map<string,HTMLButtonElement>>;
   isMobile: boolean;
   loadContext: boolean;
+  photoStudyOpen?: boolean;
   onCoreMounted: () => void;
   photoStudy?: {photo:PhotoReference; air:VisibilityMode; frame:RefObject<HTMLDivElement|null>; onReady:(id:string|null)=>void};
 }
@@ -101,7 +102,7 @@ function SceneContents({
   trees,
   badgeElMapRef,
   nearby, nearbyLabels,
-  isMobile, photoStudy, loadContext, onCoreMounted,
+  isMobile, photoStudy, photoStudyOpen, loadContext, onCoreMounted,
 }: SceneCanvasProps) {
   const season = useAppStore((s) => s.season);
   const scope = useAppStore(s => s.activeProject);
@@ -176,7 +177,7 @@ function SceneContents({
         <TerrainLayer terrain={meta.terrain} clippingPlanes={clippingPlanes} solar={solar} isMobile={isMobile} reference={reference}
           loadContext={loadContext || reference} onCoreMounted={onCoreMounted}/>
         <ContextLayers
-          reference={reference} loadContext={loadContext || reference}
+          reference={reference} photoStudyOpen={photoStudyOpen} loadContext={loadContext || reference}
           p1961={p1961} p1960={p1960} duskFactor={solar.duskFactor}
           solarAltitude={solar.altitudeDeg}
           osmBuildings={osmBuildings}

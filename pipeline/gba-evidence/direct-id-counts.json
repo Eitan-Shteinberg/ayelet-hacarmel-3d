@@ -1,0 +1,11 @@
+{
+  "tile_sha256": "2e0e591f0f5be3cde0f3929235811a89439bd03ac2e290f77c699b24c766d5e2",
+  "all_tile_keys": 14295777,
+  "city_way_ids": 1881,
+  "osm_way_list_sha256": "7f00a4507d1767044058a1f42a4a7a5a14467db8e80829d0d83ba352410798b3",
+  "tested_forms": [
+    "osm<way-number>ISR",
+    "osmw<way-number>ISR"
+  ],
+  "matching_native_ids": 0
+}
