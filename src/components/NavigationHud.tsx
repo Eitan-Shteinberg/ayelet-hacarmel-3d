@@ -93,6 +93,7 @@ function ShortcutList({ lang }: { lang: Language }) {
     ['W A S D / ↑↓←→', 'Move / strafe', 'תנועה קדימה, אחורה ולצדדים'],
     ['Q / E', 'Turn left / right', 'סיבוב שמאלה / ימינה'],
     ['R / F · Space / C', 'Altitude up / down', 'הגבהה / הנמכה'],
+    ['Space + drag', 'Pan with the primary mouse / trackpad button (desktop)', 'הזזה בגרירת הלחצן הראשי בעכבר או במשטח המגע (במחשב)'],
     ['PageUp / PageDown', 'Altitude; floors with a plot selected', 'גובה; קומות כשנבחר מגרש'],
     ['[ / ]', 'Floor down / up', 'קומה למטה / למעלה'],
     ['+ / −', 'Zoom in / out', 'התקרבות / התרחקות'],
@@ -125,7 +126,6 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
   const setHelpOpen = useAppStore((s) => s.setHelpOpen);
   const chooserOpen = useAppStore((s) => s.chooserOpen);
   const balcony = useAppStore((s) => s.cameraPreset.startsWith('balcony'));
-  const selectedPlot = useAppStore((s) => s.selectedPlot);
   const toolsOpen = useAppStore((s) => s.toolsOpen);
   const nearbyOpen = useAppStore(s => s.nearbyPanelOpen);
   const provenanceOpen = useAppStore(s => s.provenanceOpen);
@@ -133,14 +133,14 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
   const pace = useAppStore(s => s.travelPace);
   const setPace = useAppStore(s => s.setTravelPace);
   const paceTitle = lang === 'he' ? 'קצב הליכה / טיסה' : 'Walk / fly pace';
-  const [openByDevice, setOpenByDevice] = useState({ desktop: true, mobile: false });
+  const [openByDevice, setOpenByDevice] = useState({ desktop: false, mobile: false });
   const device = isMobile ? 'mobile' : 'desktop';
   const padLabel = lang === 'he' ? 'לוח ניווט' : 'Navigation pad';
-  const sheetOpen = selectedPlot !== null || toolsOpen;
+  const sheetOpen = isMobile && (toolsOpen || nearbyOpen);
   const padOpen = openByDevice[device] && !helpOpen && !sheetOpen;
 
   // Hide while first-visit chooser is open, or on mobile while an inspector/tools sheet occupies the lower half
-  if (chooserOpen || provenanceOpen || nearbyOpen || balcony || (isMobile && sheetOpen)) {
+  if (chooserOpen || provenanceOpen || balcony || sheetOpen) {
     return null;
   }
 

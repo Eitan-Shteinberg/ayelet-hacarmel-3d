@@ -1,113 +1,96 @@
-import { useEffect, useRef } from 'react';
-import { Compass, Mountain, Navigation, SlidersHorizontal } from 'lucide-react';
-import type { CameraPresetId, ProjectScope } from '../types';
+import { useEffect, useRef, useState } from 'react';
+import { Building2, Compass, Layers, MapPinned, Mountain, Search, Sun } from 'lucide-react';
+import type { CameraPresetId } from '../types';
 import { useAppStore } from '../store/useAppStore';
-import { LightingPill } from './LightingPill';
-import { nearbyViewAllowed } from '../lib/nearby';
+import { directoryAllowed } from '../lib/nearby';
 import { frontagePreset, isStreetPreset } from '../lib/navigation';
-import { CopyViewAction } from './CopyViewAction';
 import type { CopyViewResult } from '../lib/sceneClock';
+import { LightingPill } from './LightingPill';
+import { CopyViewAction } from './CopyViewAction';
 import './sceneNavigation.css';
 
-interface TopBarProps {
-  isMobile: boolean;
-  onCopyShareUrl?: () => Promise<CopyViewResult>;
+export function ProjectFocus() {
+  const lang=useAppStore(s=>s.lang), selected=useAppStore(s=>s.activeProject), choose=useAppStore(s=>s.setActiveProject);
+  return <div className="segmented" role="group" aria-label={lang==='he'?'בחירת פרויקט':'Choose project'}>
+    {(['1961','1960','both'] as const).map(id=><button key={id} type="button" data-scope={id} aria-pressed={selected===id}
+      onClick={()=>choose(id)}>{id==='both'?(lang==='he'?'שניהם':'Both'):id}</button>)}
+  </div>;
 }
 
-const scopes: ProjectScope[] = ['1961', '1960', 'both'];
-
-export function TopBar({ isMobile, onCopyShareUrl }: TopBarProps) {
-  const lang = useAppStore((s) => s.lang);
-  const toggleLang = useAppStore((s) => s.toggleLang);
-  const activeProject = useAppStore((s) => s.activeProject);
-  const plotStreet = useAppStore(s => frontagePreset(s.selectedPlot));
-  const setActiveProject = useAppStore((s) => s.setActiveProject);
-  const chooserOpen = useAppStore((s) => s.chooserOpen);
-  const setChooserOpen = useAppStore((s) => s.setChooserOpen);
-  const cameraPreset = useAppStore((s) => s.cameraPreset);
-  const setCameraPreset = useAppStore((s) => s.setCameraPreset);
-  const toolsOpen = useAppStore((s) => s.toolsOpen);
-  const setToolsOpen = useAppStore((s) => s.setToolsOpen);
-  const nearbyAllowed = useAppStore(nearbyViewAllowed);
-  const nearbyOpen = useAppStore(s => s.nearbyPanelOpen);
-  const openNearby = useAppStore(s => s.openNearby);
-  const closeNearby = useAppStore(s => s.closeNearby);
-  const chooserButton = useRef<HTMLButtonElement>(null);
-  const wasChooserOpen = useRef(chooserOpen);
-
-  useEffect(() => {
-    if (wasChooserOpen.current && !chooserOpen) chooserButton.current?.focus({ preventScroll: true });
-    wasChooserOpen.current = chooserOpen;
-  }, [chooserOpen]);
-
-  if (chooserOpen || cameraPreset.startsWith('balcony')) return null;
-
-  const he = lang === 'he';
-  const view3d: CameraPresetId =
-    activeProject === '1961' ? 'focus_1961' : activeProject === '1960' ? 'focus_1960' : 'west_uphill';
-  const street = plotStreet ?? (isStreetPreset(cameraPreset) ? cameraPreset : 'street3_eye');
-  const streetNumber = street === 'street5_eye' ? 5 : 3;
-  const views: { id: CameraPresetId; label: string; short: string; active: boolean; Icon?: typeof Compass }[] = [
-    { id: view3d, label: he ? 'מבט תלת־ממדי' : '3D View', short: '3D',
-      active: ['west_uphill', 'focus_1961', 'focus_1960'].includes(cameraPreset) },
-    { id: 'overview', label: he ? 'מבט על' : 'Top Map', short: he ? 'מפה' : 'Map',
-      active: cameraPreset === 'overview', Icon: Compass },
-    { id: street, label: `${he ? 'רחוב' : 'Street'} ${streetNumber}`, short: he ? 'רחוב' : 'Street',
-      active: cameraPreset === street, Icon: Navigation },
+export function ViewChoices({onSelect}:{onSelect?:()=>void}) {
+  const he=useAppStore(s=>s.lang==='he'), current=useAppStore(s=>s.cameraPreset), scope=useAppStore(s=>s.activeProject);
+  const plot=useAppStore(s=>s.selectedPlot), set=useAppStore(s=>s.setCameraPreset);
+  const street=frontagePreset(plot) ?? (isStreetPreset(current)?current:'street3_eye');
+  const views:[CameraPresetId,string,string,boolean][]=[
+    [scope==='1961'?'focus_1961':scope==='1960'?'focus_1960':'west_uphill','3D',he?'מבט תלת־ממדי':'3D View',['west_uphill','focus_1960','focus_1961'].includes(current)],
+    ['overview',he?'מפה':'Map',he?'מבט על':'Top Map',current==='overview'],
+    [street,he?'רחוב':'Street',`${he?'רחוב':'Street'} ${street==='street5_eye'?5:3}`,current===street],
   ];
-  const projectLabel = he ? 'בחירת פרויקט' : 'Choose project';
-  const toolsLabel = he ? 'כלים' : 'Tools';
-  return (
-    <header className="scene-nav fixed top-0 inset-x-0 z-30 safe-top pointer-events-none">
-      <div className="scene-nav-layout">
-        <div className="scene-nav-row">
-          <div className="scene-nav-panel glass-panel">
-            <button type="button" ref={chooserButton} onClick={() => setChooserOpen(true)}
-              className="scene-control scene-nav-brand" aria-label={projectLabel}
-              title={projectLabel} aria-haspopup="dialog">
-              <Mountain size={19} aria-hidden="true" />
-              <span className="scene-nav-wordmark">{he ? 'איילת הכרמל' : 'Ayelet HaCarmel'}</span>
-            </button>
-            <div role="group" aria-label={projectLabel} className="flex items-center gap-0.5">
-              {scopes.map((id) => (
-                <button key={id} type="button" aria-pressed={activeProject === id}
-                  onClick={() => setActiveProject(id)} data-scope={id} className="scene-control">
-                  {id === 'both' ? (he ? 'שניהם' : 'Both') : id}
-                </button>
-              ))}
-            </div>
-          </div>
-          <nav aria-label={he ? 'זוויות צפייה' : 'Camera views'} className="scene-nav-panel glass-panel">
-            {views.map(({ id, label, short, active, Icon }) => (
-              <button key={id} type="button" className="scene-control" aria-pressed={active}
-                aria-label={label} title={plotStreet === id
-                  ? `${label} · ${he ? 'מבט מהרחוב לכיוון הבניין, לא דרך גישה' : 'View toward the building, not an access route'}` : label}
-                onClick={() => setCameraPreset(id)}>
-                {Icon && !isMobile && <Icon aria-hidden="true" size={14} />}
-                {isMobile ? short : label}
-              </button>
-            ))}
-          </nav>
-        </div>
-        <div className="scene-nav-row">
-          <div className="pointer-events-auto min-w-0 max-w-full"><LightingPill /></div>
-          <div className="scene-nav-panel glass-panel">
-            {nearbyAllowed && cameraPreset === 'overview' && <button type="button" id="nearby-open-map"
-              className="scene-control" aria-expanded={nearbyOpen} aria-haspopup="dialog"
-              onClick={() => nearbyOpen ? closeNearby() : openNearby('map')}>{he ? 'בסביבה' : 'Nearby'}</button>}
-            <button type="button" id="scene-tools-toggle" className="scene-control" aria-expanded={toolsOpen}
-              aria-label={toolsLabel} title={toolsLabel} onClick={() => setToolsOpen(!toolsOpen)}>
-              <SlidersHorizontal aria-hidden="true" size={16} />
-              {!isMobile && toolsLabel}
-            </button>
-            <CopyViewAction onCopy={onCopyShareUrl}/>
-            <button type="button" className="scene-control text-sky-300" onClick={toggleLang}
-              aria-label={he ? 'החלפה לאנגלית' : 'Switch to Hebrew'} title={he ? 'English' : 'עברית'}>
-              <span lang={he ? 'en' : 'he'}>{he ? 'EN' : 'עב'}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </header>
-  );
+  return <nav className="segmented" aria-label={he?'זוויות צפייה':'Camera views'}>{views.map(([id,short,label,active])=>
+    <button key={id} type="button" aria-label={label} title={isStreetPreset(id)&&plot
+      ? `${label} · ${he?'מבט מהרחוב לכיוון הבניין, לא דרך גישה':'View toward the building, not an access route'}` : label} aria-pressed={active}
+      onClick={()=>{set(id);onSelect?.();}}>{short}</button>)}</nav>;
+}
+
+export function MobileDock() {
+  const he=useAppStore(s=>s.lang==='he'), tab=useAppStore(s=>s.toolsTab), tools=useAppStore(s=>s.toolsOpen);
+  const near=useAppStore(s=>s.nearbyPanelOpen), allowed=useAppStore(directoryAllowed);
+  const hidden=useAppStore(s=>s.chooserOpen || s.cameraPreset.startsWith('balcony'));
+  const [views,setViews]=useState(false), viewButton=useRef<HTMLButtonElement>(null), dock=useRef<HTMLElement>(null);
+  const closeViews=()=>{setViews(false);viewButton.current?.focus({preventScroll:true});};
+  useEffect(()=>{if(hidden)setViews(false);},[hidden]);
+  useEffect(()=>{
+    if(!views) return;
+    const outside=(e:PointerEvent)=>{if(!dock.current?.contains(e.target as Node))setViews(false);};
+    document.addEventListener('pointerdown',outside);
+    return ()=>document.removeEventListener('pointerdown',outside);
+  },[views]);
+  if(hidden) return null;
+  const get=useAppStore.getState;
+  const tabs=[
+    ['plots',he?'מגרשים':'Plots',Building2],['views',he?'תצוגה':'View',Compass],['nearby',he?'בסביבה':'Nearby',MapPinned],
+    ['sun',he?'שמש':'Sun',Sun],['layers',he?'שכבות':'Layers',Layers],
+  ] as const;
+  return <nav ref={dock} className="thumb-dock ux-surface" data-nearby-reserve="" aria-label={he?'ניווט ראשי':'Main navigation'}
+    onKeyDown={e=>{if(e.key==='Escape'&&views){e.preventDefault();e.stopPropagation();closeViews();}}}>
+    {views&&<div className="view-popover ux-surface" data-nearby-reserve="" id="dock-camera-views"><ViewChoices onSelect={closeViews}/></div>}
+    {tabs.map(([id,label,Icon])=>{
+      const active=id==='views'?views:id==='nearby'?near:tools&&(tab===id||(id==='sun'&&tab==='sections'));
+      return <button type="button" key={id} ref={id==='views'?viewButton:undefined}
+        id={id==='plots'?'scene-tools-toggle':`dock-${id}`} aria-expanded={active}
+        aria-controls={id==='views'?(views?'dock-camera-views':undefined):'explore-panel'} disabled={id==='nearby'&&!allowed}
+        onClick={()=>{
+          if(id==='views'){setViews(!views);return;}
+          setViews(false);
+          if(id==='nearby'){if(near)get().closeNearby();else get().openNearby('dock');}
+          else if(active)get().setToolsOpen(false);else get().setToolsTab(id);
+        }}><Icon size={17} aria-hidden="true"/>{label}</button>;
+    })}
+  </nav>;
+}
+
+export function TopBar({isMobile,onCopyShareUrl}:{isMobile:boolean;onCopyShareUrl?:()=>Promise<CopyViewResult>}) {
+  const he=useAppStore(s=>s.lang==='he'), chooser=useAppStore(s=>s.chooserOpen), balcony=useAppStore(s=>s.cameraPreset.startsWith('balcony'));
+  const allowed=useAppStore(directoryAllowed), nearby=useAppStore(s=>s.nearbyPanelOpen), terrain=useAppStore(s=>s.terrainMode);
+  const wasOpen=useRef(chooser), brand=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{
+    if(wasOpen.current&&!chooser)(brand.current ?? document.getElementById('mobile-choose-project') ?? document.getElementById('scene-tools-toggle'))?.focus({preventScroll:true});
+    wasOpen.current=chooser;
+  },[chooser]);
+  if(chooser||balcony)return null;
+  const get=useAppStore.getState, projectLabel=he?'בחירת פרויקט':'Choose project';
+  return <header className="explore-header ux-surface" data-mobile={isMobile} data-nearby-reserve="">
+    {!isMobile&&<>
+      <button type="button" ref={brand} className="brand-mark" title={projectLabel} aria-label={projectLabel} aria-haspopup="dialog"
+        onClick={()=>get().setChooserOpen(true)}><Mountain size={20} aria-hidden="true"/><span>{he?'איילת הכרמל':'Ayelet HaCarmel'}</span></button>
+      <ProjectFocus/><ViewChoices/>
+    </>}
+    <button type="button" className="top-search" id="nearby-open-map" aria-expanded={nearby} disabled={!allowed}
+      aria-controls="explore-panel" onClick={()=>nearby?get().closeNearby():get().openNearby('map')}><Search size={16} aria-hidden="true"/>{he?'בסביבה':'Nearby'}</button>
+    <button type="button" className="terrain-chip" aria-pressed={terrain==='existing'}
+      aria-label={he?'מעבר בין מצב קיים לבינוי מוצע':'Switch existing / proposed terrain'} onClick={()=>get().setTerrainMode(terrain==='existing'?'proposed':'existing')}>
+      <Layers size={15} aria-hidden="true"/>{terrain==='existing'?(he?'מצב קיים':'Existing'):(he?'בינוי מוצע':'Proposed')}</button>
+    <LightingPill/><CopyViewAction onCopy={onCopyShareUrl}/>
+    <button type="button" aria-label={he?'החלפה לאנגלית':'Switch to Hebrew'} onClick={()=>get().toggleLang()}><span lang={he?'en':'he'}>{he?'EN':'עב'}</span></button>
+  </header>;
 }

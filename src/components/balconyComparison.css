@@ -9,6 +9,11 @@
   border-radius: 14px;
 }
 .ab-inspector { padding: 0 8px; overflow-y: auto; flex-shrink: 0; max-height: 30dvh; }
+.ab-inspector { display: grid; grid-template-columns: max-content 1fr; align-items: center; }
+.ab-inspector .ab-management { display: contents; }
+.ab-inspector .ab-toggle { grid-area: 1 / 1; }
+.ab-inspector .ab-bar { grid-area: 1 / 2; }
+.ab-inspector .ab-panel { grid-area: 2 / 1 / auto / -1; }
 .ab-bar { display: flex; align-items: center; justify-content: center; gap: 4px; padding-inline: 5px; }
 .ab-compare button {
   min-height: 44px;

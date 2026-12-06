@@ -1,157 +1,65 @@
-import { Compass, Info, Layers, Navigation, Scissors, Sun, X } from 'lucide-react';
-import { useLayoutEffect, useRef } from 'react';
-import type { CameraPresetId, SceneMetadata, SidebarTab } from '../types';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { PanelLeftOpen, X } from 'lucide-react';
+import type { SceneMetadata } from '../types';
 import { useAppStore } from '../store/useAppStore';
-import { t } from '../i18n/translations';
+import { directoryAllowed } from '../lib/nearby';
 import { LayersTab } from './LayersTab';
 import { AnalysisTab } from './AnalysisTab';
-import { frontagePreset, isStreetPreset } from '../lib/navigation';
+import { MobileSheet } from './MobileSheet';
+import { t } from '../i18n/translations';
 
-interface ToolsDrawerProps {
-  meta: SceneMetadata;
-  isMobile: boolean;
-  onPhotoStudy?: () => void;
+const tabs=['plots','nearby','sun','layers'] as const;
+type Tab=typeof tabs[number];
+const labels={he:['מגרשים','בסביבה','שמש וחתך','שכבות'],en:['Plots','Nearby','Sun & Cut','Layers']};
+
+export function ToolsDrawer({meta,isMobile,onPhotoStudy,plots,nearby}:{meta:SceneMetadata;isMobile:boolean;onPhotoStudy?:()=>void;plots?:ReactNode;nearby?:ReactNode}) {
+  const lang=useAppStore(s=>s.lang), he=lang==='he', tools=useAppStore(s=>s.toolsOpen), inNearby=useAppStore(s=>s.nearbyPanelOpen);
+  const allowed=useAppStore(directoryAllowed), requested=useAppStore(s=>s.toolsTab);
+  const hidden=useAppStore(s=>s.cameraPreset.startsWith('balcony')||s.chooserOpen);
+  const open=!hidden && (tools||inNearby), active:Tab=inNearby?'nearby':requested==='sections'?'sun':requested;
+  const tabsEl=useRef<HTMLDivElement>(null), wasOpen=useRef(false), wasHidden=useRef(false), restore=useRef(false);
+  const lastTab=useRef<Tab>(active);
+  const get=useAppStore.getState;
+  function choose(tab:Tab){
+    if(tab==='nearby')get().openNearby('tools');else get().setToolsTab(tab);
+  }
+  function collapse(){
+    restore.current=true;
+    if(inNearby)get().closeNearby();
+    get().setToolsOpen(false);
+  }
+  useLayoutEffect(()=>{
+    if(open&&!wasOpen.current&&!inNearby&&!wasHidden.current)tabsEl.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({preventScroll:true});
+    if(!open && !hidden && restore.current){document.getElementById(isMobile && lastTab.current!=='plots' ? `dock-${lastTab.current}` : 'scene-tools-toggle')?.focus({preventScroll:true});restore.current=false;}
+    if(open)lastTab.current=active;
+    wasOpen.current=open;wasHidden.current=hidden;
+  },[open,inNearby,hidden,isMobile,active]);
+  const header=<div ref={tabsEl} role="tablist" aria-label={he?'כלי סיור':'Explorer tools'} className="explore-tabs"
+    onKeyDown={e=>{
+      if(!['Home','End','ArrowRight','ArrowLeft'].includes(e.key)||e.altKey||e.ctrlKey||e.metaKey)return;
+      const buttons=[...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')], i=buttons.indexOf(e.target as HTMLButtonElement);
+      if(i<0)return;
+      e.preventDefault();e.stopPropagation();
+      const next=buttons[e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+buttons.length+((e.key==='ArrowRight')!==he?1:-1))%buttons.length];
+      next.click();next.focus();
+    }}>{tabs.map((id,i)=><button key={id} type="button" role="tab" id={`tools-tab-${id}`} aria-selected={active===id}
+      disabled={id==='nearby'&&!allowed} tabIndex={active===id?0:-1} aria-controls={`tools-panel-${id}`} onClick={()=>choose(id)}>{labels[lang][i]}</button>)}</div>;
+  const content=<div className="explore-panes custom-scroll">
+    {tabs.map(id=><div key={id} id={`tools-panel-${id}`} role="tabpanel" aria-labelledby={`tools-tab-${id}`} hidden={!open||active!==id}>
+      {id==='plots' ? plots : id==='nearby' ? nearby : open&&active===id&&(id==='sun'?<>
+        {!isMobile&&<button type="button" className="panel-action" onClick={()=>get().setTimelineOpen(true)}>{he?'פתיחת ציר הזמן':'Open sun timeline'}</button>}
+        <AnalysisTab meta={meta}/></>:<>
+        <LayersTab/>{onPhotoStudy&&<button type="button" id="photo-study-open" className="panel-action" aria-haspopup="dialog" onClick={onPhotoStudy}>{he?'השוואה לתצלומי נוף':'Compare landscape photos'}</button>}
+        <button type="button" className="panel-action" aria-haspopup="dialog" onClick={e=>{e.currentTarget.focus();get().setProvenanceOpen(true);}}>{t(lang,'sourcesBtn')}</button></>)}
+    </div>)}
+  </div>;
+  return <div onKeyDown={e=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();e.stopPropagation();collapse();}}}>
+    {!isMobile&&!open&&!hidden&&<button type="button" id="scene-tools-toggle" className="explore-reopen ux-surface" data-nearby-reserve="" aria-expanded={false}
+      aria-controls="explore-panel" onClick={()=>choose(lastTab.current==='nearby'&&!allowed?'plots':lastTab.current)}><PanelLeftOpen size={17} aria-hidden="true"/>{he?'סיור':'Explore'}</button>}
+    {isMobile?<MobileSheet he={he} header={header} open={open} onDismiss={collapse}>{content}</MobileSheet>:
+      <aside hidden={!open} id="explore-panel" className="explore-sidebar ux-surface" data-nearby-reserve="" aria-label={he?'חלונית סיור':'Explorer panel'}>
+        <div className="panel-heading">{header}<button type="button" className="panel-close" aria-label={he?'סגירת חלונית':'Close panel'}
+          onClick={collapse}><X aria-hidden="true" size={17}/></button></div>{content}
+      </aside>}
+  </div>;
 }
-
-export function ToolsDrawer({ meta, isMobile, onPhotoStudy }: ToolsDrawerProps) {
-  const lang = useAppStore((s) => s.lang);
-  const toolsOpen = useAppStore((s) => s.toolsOpen);
-  const toolsTab = useAppStore((s) => s.toolsTab);
-  const cameraPreset = useAppStore((s) => s.cameraPreset);
-  const activeProject = useAppStore((s) => s.activeProject);
-  const plotStreet = useAppStore(s => frontagePreset(s.selectedPlot));
-  const setCameraPreset = useAppStore((s) => s.setCameraPreset);
-  const setToolsOpen = useAppStore((s) => s.setToolsOpen);
-  const setToolsTab = useAppStore((s) => s.setToolsTab);
-  const setProvenanceOpen = useAppStore((s) => s.setProvenanceOpen);
-  const tabList = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (toolsOpen) tabList.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus({preventScroll:true});
-  }, [toolsOpen]);
-  const close = () => {
-    setToolsOpen(false);
-    document.getElementById('scene-tools-toggle')?.focus({preventScroll:true});
-  };
-
-  if (!toolsOpen || cameraPreset.startsWith('balcony')) return null;
-
-  const isHe = lang === 'he';
-  const view3d: CameraPresetId =
-    activeProject === '1961' ? 'focus_1961' : activeProject === '1960' ? 'focus_1960' : 'west_uphill';
-  const mobileViews: { id: CameraPresetId; label: string }[] = [
-    { id: view3d, label: isHe ? 'מבט 3D' : '3D' },
-    { id: 'overview', label: isHe ? 'מבט על' : 'Map' },
-    { id: 'street3_eye', label: isHe ? 'רח׳ 3' : 'St. 3' },
-    { id: 'street5_eye', label: isHe ? 'רח׳ 5' : 'St. 5' },
-  ];
-
-  const tabs: { id: SidebarTab; labelHe: string; labelEn: string; Icon: typeof Layers }[] = [
-    { id: 'layers', labelHe: 'שכבות ושטח', labelEn: 'Layers', Icon: Layers },
-    { id: 'sun', labelHe: 'שמש וחתך', labelEn: 'Sun & Cut', Icon: Sun },
-  ];
-
-  return (
-    <aside
-      aria-label={isHe ? 'כלים ושכבות' : 'Tools & Layers'}
-      onKeyDown={e => {
-        if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); close(); }
-      }}
-      className={
-        isMobile
-          ? 'fixed bottom-[62px] inset-x-3 z-30 max-h-[60dvh] glass-panel rounded-2xl shadow-2xl flex flex-col overflow-hidden'
-          : 'fixed top-[68px] end-3 z-30 w-[312px] max-h-[calc(100dvh-146px)] glass-panel rounded-2xl shadow-2xl flex flex-col overflow-hidden'
-      }
-    >
-      <div className="px-3 py-2 border-b border-slate-700/70 flex items-center justify-between gap-2 shrink-0">
-        <div ref={tabList} role="tablist" aria-label={isHe ? 'כלים' : 'Tools'} className="flex items-center gap-1 flex-1"
-          onKeyDown={e => {
-            if (e.altKey || e.ctrlKey || e.metaKey || !['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
-            const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-            const i = buttons.indexOf(e.target as HTMLButtonElement);
-            if (i < 0) return;
-            e.preventDefault(); e.stopPropagation();
-            const step = (e.key === 'ArrowRight') !== isHe ? 1 : -1;
-            const j = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length-1 : (i+buttons.length+step)%buttons.length;
-            setToolsTab(tabs[j].id); buttons[j].focus();
-          }}>
-          {tabs.map(({ id, labelHe, labelEn, Icon }) => {
-            const active = toolsTab === id || (id === 'sun' && toolsTab === 'sections');
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setToolsTab(id)}
-                id={`tools-tab-${id}`} role="tab" aria-selected={active} aria-controls={`tools-panel-${id}`} tabIndex={active ? 0 : -1}
-                className={`flex-1 py-1.5 px-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                  active ? 'bg-blue-600 text-white' : 'text-slate-300 hover:bg-slate-800'
-                }`}
-              >
-                <Icon aria-hidden="true" className="w-3.5 h-3.5" />
-                <span>{isHe ? labelHe : labelEn}</span>
-              </button>
-            );
-          })}
-        </div>
-        <button
-          type="button"
-          onClick={close}
-          className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
-          aria-label={t(lang, 'closeBtn')}
-        >
-          <X aria-hidden="true" className="w-4 h-4" />
-        </button>
-      </div>
-
-      <div className="flex-1 overflow-y-auto custom-scroll p-3.5">
-        {/* Quick Camera Angles on Mobile */}
-        {isMobile && (
-          <div className={`grid ${plotStreet ? 'grid-cols-3' : 'grid-cols-4'} gap-1 mb-3.5 p-1 rounded-xl bg-slate-900/80 border border-slate-700/80`}>
-            {mobileViews.filter(v => !plotStreet || !isStreetPreset(v.id) || v.id === plotStreet).map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                aria-pressed={cameraPreset === v.id}
-                onClick={() => {
-                  setCameraPreset(v.id);
-                  setToolsOpen(false);
-                }}
-                className={`py-1.5 px-1 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer transition-colors ${
-                  cameraPreset === v.id ? 'bg-blue-600 text-white shadow' : 'text-slate-300 hover:bg-slate-800'
-                }`}
-              >
-                {v.id === 'overview' && <Compass className="w-3 h-3" />}
-                {(v.id === 'street3_eye' || v.id === 'street5_eye') && <Navigation className="w-3 h-3" />}
-                <span>{v.label}</span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div id="tools-panel-layers" role="tabpanel" aria-labelledby="tools-tab-layers" hidden={toolsTab !== 'layers'}>
-          {toolsTab === 'layers' && <LayersTab />}
-        </div>
-        <div id="tools-panel-sun" role="tabpanel" aria-labelledby="tools-tab-sun" hidden={toolsTab === 'layers'}>
-          {toolsTab !== 'layers' && <AnalysisTab meta={meta} />}
-        </div>
-
-        {onPhotoStudy && <button type="button" id="photo-study-open" onClick={onPhotoStudy}
-          aria-haspopup="dialog" className="scene-control mt-3 min-h-11 w-full border border-slate-700">
-          {isHe ? 'השוואה לתצלומי נוף' : 'Compare landscape photos'}</button>}
-        <div className="mt-4 pt-3 border-t border-slate-700/70 flex items-center justify-between">
-          <button
-            type="button"
-            onClick={e => {
-              e.currentTarget.focus({preventScroll:true});
-              setProvenanceOpen(true);
-            }}
-            className="w-full py-2 px-3 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-xs font-semibold text-sky-300 flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <Info className="w-3.5 h-3.5" />
-            <span>{t(lang, 'sourcesBtn')}</span>
-          </button>
-        </div>
-      </div>
-    </aside>
-  );
-}
-export { Scissors };

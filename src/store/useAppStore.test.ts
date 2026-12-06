@@ -2,6 +2,21 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 afterEach(() => { window.history.replaceState(null,'','/'); });
 
+it('lands on the hillside, remembers deliberate project choice, and gives an explicit share priority',async()=>{
+  const saved=new Map<string,string>();
+  vi.stubGlobal('localStorage',{getItem:(k:string)=>saved.get(k)??null,setItem:(k:string,v:string)=>saved.set(k,v)});
+  const visit=async(q:string)=>{window.history.replaceState(null,'','/'+q);vi.resetModules();return (await import('./useAppStore')).useAppStore.getState();};
+  try{
+    let s=await visit('');
+    expect(s).toMatchObject({chooserOpen:false,toolsOpen:false,activeProject:'both',onboardingDismissed:false});
+    s.setActiveProject('1960');s=await visit('');expect(s).toMatchObject({activeProject:'1960',cameraPreset:'focus_1960',chooserOpen:false});
+    s.selectPlot('29');expect(saved.get('ayelet-onboarding-v1')).toBe('1');
+    expect(await visit('?plot=16')).toMatchObject({activeProject:'1961',toolsTab:'plots',toolsOpen:true});
+    expect(await visit('?project=both')).toMatchObject({activeProject:'both'});
+    expect(await visit('')).toMatchObject({activeProject:'1960',onboardingDismissed:true});
+  }finally{vi.unstubAllGlobals();}
+});
+
 it.each([
   ['?project=1960&view=street5_eye','base_2019','walk'],
   ['?project=1960&plan=sheves','sheves_2026','fly'],

@@ -1,0 +1,96 @@
+.balcony-hud {
+  font-family: "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--cp-text);
+}
+.balcony-hud :is(.glass-panel,.balcony-status-strip,.balcony-dock,.balcony-hint,.balcony-gyro-note) {
+  border: 1px solid var(--cp-border-strong);
+  background: var(--cp-panel-strong);
+  color: var(--cp-text);
+  backdrop-filter: none;
+  box-shadow: none;
+  border-radius: 10px;
+}
+.balcony-hud .balcony-status-wrap {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+  align-items: start;
+  gap: 4px;
+}
+.balcony-hud .balcony-status-wrap > * { pointer-events: auto; }
+.balcony-hud .balcony-exit { justify-self: start; min-width: 44px; height: 44px; }
+.balcony-status-strip { justify-self: center; min-height: 44px; padding-inline: 12px; }
+.balcony-head-actions { position: relative; display: flex; align-items: center; justify-self: end; }
+.balcony-share, .balcony-head-actions .ab-toggle, .balcony-gyro button {
+  display: grid; place-items: center; width: 44px; min-height: 44px; cursor: pointer; border-radius: 10px;
+}
+.ab-floating .ab-panel, .balcony-head-actions .scene-share-feedback {
+  position: absolute; inset-inline-end: 0; top: calc(100% + 4px);
+  width: min(320px,calc(100vw - 24px)); max-inline-size: none;
+  max-height: min(48dvh,340px); padding: 8px 12px; z-index: 2;
+}
+.ab-floating .ab-panel p, .ab-floating .ab-panel button { font-size: .8125rem; }
+.balcony-dock .ab-bar { gap: 0; padding: 0; }
+.balcony-dock .ab-balcony { background: none; border: 0; border-radius: 0; }
+.balcony-dock .ab-split-toggle { display: inline-flex; align-items: center; gap: 4px; }
+.balcony-hud :is(.balcony-step,.balcony-eye,.balcony-mode,.lighting-trigger) { color: var(--cp-text); }
+.balcony-hud :is(.balcony-rays,.balcony-aspects) { color: var(--cp-text); background: var(--cp-surface-soft); }
+.balcony-hud button[aria-pressed=true] { color: var(--cp-accent-fg); background: var(--cp-accent); }
+.balcony-hud button:is(:disabled,[aria-disabled=true]) { opacity: .6; cursor: default; }
+.balcony-hud :is(button,summary,input,[role=slider]):focus-visible {
+  outline: 2px solid var(--cp-accent); outline-offset: -3px; box-shadow: none;
+}
+.balcony-hud .sea-readout { font-size: .8125rem; }
+.balcony-hud .sea-readout small, .balcony-hud .balcony-rays { font-size: .75rem; }
+.balcony-hud .sea-caveat { color: var(--cp-text-muted); }
+.balcony-hud .sea-bars i { background: var(--cp-text-muted); }
+.balcony-hud .sea-bars i[data-clear=true] { background: var(--cp-success); }
+.balcony-hud .balcony-hint { max-width: 100%; white-space: normal; }
+.balcony-hud[data-mobile=true] .balcony-status-wrap {
+  /* Equal rails keep the chip centered independently of the single exit and paired actions. */
+  grid-template-columns: 1fr minmax(0,auto) 1fr;
+}
+.balcony-hud[data-mobile=true] .balcony-exit span { display: none; }
+.balcony-mobile-status { position: relative; justify-self: center; max-width: calc(100vw - 204px); }
+.balcony-mobile-status summary { display: grid; justify-items: center; align-content: center; line-height: 1.15;
+  gap: 2px; min-height: 44px; padding: 4px 7px; font-size: .75rem; cursor: pointer; list-style: none; }
+.balcony-mobile-status summary::-webkit-details-marker { display: none; }
+.balcony-mobile-status summary > span:first-child { display: flex; align-items: baseline; gap: 4px; }
+.balcony-mobile-evidence { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: min(230px,90vw); padding: 8px; }
+.balcony-elevator { position: fixed; z-index: 30; inset-inline-end: max(6px,env(safe-area-inset-left),env(safe-area-inset-right));
+  top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; padding: 2px; }
+.balcony-hud[data-mobile=true] .balcony-navigation button, .balcony-hud[data-mobile=true] .lighting-trigger {
+  min-width: 44px; min-height: 44px;
+}
+.balcony-hud[data-mobile=true] .balcony-dock { gap: 2px; padding: 2px; }
+.balcony-hud[data-mobile=true] .balcony-navigation { gap: 0; }
+.balcony-hud[data-mobile=true] .balcony-aspects { gap: 0; }
+.balcony-hud[data-mobile=true] .balcony-aspects button { flex-direction: column; padding: 2px; gap: 2px; font-size: .75rem; }
+.balcony-gyro { position: relative; }
+.balcony-gyro-note { position: absolute; inset-inline-end: 0; bottom: calc(100% + 10px);
+  width: max-content; max-width: min(260px,80vw); padding: 6px 10px; font-size: .8125rem; pointer-events: none; }
+.balcony-gyro:not(:focus-within) .balcony-gyro-note:not([data-notice=true]) { clip-path: inset(50%); width: 1px; height: 1px; padding: 0; }
+.balcony-split-overlay { position: fixed; inset: 0; z-index: 29; pointer-events: none; }
+.balcony-side-card { position: absolute; top: calc(max(8px,env(safe-area-inset-top)) + 56px); display: grid;
+  gap: 4px; width: max-content; padding: 8px 12px; line-height: 1.25; overflow-wrap: anywhere; font-size: .8125rem; }
+.balcony-side-card[data-side=A] { left: max(10px,env(safe-area-inset-left)); max-width: min(280px,calc(var(--balcony-wipe) - 22px)); }
+.balcony-side-card[data-side=B] { right: max(10px,env(safe-area-inset-right)); max-width: min(280px,calc(100% - var(--balcony-wipe) - 22px)); }
+.balcony-wipe { position: absolute; pointer-events: auto; touch-action: none; cursor: ew-resize;
+  top: 0; bottom: 0; left: var(--balcony-wipe); transform: translateX(-50%); width: 32px;
+  display: grid; place-items: center; }
+.balcony-wipe::before { content: ''; position: absolute; inset-block: 0; left: 50%; width: 2px;
+  background: var(--cp-surface); outline: 1px solid var(--cp-border-strong); }
+.balcony-wipe span { position: relative; display: grid; place-items: center; height: 44px; width: 28px; border-radius: 10px;
+  color: var(--cp-text); background: var(--cp-surface); border: 1px solid var(--cp-border-strong); }
+.balcony-hud .balcony-wipe:focus-visible { outline: none; }
+.balcony-wipe:focus-visible span { outline: 3px solid var(--cp-accent); }
+@media (max-width: 359px) {
+  .balcony-hud[data-mobile=true] .balcony-dock :is(button,.lighting-trigger,.balcony-navigation button) { min-width: 40px; }
+  .balcony-hud[data-mobile=true] .balcony-gyro button { width: 40px; }
+  .balcony-hud[data-mobile=true] .balcony-dock { flex-wrap: nowrap; }
+}
+@media (max-width: 300px) {
+  .balcony-hud[data-mobile=true] .balcony-dock { overflow-x: auto; justify-content: start; }
+  .balcony-mobile-status { max-width: calc(100vw - 144px); }
+  .balcony-hud[data-mobile=true] .balcony-status-wrap { grid-template-columns: 44px minmax(0,1fr) auto; }
+}

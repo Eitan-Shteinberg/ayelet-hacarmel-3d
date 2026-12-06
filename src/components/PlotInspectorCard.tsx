@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import { ChevronDown, Eye, Sunset, X } from 'lucide-react';
 import { SeaViewReadout } from './SeaViewReadout';
 import { BalconyComparison } from './BalconyComparison';
@@ -57,9 +57,6 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
   const setProvenanceOpen = useAppStore((s) => s.setProvenanceOpen);
   const openNearby = useAppStore(s => s.openNearby);
   const nearbyAllowed = useAppStore(nearbyViewAllowed);
-  const nearbyOpen = useAppStore(s => s.nearbyPanelOpen);
-  const [expanded, setExpanded] = useState(false);
-  const detailsId = useId();
   const entryRef = useRef<HTMLButtonElement>(null);
   const sunsetRef = useRef<HTMLButtonElement>(null);
   const restoreFallback = useRef(fromBalcony);
@@ -98,14 +95,10 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
 
   return (
     <aside aria-label={`${t(lang, 'plotWord')} ${plot.plot}`} dir={lang === 'he' ? 'rtl' : 'ltr'}
-      hidden={isMobile && nearbyAllowed && nearbyOpen} style={isMobile && nearbyAllowed && nearbyOpen ? {display:'none'} : undefined}
-      className={`plot-inspector glass-panel ${isMobile ? 'inspector-sheet' : 'inspector-card'}`}>
+      className="plot-inspector" data-mobile={isMobile}>
       <div className="inspector-header">
-        {isMobile ? <button type="button" className="inspector-handle" aria-label={`${copy.details} · ${t(lang, 'plotWord')} ${plot.plot}`}
-          aria-expanded={expanded} aria-controls={detailsId} onClick={() => setExpanded(!expanded)}>
-          <span className="inspector-summary">{summary}</span><ChevronDown aria-hidden="true" />
-        </button> : <div className="inspector-summary">{summary}</div>}
-        <button type="button" className="inspector-close" onClick={() => selectPlot(null)} aria-label={t(lang, 'closeBtn')}>
+        <div className="inspector-summary">{summary}</div>
+        <button type="button" className="inspector-close" onClick={() => selectPlot(null)} aria-label={lang==='he'?'חזרה לכל המגרשים':'Back to all plots'}>
           <X aria-hidden="true" />
         </button>
       </div>
@@ -122,7 +115,7 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
       </div>
 
       <BalconyComparison apt={entrySlot} plots={plots} />
-      <div id={detailsId} hidden={isMobile && !expanded} className="inspector-details custom-scroll p-3 space-y-2.5">
+      <div className="inspector-details p-3 space-y-2.5">
         {nearbyAllowed && <button type="button" id="nearby-open-plot" aria-haspopup="dialog" className="scene-control min-h-11 border border-slate-700"
           onClick={() => openNearby('plot')}>{lang === 'he' ? 'בסביבה ומרחקים' : 'Nearby & distances'}</button>}
         {projectData.sheves_scenario && (

@@ -115,6 +115,8 @@ export function LightingPill({ compact = false }: { compact?: boolean }) {
       </div>
       {reduced && <p className="text-[11px] text-slate-300">{lang === 'he' ? 'תנועה מופחתת פעילה. בחרו זמן קבוע במקום הנפשת שקיעה.' : 'Reduced motion is on. Choose a lighting preset instead of playing the sunset.'}</p>}
       <TerrainSunControls sun={sun} />
+      <button type="button" className="timeline-launch panel-action" onClick={()=>{setOpen(false);useAppStore.getState().setTimelineOpen(true);}}>
+        {lang==='he'?'פתיחת ציר הזמן':'Open sun timeline'}</button>
     </div>, document.body)}
   </div>;
 }

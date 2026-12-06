@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { act, createElement as h, forwardRef, Fragment, useImperativeHandle, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { BoxGeometry, Group, Mesh, PerspectiveCamera, Quaternion, type Object3D } from 'three';
+import { BoxGeometry, Group, Mesh, PerspectiveCamera, Quaternion, Vector3, type Object3D } from 'three';
 import { OrbitControls } from 'three-stdlib';
 import { registerCityFaces } from '../lib/cityEvidence';
 import { requiredOccluders } from '../lib/coast';
@@ -13,7 +13,7 @@ import { useAppStore } from '../store/useAppStore';
 import type { Project1961Data, SceneMetadata } from '../types';
 import { BalconyHud } from './BalconyHud';
 import { PlotInspectorCard } from './PlotInspectorCard';
-import { PlotQuickBar } from './PlotQuickBar';
+import { PlotPicker } from './PlotPicker';
 
 const load = (name: string) => JSON.parse(readFileSync(resolve('public', 'data', name+'.json'), 'utf8'));
 const p1961: Project1961Data = load('project1961-architecture'), p1960: Project1961Data = load('project1960-architecture');
@@ -67,11 +67,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('chooses real floors through the mobile rail and carries the live rolled gaze through browsing and repeated cross-project switches', () => {
+it('chooses real floors through the mobile picker and carries the live rolled gaze through browsing and repeated cross-project switches', () => {
   act(() => root.render(h(Fragment, null,
-    h(CameraRig, { meta, p1961: project }), h(BalconyHud, { p1961: project }),
-    h(PlotInspectorCard, { p1961, p1960, isMobile: true }), h(PlotQuickBar, { p1961, p1960, isMobile: true }))));
-  tap(`Plot ${a.plot} · 1961`); tap(`Plot details · Plot ${a.plot}`); tap(a.label_en);
+    h(CameraRig, { meta, p1961: project }), h(BalconyHud, { p1961: project, isMobile: true }),
+    h(PlotInspectorCard, { p1961, p1960, isMobile: true }), h(PlotPicker, { p1961, p1960, isMobile: true }))));
+  tap(`Plot ${a.plot} · 1961`); tap(a.label_en);
   tap(`Save A: ${a.label_en}`); tap('Balcony View'); tap('Carmel · look east from this balcony');
   camera.rotation.set(.21, -1.32, .13, 'YXZ');
   controls.target.set(0,0,-.45).applyQuaternion(camera.quaternion).add(camera.position);
@@ -79,7 +79,7 @@ it('chooses real floors through the mobile rail and carries the live rolled gaze
   const original = camera.quaternion.clone();
   act(() => { get().setSunHour(16.375); get().setVisibilityMode('hazy'); });
   tap('Manage balcony comparison'); tap('Choose plot / floor · both projects');
-  tap(`Plot ${b.plot} · 1960`); tap(`Plot details · Plot ${b.plot}`); tap(b.label_en);
+  tap(`Plot ${b.plot} · 1960`); tap(b.label_en);
   tick(); // The free camera is already leaving the original balcony.
   tap(`Save B: ${b.label_en}`); tap(`View B: ${b.label_en}`);
   expectPose(original, b.balcony_world_3js); tick(); expectPose(original, b.balcony_world_3js);
@@ -101,6 +101,21 @@ it('chooses real floors through the mobile rail and carries the live rolled gaze
   expect(get().selectedAptId).toBe(b.id);
   expect(document.activeElement).toBe(button('Balcony View'));
   expect(camera.up.toArray()).toEqual([0,1,0]);
+});
+
+it('applies phone motion through the real orbit rig without moving either saved eye, then releases it to manual drag', async () => {
+  vi.stubGlobal('DeviceOrientationEvent', class {});
+  get().saveComparisonSlot('A',a); get().saveComparisonSlot('B',b); get().showComparisonSlot('A',plots);
+  act(() => root.render(h(Fragment,null,h(CameraRig,{ meta,p1961:project }),h(BalconyHud,{p1961:project,isMobile:true}))));
+  const sample = (alpha: number) => act(() => { window.dispatchEvent(Object.assign(new Event('deviceorientation'),{ alpha,beta:90,gamma:0 })); });
+  const before = camera.getWorldDirection(new Vector3());
+  await act(async () => button('Motion look').click()); sample(0); tick(); sample(27);
+  for (let i = 0; i < 20; i++) { tick(); expect(camera.position.toArray()).toEqual(a.balcony_world_3js); }
+  expect(before.angleTo(camera.getWorldDirection(new Vector3()))).toBeGreaterThan(.2);
+  tap(`View B: ${b.label_en}`); sample(42);
+  for (let i = 0; i < 12; i++) { tick(); expect(camera.position.toArray()).toEqual(b.balcony_world_3js); }
+  act(() => controls.dispatchEvent({type:'start'})); expect(button('Motion look').getAttribute('aria-pressed')).toBe('false');
+  const manual = camera.quaternion.clone(); sample(87); tick(); expectPose(manual,b.balcony_world_3js);
 });
 
 it('invalidates old evidence atomically and reports the active deck’s own seven water rays, crowns and city height evidence', () => {

@@ -25,13 +25,10 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
-    font-family: 'Heebo', 'Inter', system-ui, -apple-system, sans-serif;
+    font-family: "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif;
     overscroll-behavior: none;
   }
 
-  [dir="ltr"] {
-    font-family: 'Inter', 'Heebo', system-ui, -apple-system, sans-serif;
-  }
 }
 
 .glass-panel {

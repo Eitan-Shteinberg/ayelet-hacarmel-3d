@@ -184,9 +184,7 @@ function PlotBadgesProjector({
         return;
       }
 
-      const dist = Math.max(60, camera.position.distanceTo(WORLD_VEC));
-      const sc = THREE.MathUtils.clamp(420 / dist, 0.82, 1.06);
-      const tf = `translate3d(${sx.toFixed(1)}px,${sy.toFixed(1)}px,0) translate(-50%,-50%) scale(${sc.toFixed(3)})`;
+      const tf = `translate3d(${sx.toFixed(1)}px,${sy.toFixed(1)}px,0) translate(-50%,-50%)`;
       if (el.dataset.tf !== tf) {
         el.style.visibility = 'visible';
         el.style.opacity = '1';

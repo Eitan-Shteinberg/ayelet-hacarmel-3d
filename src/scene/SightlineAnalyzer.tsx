@@ -15,7 +15,7 @@ export function SightlineAnalyzer({ p1961, coast, trees }: { p1961: Project1961D
   const layers = useAppStore(s => s.layers);
   const terrainMode = useAppStore(s => s.terrainMode);
   const style = useAppStore(s => s.visualStyle);
-  const toolsOpen = useAppStore(s => s.toolsOpen);
+  const toolsOpen = useAppStore(s => s.toolsOpen && s.toolsTab!=='plots');
   const cameraPreset = useAppStore(s => s.cameraPreset);
   const setSightline = useAppStore(s => s.setSightline);
   const setFrame = useAppStore(s => s.setSightlineFrame);

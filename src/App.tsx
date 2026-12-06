@@ -12,10 +12,12 @@ import { t } from './i18n/translations';
 import { ESRI_WORLD_IMAGERY, resolveActiveProject1961 } from './lib/geo';
 import { resolveSharedPin, useSceneClock } from './lib/sceneClock';
 import { SceneCanvas } from './scene/SceneCanvas';
-import { TopBar } from './components/TopBar';
+import { TopBar, MobileDock } from './components/TopBar';
 import { WelcomeChooser } from './components/WelcomeChooser';
 import { PlotBadgesOverlay } from './components/PlotBadgesOverlay';
-import { PlotQuickBar } from './components/PlotQuickBar';
+import { PlotPicker } from './components/PlotPicker';
+import { SunTimeline } from './components/SunTimeline';
+import { OnboardingTip } from './components/OnboardingTip';
 import { PlotInspectorCard } from './components/PlotInspectorCard';
 import { ToolsDrawer } from './components/ToolsDrawer';
 import { NavigationHud } from './components/NavigationHud';
@@ -27,6 +29,7 @@ import { useNearbyDirectory } from './lib/useNearbyDirectory';
 import type { PhotoReference } from './lib/photoMatch';
 import { useCoreLoading } from './lib/useCoreLoading';
 import { SceneAnnouncement } from './components/SceneAnnouncement';
+import './components/explorer.css';
 
 const BASE = import.meta.env.BASE_URL;
 const PhotoComparison = lazy(() => import('./components/PhotoComparison'));
@@ -54,6 +57,7 @@ export function App() {
   const planMode = useAppStore((s) => s.planMode);
   const selectedPlot = useAppStore(s => s.selectedPlot);
   const nearbyActive = useAppStore(s => s.nearbyEnabled && nearbyViewAllowed(s));
+  const guideOpen=useAppStore(s=>s.nearbyPanelOpen);
   const provenanceOpen = useAppStore(s => s.provenanceOpen);
   const aerialVisible = useAppStore(s => s.aerialVisible && s.satelliteOverlay && s.visualStyle === 'concept');
 
@@ -61,7 +65,7 @@ export function App() {
   const [p1961, setP1961] = useState<Project1961Data | null>(null);
   const [p1960, setP1960] = useState<Project1961Data | null>(null);
   const {onCoreMounted,loadContext} = useCoreLoading(Boolean(meta && p1960 && p1961),studyOpen);
-  const {state: nearbyState, retry: retryNearby} = useNearbyDirectory(loadContext && nearbyActive && !studyOpen);
+  const {state: nearbyState, retry: retryNearby} = useNearbyDirectory(loadContext && (nearbyActive||guideOpen) && !studyOpen);
   const nearby = nearbyActive && nearbyState.status === 'ready' && nearbyState.geometry === 'ready' ? nearbyState.directory : null;
   const directory = nearbyState.status === 'ready' ? nearbyState.directory : null;
   useEffect(() => { resolveSharedPin(directory); }, [nearbyActive, directory]);
@@ -230,28 +234,25 @@ export function App() {
       <PlotBadgesOverlay badges={activeMeta.plot_badges} elMapRef={badgeElMapRef} />
       {nearby && <NearbyLabelsOverlay directory={nearby} labelRefs={nearbyLabels}/>}
 
-      {/* First-Visit Project Chooser (1961 / 1960 / Both) over live sunlit 3D hillside */}
       <WelcomeChooser />
+      <OnboardingTip/>
 
       {/* Minimal Floating Top Bar */}
       <TopBar isMobile={isMobile} />
 
       {/* First-Person Balcony HUD (supports all 17 plots across 1961 & 1960) */}
-      <BalconyHud p1961={combinedProjects} />
+      <BalconyHud p1961={combinedProjects} isMobile={isMobile}/>
 
-      {/* Compact Focused Plot & Floor Card (works seamlessly for 1961, 1960, or Both) */}
-      <PlotInspectorCard p1961={activeP1961} p1960={activeP1960} isMobile={isMobile} />
-
-      {/* On-Demand Unified Tools Drawer (Layers, Sun, Section, Sources — hidden by default) */}
-      <ToolsDrawer meta={activeMeta} isMobile={isMobile} onPhotoStudy={() => {setPhotoAir('clear');setStudyOpen(true);}} />
-      <NearbyPanel crest={activeMeta.terrain.carmel_crest?.bounds_local} state={nearbyState} retry={retryNearby} isMobile={isMobile}
-        plot={combinedProjects.plots.find(p => p.plot === selectedPlot) ?? null}/>
+      <ToolsDrawer meta={activeMeta} isMobile={isMobile} onPhotoStudy={() => {setPhotoAir('clear');setStudyOpen(true);}}
+        plots={selectedPlot?<PlotInspectorCard p1961={activeP1961} p1960={activeP1960} isMobile={isMobile}/>:
+          <PlotPicker p1961={activeP1961} p1960={activeP1960} isMobile={isMobile}/>}
+        nearby={<NearbyPanel crest={activeMeta.terrain.carmel_crest?.bounds_local} state={nearbyState} retry={retryNearby} isMobile={isMobile}
+          plot={combinedProjects.plots.find(p => p.plot === selectedPlot) ?? null}/>}/>
 
       {/* Interactive Compass, Zoom +/- & Mouse/Keyboard Controls Guide */}
       <NavigationHud isMobile={isMobile} />
 
-      {/* Sleek Zero-Cutoff Plot Quick Selector at Bottom Center */}
-      <PlotQuickBar p1961={activeP1961} p1960={activeP1960} isMobile={isMobile} />
+      {isMobile?<MobileDock/>:<SunTimeline/>}
 
       {/* Data Provenance & Geodetic Accuracy Modal */}
       {provenanceOpen && <Suspense fallback={<span role="status" className="sr-only">{t(lang,'loadingScene')}</span>}><Sources meta={activeMeta}/></Suspense>}

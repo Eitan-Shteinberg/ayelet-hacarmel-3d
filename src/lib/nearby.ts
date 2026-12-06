@@ -75,6 +75,11 @@ export function nearbyViewAllowed(s: ViewContext) {
   return s.sunHour < actualSunset-1 || solarAngles(s.season,s.sunHour).altitudeDeg > 4;
 }
 
+/** Labels stay quiet at sunset; an explicit directory search doesn't draw labels or move the camera. */
+export function directoryAllowed(s: ViewContext) {
+  return !s.chooserOpen && !s.provenanceOpen && !s.cameraPreset.startsWith('balcony') && s.cameraPreset !== 'section' && !s.sectionEnabled;
+}
+
 export function nearbyOrigin(directory: NearbyDirectory, plot: Plot1961 | null, lang: Language): { name: string; pos: LocalEN } {
   return plot ? { name: `${lang === 'he' ? 'מגרש' : 'Plot'} ${plot.plot}`, pos: [plot.centroid_3js[0], -plot.centroid_3js[2]] }
     : { name: nameOf(directory.neighborhood_center, lang), pos: directory.neighborhood_center.pos_local };

@@ -24,7 +24,9 @@ import { NearbyProjector } from './NearbyProjector';
 import { t } from '../i18n/translations';
 import { useConstrainedConnection } from '../lib/devicePreferences';
 import { PhotoRenderPass } from './PhotoRenderPass';
+import { BalconySplitRenderPass, useSplitShadowPlots } from './BalconySplitRenderPass';
 import type { PhotoReference } from '../lib/photoMatch';
+import { FloorPointerSurface } from '../components/FloorPointerSurface';
 
 const NO_TREES: TreeTuple[] = [];
 
@@ -117,11 +119,12 @@ function SceneContents({
   const [fogNear, fogFar] = solarFogRange(solar.sunsetFactor, air);
   const direct = THREE.MathUtils.smoothstep(solar.direction[1], 0, 0.012) * solar.sunIntensity;
   const shadowMapSize = isMobile ? 1024 : 2048;
+  const splitPlots = useSplitShadowPlots(combinedProjects.plots, !reference && !isMobile);
   const receivers = useMemo(() => {
     const plots = scope === 'both' ? combinedProjects.plots : scope === '1960' ? p1960.plots : p1961.plots;
     const focused = plots.find(p => p.plot === selectedPlot);
-    return shadowReceivers(focused ? [focused] : plots);
-  }, [scope, selectedPlot, combinedProjects, p1960, p1961]);
+    return shadowReceivers(splitPlots ?? (focused ? [focused] : plots));
+  }, [scope, selectedPlot, combinedProjects, p1960, p1961, splitPlots]);
   const crest = meta.terrain.carmel_crest;
   const shadow = useMemo(() => fitSunShadow(receivers, solar.direction, shadowMapSize, crest), [receivers, solar.direction, shadowMapSize, crest]);
   const lightTarget = useMemo(() => new THREE.Object3D(), []);
@@ -183,7 +186,8 @@ function SceneContents({
           clippingPlanes={clippingPlanes}
         />
         {!reference && <SightlineAnalyzer p1961={combinedProjects} coast={meta.terrain.coastline_local_en} trees={trees} />}
-        <CameraRig meta={meta} p1961={combinedProjects} paused={reference} />
+        {!reference && !isMobile && <BalconySplitRenderPass plots={combinedProjects.plots} coast={meta.terrain.coastline_local_en} trees={trees}/>}
+        <CameraRig meta={meta} p1961={combinedProjects} paused={reference} isMobile={isMobile} />
         {photoStudy && <PhotoRenderPass photo={photoStudy.photo} terrain={meta.terrain} frame={photoStudy.frame} onReady={photoStudy.onReady}/>}
         {!reference && nearby && <NearbyProjector directory={nearby} labelRefs={nearbyLabels} plotBadgeRefs={badgeElMapRef}
           isMobile={isMobile} terrain={meta.terrain}/>}
@@ -199,6 +203,7 @@ export function SceneCanvas(props: SceneCanvasProps) {
   const limited = useConstrainedConnection();
   const labelCanvas = useCallback((canvas:HTMLCanvasElement | null) => {
     canvas?.setAttribute('role','img');
+    canvas?.setAttribute('aria-describedby','modeled-floor-tooltip');
     canvas?.setAttribute('aria-label',lang === 'he' ? 'מודל תלת־ממדי של איילת הכרמל. מקש H מציג קיצורי מקלדת.' : 'Interactive 3D view of Ayelet HaCarmel. Press H for keyboard shortcuts.');
   },[lang]);
   const [contextLost, setContextLost] = useState(false);
@@ -217,7 +222,7 @@ export function SceneCanvas(props: SceneCanvasProps) {
     );
   }
   return (
-    <Canvas
+    <FloorPointerSurface><Canvas
       ref={labelCanvas}
       shadows
       dpr={props.isMobile ? [1, limited ? 1.25 : 1.5] : [1, 2]}
@@ -238,6 +243,6 @@ export function SceneCanvas(props: SceneCanvasProps) {
       className="w-full h-full block touch-none"
     >
       <SceneContents {...props} />
-    </Canvas>
+    </Canvas></FloorPointerSurface>
   );
 }

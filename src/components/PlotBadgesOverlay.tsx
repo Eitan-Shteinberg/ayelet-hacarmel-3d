@@ -85,17 +85,19 @@ export function PlotBadgesOverlay({ badges, elMapRef }: PlotBadgesOverlayProps) 
                 e.stopPropagation();
                 if (isInteractive) selectPlot(b.plot);
               }}
-              className={`px-2 py-0.5 rounded-full text-[11px] font-bold leading-tight whitespace-nowrap flex items-center gap-1 transition-colors ${
+              disabled={!isInteractive}
+              aria-pressed={isInteractive ? isSelected : undefined}
+              className={`plot-hit ${
                 isInteractive ? 'cursor-pointer pointer-events-auto' : 'cursor-default pointer-events-none opacity-85'
-              } ${cls}`}
+              }`}
               title={`${b.plot} (${b.prototype})`}
             >
-              <span>{b.plot}</span>
+              <span className={`plot-pill ${cls}`}><strong>{b.plot}</strong>
               {isInteractive && (
-                <span dir="ltr" className="opacity-90 font-medium text-[9.5px]">
+                <span dir="ltr" className="opacity-90 font-medium">
                   ({isInteractive && isSheves ? `~${b.units}` : b.units})
                 </span>
-              )}
+              )}</span>
             </button>
           </div>
         );

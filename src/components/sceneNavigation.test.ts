@@ -11,8 +11,8 @@ import { LayersTab } from './LayersTab';
 import { PlotBadgesOverlay } from './PlotBadgesOverlay';
 import { requiredOccluders } from '../lib/coast';
 import { horizontalSpeed } from '../lib/navigation';
-import { PlotQuickBar } from './PlotQuickBar';
-import { TopBar } from './TopBar';
+import { PlotPicker } from './PlotPicker';
+import { TopBar, MobileDock } from './TopBar';
 import { ToolsDrawer } from './ToolsDrawer';
 import { WelcomeChooser } from './WelcomeChooser';
 
@@ -47,8 +47,8 @@ function pointer(button: HTMLElement, type: string, id = 1, x = 0) {
 it.each([false, true])('exposes eight physically ordered, tappable controls (mobile=%s)', isMobile => {
   vi.useFakeTimers();
   drawHud(isMobile);
-  expect(padToggle().getAttribute('aria-expanded')).toBe(String(!isMobile));
-  if (isMobile) act(() => padToggle().click());
+  expect(padToggle().getAttribute('aria-expanded')).toBe('false');
+  act(() => padToggle().click());
   act(() => useAppStore.setState({ lang: 'he' }));
   const pad = host.querySelector('#camera-navigation-pad')!;
   expect(pad.getAttribute('dir')).toBe('ltr');
@@ -94,17 +94,18 @@ it.each(['en','he'] as const)('shows altitude, floor and help shortcuts in the %
 it.each(['en','he'] as const)('handles tool tabs, grouping and focus restoration in %s', lang => {
   const meta=JSON.parse(readFileSync(resolve('public','data','scene-metadata.json'),'utf8')) as SceneMetadata;
   useAppStore.setState({lang,toolsOpen:true,toolsTab:'layers',cameraPreset:'overview'});
-  act(() => root.render(h(Fragment,null,h(TopBar,{isMobile:true}),h(ToolsDrawer,{meta,isMobile:true}))));
-  const [layers,sun]=host.querySelectorAll<HTMLButtonElement>('[role="tablist"] [role="tab"]');
+  act(() => root.render(h(Fragment,null,h(TopBar,{isMobile:true}),h(ToolsDrawer,{meta,isMobile:true}),h(MobileDock))));
+  const [plots,nearby,sun,layers]=host.querySelectorAll<HTMLButtonElement>('[role="tablist"] [role="tab"]');
   const panel=host.querySelector('#tools-panel-layers')!;
   expect(document.activeElement).toBe(layers);
   expect(panel.querySelectorAll('fieldset')).toHaveLength(3);
   for(const group of panel.querySelectorAll('[role="group"]')) expect(group.querySelector('button[aria-pressed="true"]')).not.toBeNull();
   const key=(s:string) => act(() => {document.activeElement!.dispatchEvent(new KeyboardEvent('keydown',{key:s,bubbles:true,cancelable:true}));});
+  key('Home'); expect(document.activeElement).toBe(plots);
+  key(lang === 'he' ? 'ArrowLeft' : 'ArrowRight'); expect(document.activeElement).toBe(nearby);
   key(lang === 'he' ? 'ArrowLeft' : 'ArrowRight'); expect(document.activeElement).toBe(sun); expect(sun.getAttribute('aria-selected')).toBe('true');
-  key('Home'); expect(document.activeElement).toBe(layers);
-  key('End'); expect(document.activeElement).toBe(sun);
-  key('Escape'); expect(document.activeElement?.id).toBe('scene-tools-toggle');
+  key('End'); expect(document.activeElement).toBe(layers);
+  key('Escape'); expect(document.activeElement?.id).toBe('dock-layers');
 });
 
 it.each([true,false])('switches walking and flying from the navigation rail (mobile=%s)', isMobile => {
@@ -156,6 +157,7 @@ it('hides proposed layers and concept badges for comparison, without losing laye
 it('releases each thumb independently, including cancellations, focus loss and HUD changes', () => {
   vi.useFakeTimers();
   drawHud(false);
+  act(() => padToggle().click());
   const forward = padButton('W'), down = padButton('F');
   const wait = () => act(() => vi.advanceTimersByTime(250));
   pointer(forward, 'pointerdown', 1); pointer(down, 'pointerdown', 2); wait();
@@ -191,7 +193,7 @@ it('keeps the mobile pad out of the inspector, drawers, dialogs and both balcony
   drawHud(true);
   act(() => padToggle().click());
   const saved = useAppStore.getState();
-  for (const hide of [{ selectedPlot: '16' }, { toolsOpen: true }, { chooserOpen: true }, { provenanceOpen: true },
+  for (const hide of [{ selectedPlot: '16',toolsOpen:true }, { toolsOpen: true }, { chooserOpen: true }, { provenanceOpen: true },
     { cameraPreset: 'balcony_west' }, { cameraPreset: 'balcony_east' }] as const) {
     act(() => useAppStore.setState(hide));
     expect(host.querySelector('button')).toBeNull();
@@ -201,19 +203,20 @@ it('keeps the mobile pad out of the inspector, drawers, dialogs and both balcony
 });
 
 it.each(['en', 'he'] as const)('exposes all three mobile views and traverses all 17 plot buttons in %s', (lang) => {
-  useAppStore.setState({ lang, activeProject: 'both' });
+  useAppStore.setState({ lang, activeProject: 'both', toolsOpen:true,toolsTab:'plots' });
   vi.stubGlobal('innerWidth', 390);
   act(() => root.render(h(Fragment, null,
-    h(TopBar, { isMobile: true }),
-    h(PlotQuickBar, { isMobile: true, p1961, p1960 }))));
-  const views = host.querySelectorAll<HTMLButtonElement>('header nav button');
-  expect(views).toHaveLength(3);
+    h(TopBar, { isMobile: true }), h(MobileDock), h(PlotPicker, { isMobile: true, p1961, p1960 }))));
+  expect(host.querySelectorAll('header nav button')).toHaveLength(0);
   for (const [index, preset] of ['west_uphill', 'overview', 'street3_eye'].entries()) {
+    act(()=>host.querySelector<HTMLButtonElement>('#dock-views')!.click());
+    const views=host.querySelectorAll<HTMLButtonElement>('#dock-camera-views nav button');
+    expect(views).toHaveLength(3);
     act(() => views[index].click());
     expect(useAppStore.getState().cameraPreset).toBe(preset);
-    expect(views[index].getAttribute('aria-pressed')).toBe('true');
+    expect(host.querySelector('#dock-camera-views')).toBeNull();
   }
-  const plots = host.querySelectorAll<HTMLButtonElement>('.plot-rail [role="group"] button');
+  const plots = host.querySelectorAll<HTMLButtonElement>('.plot-grid button');
   expect(plots).toHaveLength(17);
   const key = (name: string) => document.activeElement?.dispatchEvent(
     new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: name }));
@@ -232,12 +235,11 @@ it('keeps global navigation out of both balcony perspectives, even on desktop', 
   act(() => root.render(h(Fragment, null,
     h(TopBar, { isMobile: false }),
     h(NavigationHud, { isMobile: false }),
-    h(ToolsDrawer, { isMobile: false, meta }),
-    h(PlotQuickBar, { isMobile: false, p1961, p1960 }))));
+    h(ToolsDrawer, { isMobile: false, meta }))));
   expect(host.querySelector('header')).not.toBeNull();
   for (const cameraPreset of ['balcony_west', 'balcony_east'] as const) {
     act(() => useAppStore.getState().setCameraPreset(cameraPreset));
-    expect(host.querySelector('button')).toBeNull();
+    expect([...host.querySelectorAll('button')].every(b=>b.closest('[hidden]'))).toBe(true);
   }
 });
 
@@ -250,7 +252,7 @@ it('launches sunset as a secondary action without replacing any project choice',
   try {
     useAppStore.setState({ chooserOpen: true, activeProject: '1960' });
     act(() => root.render(h(Fragment, null, h(WelcomeChooser),
-      h(TopBar, { isMobile: true }))));
+      h(TopBar, { isMobile: false }))));
     const dialog = host.querySelector('dialog[open]')!;
     expect(dialog.querySelectorAll('.project-choices button')).toHaveLength(3);
     const launch = Array.from(dialog.querySelectorAll('button')).find(b => b.textContent.includes('sunset'))!;

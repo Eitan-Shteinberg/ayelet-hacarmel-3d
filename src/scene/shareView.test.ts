@@ -18,7 +18,6 @@ vi.mock('./SceneCanvas', () => ({
     return h(Rig, {meta,p1961:combinedProjects});
   },
 }));
-vi.mock('../components/ToolsDrawer', () => ({ToolsDrawer:() => null}));
 vi.mock('../components/PlotInspectorCard', () => ({PlotInspectorCard:() => null}));
 vi.mock('../components/ProvenanceModal', () => ({ProvenanceModal:() => null}));
 vi.mock('../components/PlotBadgesOverlay', () => ({PlotBadgesOverlay:() => null}));

@@ -53,16 +53,9 @@ describe('balcony & inspector without a scene renderer', () => {
     vi.unstubAllGlobals();
   });
 
-  it('enters sunset from a collapsed peek on the chosen twin, turns in place, and steps floors without turning back', () => {
+  it('enters sunset from the inspector on the chosen twin, turns in place, and steps floors without turning back', () => {
     mount();
-    const handle = button('Plot details · Plot 1');
-    const details = document.getElementById(handle.getAttribute('aria-controls')!)!;
-    expect(details.hidden).toBe(true);
-    click(handle);
-    expect(details.hidden).toBe(false);
     click(button(secondBuilding.name_en));
-    click(handle);
-    expect(details.hidden).toBe(true);
     click(button('Sunset View'));
     expect(useAppStore.getState()).toMatchObject({ selectedAptId: top.id, cameraPreset: 'balcony_west', sunHour: getSeasonSolarPresets('winter').sunset });
     expect(host.querySelector('.balcony-eye')?.textContent).toContain(top.balcony_world_3js[1].toFixed(1));

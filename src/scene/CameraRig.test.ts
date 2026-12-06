@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, createElement, Fragment, forwardRef, useImperativeHandle, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { Box3, Line3, Mesh, Object3D, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
+import { Box3, Line3, Mesh, MOUSE, Object3D, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
 import { OrbitControls } from 'three-stdlib';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -197,6 +197,67 @@ it('leaves Space to focused UI controls, including nested controls and dialogs',
     tick(25); key('keyup','Space',target); tick(30);
     expect(camera.position.y).toBeCloseTo(y, 8);
     ui.remove();
+  }
+});
+
+function connectPointerControls() {
+  class Pointer extends MouseEvent {
+    readonly pointerId: number; readonly pointerType: string; readonly isPrimary: boolean;
+    constructor(type: string, init: PointerEventInit) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 1; this.pointerType = init.pointerType ?? 'mouse'; this.isPrimary = true;
+    }
+  }
+  vi.stubGlobal('PointerEvent', Pointer);
+  Object.defineProperties(host, { clientHeight: {value:600}, clientWidth: {value:800}, releasePointerCapture: {value:vi.fn()} });
+  controls.connect(host);
+  camera.position.set(0,500,0); controls.target.set(0,490,-25); controls.update();
+  return (type: string, clientX: number, pointerType = 'mouse') => act(() => {
+    host.dispatchEvent(new Pointer(type, { pointerType, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX, bubbles:true }));
+  });
+}
+
+it('uses native OrbitControls pan for Space + primary drag without orbit or altitude, then restores left orbit', () => {
+  const ptr = connectPointerControls();
+  const start = camera.position.clone(), pivot = controls.target.clone();
+  key('keydown','Space'); ptr('pointerdown',0); ptr('pointermove',60); tick(28);
+  expect(controls.target.distanceTo(pivot)).toBeGreaterThan(1);
+  expect(controls.target.clone().sub(pivot).distanceTo(camera.position.clone().sub(start))).toBeLessThan(1e-7);
+  expect(camera.position.y).toBeCloseTo(start.y,8);
+  ptr('pointerup',60); key('keyup','Space'); tick(80);
+  expect(camera.position.y).toBeCloseTo(start.y,8);
+  expect(controls.mouseButtons.LEFT).toBe(MOUSE.ROTATE);
+  const panned = controls.target.clone(), eye = camera.position.clone();
+  ptr('pointerdown',0); ptr('pointermove',60); ptr('pointerup',60); tick(80);
+  expect(controls.target.distanceTo(panned)).toBeLessThan(1e-7);
+  expect(camera.position.distanceTo(eye)).toBeGreaterThan(1);
+  const y = camera.position.y;
+  key('keydown','Space'); ptr('pointerdown',40); ptr('pointerup',40); key('keyup','Space'); tick(100);
+  expect(camera.position.y).toBeCloseTo(y+16,7);
+});
+
+it.each(['keyup','blur','focus','modal','pointercancel','lostpointercapture'] as const)('terminates a latched Space pan on %s even with the mouse still down', reason => {
+  const ptr = connectPointerControls();
+  key('keydown','Space'); ptr('pointerdown',10); ptr('pointermove',70);
+  if (reason === 'keyup') key('keyup','Space');
+  else if (reason === 'blur') act(() => { window.dispatchEvent(new Event('blur')); });
+  else if (reason === 'focus') act(() => { host.appendChild(document.createElement('button')).focus(); });
+  else if (reason === 'modal') act(() => useAppStore.getState().setProvenanceOpen(true));
+  else ptr(reason,70);
+  const end = controls.target.clone(), eye = camera.position.clone();
+  ptr('pointermove',150); ptr('pointerup',150); key('keyup','Space'); tick(80);
+  expect(controls.mouseButtons.LEFT).toBe(MOUSE.ROTATE);
+  expect(controls.target.distanceTo(end)).toBeLessThan(1e-7);
+  expect(camera.position.distanceTo(eye)).toBeLessThan(1e-7);
+});
+
+it('leaves mobile primary drag and touch controls alone even with a hardware Space key', () => {
+  const ptr = connectPointerControls();
+  act(() => root.render(createElement(CameraRig, { meta:fixture, p1961:project, isMobile:true })));
+  for (const device of ['mouse','touch']) {
+    key('keydown','Space'); ptr('pointerdown',0,device); ptr('pointermove',60,device);
+    expect(controls.mouseButtons.LEFT).toBe(MOUSE.ROTATE);
+    ptr('pointerup',60,device); key('keyup','Space'); tick(60);
   }
 });
 

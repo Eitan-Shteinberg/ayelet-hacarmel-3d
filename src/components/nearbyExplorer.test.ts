@@ -55,7 +55,7 @@ afterEach(() => {
 const get = useAppStore.getState;
 const click = (el: HTMLElement) => act(async () => { el.focus(); el.click(); });
 const byText = (parent: Element, text: string) => {
-  const found = [...parent.querySelectorAll('button')].find(el => (el.getAttribute('aria-label') ?? el.textContent).trim() === text);
+  const found = [...parent.querySelectorAll('button')].find(el => !el.closest('[hidden]') && (el.getAttribute('aria-label') ?? el.textContent).trim() === text);
   if (!found) throw new Error(`Missing button: ${text}`);
   return found;
 };
@@ -76,7 +76,7 @@ it.each(['mounted','timeout'])('starts local context only after the core terrain
 });
 it('releases the photo comparison context without waiting for the interactive site',async () => {
   mountImmediately=false;
-  await mount(390,'en',{toolsOpen:true});
+  await mount(390,'en',{toolsOpen:true,toolsTab:'layers'});
   expect(calls).not.toContain('osm-buildings.json');
   await click(document.getElementById('photo-study-open')!);
   expect(calls).toContain('osm-buildings.json'); expect(calls).toContain('carmel-trees.json');
@@ -99,11 +99,64 @@ function typeSearch(input: HTMLInputElement, value: string) {
   });
 }
 
+it('opens one desktop pane at a time and collapses without changing the plot or moving the camera',async()=>{
+  await mount(1280,'en');
+  const tab=(id:string)=>host.querySelector<HTMLButtonElement>(`#tools-tab-${id}`)!;
+  const visible=()=>[...host.querySelectorAll<HTMLElement>('[role=tabpanel]')].filter(x=>!x.closest('[hidden]')).map(x=>x.id);
+  expect(visible()).toEqual([]); expect(host.querySelector('dialog[open]')).toBeNull();
+  expect(host.querySelector('[aria-label="Exploring tip"]')).not.toBeNull();
+  await click(host.querySelector<HTMLButtonElement>('#scene-tools-toggle')!);
+  await click(byText(host,'Plot 16 · 1961'));
+  expect(visible()).toEqual(['tools-panel-plots']);expect(host.querySelector('[aria-label="Exploring tip"]')).toBeNull();
+  const seq=get().cameraSeq, preset=get().cameraPreset;
+  for(const id of ['nearby','sun','layers','plots']){
+    await click(tab(id));expect(visible()).toEqual([`tools-panel-${id}`]);expect(host.querySelectorAll('#explore-panel')).toHaveLength(1);
+  }
+  await click(byText(host,'Switch existing / proposed terrain'));expect(get().terrainMode).toBe('existing');
+  await click(byText(host,'Switch existing / proposed terrain'));expect(get()).toMatchObject({terrainMode:'proposed',cameraPreset:preset,cameraSeq:seq,selectedPlot:'16'});
+  await click(byText(host,'Close panel'));expect(visible()).toEqual([]);
+  expect(document.activeElement?.id).toBe('scene-tools-toggle');
+  await click(byText(host,'Street 5'));await click(byText(host,'Nearby'));expect(visible()).toEqual(['tools-panel-nearby']);
+});
+
+it('offers all six mobile shortcuts, hides the inset during search, and permits an explicit map override',async()=>{
+  await mount(390,'en'); await click(host.querySelector<HTMLButtonElement>('#dock-nearby')!);
+  const chips=[...host.querySelectorAll<HTMLButtonElement>('.destination-chips button')];
+  expect(chips.map(x=>x.textContent)).toEqual(['MATAM','Sammy Ofer','Hof HaCarmel','Route 4 North','Route 4 Central','Route 4 South']);
+  const input=host.querySelector<HTMLInputElement>('#nearby-search')!, inset=host.querySelector<HTMLElement>('#directory-inset')!;
+  await act(async()=>input.focus());typeSearch(input,'מתם');expect(inset.hidden).toBe(true);
+  await click(byText(host,'Show map'));expect(inset.hidden).toBe(false);
+  const preset=get().cameraPreset;
+  await click(chips[0]);expect(get().selectedPlaceId).toBe('matam');expect(get().cameraPreset).toBe(preset);
+  await click(chips[5]);expect(get().selectedPlaceId).toBe('entrance-south');
+});
+
+it('drags the one mobile sheet between all detents and dismisses it without changing the camera',async()=>{
+  await mount(390,'he');await click(host.querySelector<HTMLButtonElement>('#scene-tools-toggle')!);
+  const sheet=host.querySelector<HTMLElement>('#explore-panel')!, handle=sheet.querySelector<HTMLButtonElement>('.sheet-handle')!;
+  const state=get();expect(sheet.dataset.detent).toBe('half');
+  await click(handle);expect(sheet.dataset.detent).toBe('full');
+  await click(handle);expect(sheet.dataset.detent).toBe('peek');
+  function event(type:string,y:number){
+    const e=new MouseEvent(type,{bubbles:true,button:0,clientY:y,cancelable:true});Object.defineProperties(e,{pointerId:{value:1},isPrimary:{value:true}});
+    act(()=>{handle.dispatchEvent(e);});
+  }
+  const height=window.visualViewport?.height||window.innerHeight;
+  event('pointerdown',height*.8);event('pointermove',height*.52);event('pointerup',height*.52);
+  expect(sheet.dataset.detent).toBe('half');
+  event('pointerdown',height*.52);event('pointermove',height*.16);event('pointerup',height*.16);
+  expect(sheet.dataset.detent).toBe('full');
+  event('pointerdown',height*.16);event('pointermove',height*.98);event('pointerup',height*.98);
+  expect(sheet.hidden).toBe(true);expect(get().cameraSeq).toBe(state.cameraSeq);
+});
+
 it.each([[390,'en'],[390,'he'],[1280,'en'],[1280,'he']] as const)('browses Plot 16 → Map → Nearby → MATAM at %d px in %s without moving the camera', async (width,lang) => {
   await mount(width,lang);
   const he = lang === 'he', directory = decodeNearbyDirectory(JSON.parse(file('local-wayfinding.json')));
   const matam = directory.places.find(p => p.id === 'matam')!;
+  await click(host.querySelector<HTMLButtonElement>('#scene-tools-toggle')!);
   await click(byText(host,`${he ? 'מגרש' : 'Plot'} 16 · 1961`));
+  if(width===390) await click(host.querySelector<HTMLButtonElement>('#dock-views')!);
   await click(byText(host,he ? 'מבט על' : 'Top Map'));
   expect(requestCount()).toBe(1);
   expect(host.querySelector('.nearby-scene-labels')).not.toBeNull();
@@ -120,7 +173,7 @@ it.each([[390,'en'],[390,'he'],[1280,'en'],[1280,'he']] as const)('browses Plot 
   const panel = host.querySelector<HTMLElement>('#nearby-panel')!;
   expect(panel.dir).toBe(he ? 'rtl' : 'ltr');
   expect(panel.dataset.mobile).toBe(String(width === 390));
-  expect(host.querySelector<HTMLElement>('.plot-inspector')!.hidden).toBe(width === 390);
+  expect(host.querySelector<HTMLElement>('.plot-inspector')!.closest('[hidden]')).not.toBeNull();
   await click(panel.querySelector<HTMLButtonElement>('.nearby-filters button:last-child')!);
   const input = panel.querySelector<HTMLInputElement>('input[type=search]')!;
   for (const q of ['מתם','מת״ם','MATAM']) {
@@ -175,7 +228,7 @@ it('keeps a failed route fetch separate from the directory and selects different
     return original(...args);
   });
   await mount(390,'en');
-  await click(byText(host,'Top Map')); await click(byText(host,'Nearby'));
+  await click(byText(host,'Nearby'));
   const panel = host.querySelector<HTMLElement>('#nearby-panel')!;
   await click(byText(panel,'Route 4 access'));
   expect(panel.querySelector('[data-distance-line]')).not.toBeNull();
@@ -198,7 +251,7 @@ it('keeps a failed route fetch separate from the directory and selects different
 it('enables and disables labels in Layers without opening the guide or moving the camera', async () => {
   await mount(390,'en',{nearbyEnabled:false});
   expect(requestCount()).toBe(0);
-  await click(byText(host,'Tools'));
+  await click(host.querySelector<HTMLButtonElement>('#dock-layers')!);
   const toggle = [...host.querySelectorAll('label')].find(l => l.textContent.includes('Nearby places & streets'))!.querySelector('input')!;
   const preset = get().cameraPreset, seq = get().cameraSeq;
   await click(toggle);
@@ -215,11 +268,11 @@ it('enables and disables labels in Layers without opening the guide or moving th
 
 it('replaces the expanded plot sheet, restores it on dismissal, and reframes only on Show on map', async () => {
   await mount(390,'en');
+  await click(host.querySelector<HTMLButtonElement>('#scene-tools-toggle')!);
   await click(byText(host,'Plot 16 · 1961'));
-  await click(byText(host,'Plot details · Plot 16'));
   const trigger = host.querySelector<HTMLButtonElement>('#nearby-open-plot')!;
   await click(trigger);
-  expect(host.querySelector<HTMLElement>('.plot-inspector')!.hidden).toBe(true);
+  expect(host.querySelector<HTMLElement>('.plot-inspector')!.closest('[hidden]')).not.toBeNull();
   expect(get().nearbyReturnState).toMatchObject({selectedPlot:'16',cameraPreset:'west_uphill'});
   await click(byText(host,'Close Nearby'));
   expect(document.activeElement).toBe(trigger);
@@ -268,7 +321,7 @@ it('keeps the directory usable, with no projected street labels, if the companio
     return new Response(file(name));
   }));
   await mount(390,'en');
-  await click(byText(host,'Top Map')); await click(byText(host,'Nearby'));
+  await click(byText(host,'Nearby'));
   const panel = host.querySelector<HTMLElement>('#nearby-panel')!;
   expect(panel.querySelectorAll('.nearby-category button').length).toBeGreaterThan(10);
   expect(host.querySelector('.nearby-scene-labels')).toBeNull();

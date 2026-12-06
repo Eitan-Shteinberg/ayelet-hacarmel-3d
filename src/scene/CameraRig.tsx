@@ -14,11 +14,14 @@ import { WalkSurface } from '../lib/walkSurface';
 import { useOccluderRoots } from './Occluders';
 import { useReducedMotion } from '../lib/devicePreferences';
 import { applyCameraPose, registerCameraPose } from '../lib/cameraPose';
+import { useDeviceOrientation } from './useDeviceOrientation';
+import { installSpacePan } from './spacePan';
 
 interface CameraRigProps {
   meta: SceneMetadata;
   p1961: Project1961Data;
   paused?: boolean;
+  isMobile?: boolean;
 }
 
 const FORWARD = new THREE.Vector3();
@@ -34,7 +37,7 @@ const TURN_SPEED = 1.15;
 const FREE_MIN_DISTANCE = 20;
 const FREE_MAX_POLAR = Math.PI * 0.65;
 const ALTITUDE_KEYS: Partial<Record<string, 1 | -1>> = { KeyR: 1, Space: 1, PageUp: 1, KeyF: -1, KeyC: -1, PageDown: -1 };
-const SPACE_CONTROLS = 'button,a,summary,input,textarea,select,[contenteditable],[role="button"],[role="tab"],[role="slider"],[role="switch"],[role="checkbox"]';
+const SPACE_CONTROLS = 'button,a,summary,input,textarea,select,[contenteditable],[tabindex]:not(canvas),[role="button"],[role="tab"],[role="slider"],[role="switch"],[role="checkbox"]';
 
 function cameraNearRadius(camera: THREE.Camera) {
   return camera instanceof THREE.PerspectiveCamera
@@ -57,7 +60,7 @@ function takeStep(s: Steps, axis: keyof Steps, alpha: number) {
   return step;
 }
 
-export function CameraRig({ meta, p1961, paused = false }: CameraRigProps) {
+export function CameraRig({ meta, p1961, paused = false, isMobile = false }: CameraRigProps) {
   const reduced = useReducedMotion();
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const isPaused = useRef(paused);
@@ -71,6 +74,7 @@ export function CameraRig({ meta, p1961, paused = false }: CameraRigProps) {
   const selectedPlot = useAppStore((s) => s.selectedPlot);
   const frontage = useStreetFrontage(isStreetPreset(cameraPreset) ? p1961 : null);
   const balconyAptId = useAppStore(s => s.cameraPreset.startsWith('balcony') ? s.selectedAptId : null);
+  const gyro = useDeviceOrientation(controlsRef, !paused && !reduced && cameraPreset.startsWith('balcony'), cameraPreset, cameraSeq);
   const sectionZ = useAppStore((s) => s.sectionZ);
   const setCompassDeg = useAppStore((s) => s.setCompassDeg);
   const terrainMode = useAppStore(s => s.terrainMode);
@@ -351,6 +355,22 @@ export function CameraRig({ meta, p1961, paused = false }: CameraRigProps) {
 
   // Responsive Keyboard Controls (uses e.code so WASD/QE work even when typing in Hebrew layout!)
   useEffect(() => {
+    const blocked = (s: ReturnType<typeof useAppStore.getState>) => s.chooserOpen || s.provenanceOpen || s.cameraPreset.startsWith('balcony');
+    const spacePan = !isMobile && !paused ? installSpacePan(() => controlsRef.current,
+      () => keysDown.current.has('Space') && !blocked(useAppStore.getState()) &&
+        !document.activeElement?.closest(SPACE_CONTROLS) && !document.querySelector('dialog[open],[aria-modal="true"]'),
+      () => { altitudePresses.current.delete('Space'); }) : null;
+    const cancelSpace = () => {
+      spacePan?.cancel();
+      keysDown.current.delete('Space');
+      altitudePresses.current.delete('Space');
+    };
+    const unsubscribe = useAppStore.subscribe((next, prev) => {
+      if (blocked(next) && !blocked(prev)) cancelSpace();
+    });
+    const onFocus = (e: FocusEvent) => {
+      if (e.target instanceof Element && e.target.closest(`${SPACE_CONTROLS},dialog,[role="dialog"]`)) cancelSpace();
+    };
     const stepFloor = (delta: 1 | -1) => {
       const state = useAppStore.getState();
       const plot = p1961.plots.find((p) => p.plot === state.selectedPlot);
@@ -378,7 +398,7 @@ export function CameraRig({ meta, p1961, paused = false }: CameraRigProps) {
         else if (s.selectedPlot) s.selectPlot(null);
         return;
       }
-      if (s.chooserOpen || s.provenanceOpen || s.nearbyPanelOpen || target?.closest('[role="dialog"],dialog')) return;
+      if (s.chooserOpen || s.provenanceOpen || (s.nearbyPanelOpen && code !== 'Space') || target?.closest('[role="dialog"],dialog')) return;
       const balcony = s.cameraPreset.startsWith('balcony');
       if (code === 'KeyH' || e.key === '?' || (code === 'Slash' && e.shiftKey)) {
         if (!balcony && !e.repeat) { e.preventDefault(); s.setHelpOpen(!s.helpOpen); }
@@ -394,7 +414,7 @@ export function CameraRig({ meta, p1961, paused = false }: CameraRigProps) {
       }
       const direction = ALTITUDE_KEYS[code];
       if (direction) {
-        if (balcony || (code === 'Space' && target?.closest(SPACE_CONTROLS))) return;
+        if (balcony || (code === 'Space' && (target?.closest(SPACE_CONTROLS) || blocked(s)))) return;
         e.preventDefault();
         if (e.repeat || keysDown.current.has(code)) return;
         altitudePresses.current.set(code, { at: performance.now(), direction });
@@ -425,6 +445,7 @@ export function CameraRig({ meta, p1961, paused = false }: CameraRigProps) {
 
     const onKeyUp = (e: KeyboardEvent) => {
       const code = e.code;
+      if (code === 'Space') spacePan?.cancel();
       if (!keysDown.current.delete(code)) return;
       const press = altitudePresses.current.get(code);
       altitudePresses.current.delete(code);
@@ -438,6 +459,7 @@ export function CameraRig({ meta, p1961, paused = false }: CameraRigProps) {
       }
     };
     const onBlur = () => {
+      spacePan?.cancel();
       keysDown.current.clear();
       altitudePresses.current.clear();
       clearSteps(steps.current);
@@ -448,15 +470,19 @@ export function CameraRig({ meta, p1961, paused = false }: CameraRigProps) {
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
+    document.addEventListener('focusin', onFocus);
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
+      document.removeEventListener('focusin', onFocus);
+      unsubscribe();
+      spacePan?.dispose();
       document.removeEventListener('visibilitychange', onVisibilityChange);
       onBlur();
     };
-  }, [p1961]);
+  }, [p1961, isMobile, paused]);
 
   // Cancel scripted camera flyover as soon as user drags/scrolls manually
   useEffect(() => {
@@ -598,6 +624,7 @@ export function CameraRig({ meta, p1961, paused = false }: CameraRigProps) {
     }
 
     // Damping, cursor zoom and polar limits can all change the final eye.
+    if (isBalcony && !reduced && !state.pendingSharedPose) gyro.update(camera, ctrl.target, dt);
     ctrl.update();
     if (!isBalcony) {
       const deltaY = lift * ALTITUDE_SPEED_MPS * fast * dt + takeStep(s, 'lift', ease) + downhill;
