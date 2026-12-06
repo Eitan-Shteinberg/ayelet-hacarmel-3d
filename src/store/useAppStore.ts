@@ -20,6 +20,7 @@ import type {
 import type { ActiveTerrainSunStudy } from '../lib/terrainHorizon';
 import { isBookmarked, resolveComparisonSlot, type ComparisonLetter, type ComparisonSlots, type ComparisonTrip } from '../lib/balconyComparison';
 import { DEFAULT_LAYERS, decodeUrlState, inferProjectForPlot } from '../lib/geo';
+import { constrainedConnection, prefersReducedMotion } from '../lib/devicePreferences';
 import type { CameraPose } from '../lib/cameraPose';
 import { nearbyViewAllowed, type NearbyFilter } from '../lib/nearby';
 import { isNavigationAction, isStreetPreset, presetForSelection, presetPace } from '../lib/navigation';
@@ -56,6 +57,7 @@ interface AppState {
   visualStyle: VisualStyle;
   planMode: PlanMode;
   satelliteOverlay: boolean;
+  aerialPreference: 'auto' | 'on' | 'off';
   aerialStatus: 'loading' | 'ready' | 'fallback';
   aerialVisible: boolean;
   setAerialStatus: (status: AppState['aerialStatus'], visible: boolean) => void;
@@ -220,7 +222,8 @@ export const useAppStore = create<AppState>((set) => ({
   terrainMode: initialUrl.terrain ?? 'proposed',
   visualStyle: initialUrl.style ?? 'concept',
   planMode: initialUrl.plan ?? 'base_2019',
-  satelliteOverlay: initialUrl.satelliteOverlay ?? true,
+  satelliteOverlay: initialUrl.satelliteOverlay ?? !constrainedConnection(),
+  aerialPreference: initialUrl.satelliteOverlay === undefined ? 'auto' : initialUrl.satelliteOverlay ? 'on' : 'off',
   aerialStatus: 'loading',
   aerialVisible: false,
   setAerialStatus: (aerialStatus, aerialVisible) => set({ aerialStatus, aerialVisible }),
@@ -355,8 +358,10 @@ export const useAppStore = create<AppState>((set) => ({
       cameraPreset: s.cameraPreset.startsWith('balcony') ? 'west_uphill' : s.cameraPreset,
       cameraSeq: s.cameraPreset.startsWith('balcony') ? s.cameraSeq + 1 : s.cameraSeq,
     })),
-  setSatelliteOverlay: (satelliteOverlay) => set(s => satelliteOverlay === s.satelliteOverlay ? s :
-    { satelliteOverlay, aerialStatus: 'loading', aerialVisible: false }),
+  setSatelliteOverlay: satelliteOverlay => set(s => ({
+    satelliteOverlay, aerialPreference:satelliteOverlay ? 'on' : 'off',
+    ...(s.satelliteOverlay !== satelliteOverlay && {aerialStatus:'loading', aerialVisible:false}),
+  })),
   toggleLayer: (key) =>
     set((s) => ({ layers: { ...s.layers, [key]: !s.layers[key] }, ...emptySightline })),
   setSeason: (season) => set(s => {
@@ -371,6 +376,7 @@ export const useAppStore = create<AppState>((set) => ({
     ...((mood === 'sunset' || mood === 'dusk') && dismissNearby) })),
   toggleSunsetPlayback: () => set(s => {
     if (s.sunsetPlayback === 'playing') return { sunsetPlayback: 'paused' };
+    if (prefersReducedMotion()) return s;
     const { actualSunset } = getSeasonSolarPresets(s.season);
     return { sunsetPlayback: 'playing', ...dismissNearby, sunHour: s.sunsetPlayback === 'paused' ? s.sunHour : actualSunset-1.5 };
   }),

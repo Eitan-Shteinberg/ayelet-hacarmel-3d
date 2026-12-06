@@ -12,6 +12,7 @@ import { horizontalSpeed, isNavigationAction, isStreetPreset, NAV_BINDINGS, NAV_
 import { streetPose, useStreetFrontage } from '../lib/streetFrontage';
 import { WalkSurface } from '../lib/walkSurface';
 import { useOccluderRoots } from './Occluders';
+import { useReducedMotion } from '../lib/devicePreferences';
 import { applyCameraPose, registerCameraPose } from '../lib/cameraPose';
 
 interface CameraRigProps {
@@ -57,6 +58,7 @@ function takeStep(s: Steps, axis: keyof Steps, alpha: number) {
 }
 
 export function CameraRig({ meta, p1961, paused = false }: CameraRigProps) {
+  const reduced = useReducedMotion();
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const isPaused = useRef(paused);
   useLayoutEffect(() => { isPaused.current=paused; },[paused]);
@@ -125,7 +127,7 @@ export function CameraRig({ meta, p1961, paused = false }: CameraRigProps) {
     desiredTarget.current.set(...target);
     clearSteps(steps.current);
     const ctrl = controlsRef.current;
-    if (immediate && ctrl) {
+    if ((immediate || reduced) && ctrl) {
       const free = !cameraPreset.startsWith('balcony');
       if (!free) flushOrbitDamping(ctrl);
       camera.position.copy(desiredPos.current);
@@ -510,7 +512,7 @@ export function CameraRig({ meta, p1961, paused = false }: CameraRigProps) {
       SAFE_POS.copy(desiredPos.current);
       SAFE_TARGET.copy(desiredTarget.current);
       if (!isBalcony) constrainFreeCamera(terrain, SAFE_POS, SAFE_TARGET, 0, isSection, nearRadius);
-      const alpha = 1 - Math.exp(-dt * 7.5);
+      const alpha = reduced ? 1 : 1 - Math.exp(-dt * 7.5);
       camera.position.lerp(SAFE_POS, alpha);
       ctrl.target.lerp(SAFE_TARGET, alpha);
       if (
@@ -526,7 +528,7 @@ export function CameraRig({ meta, p1961, paused = false }: CameraRigProps) {
     }
 
     // Pad and physical keys share the same horizontal heading, orbit and final clearance guard.
-    const ease = 1 - Math.exp(-9 * dt);
+    const ease = reduced ? 1 : 1 - Math.exp(-9 * dt);
     let cruising = false;
     const walking = !isBalcony && state.travelPace === 'walk' && !animating.current && !lift && !s.lift;
     let downhill = walking ? walkSurface.descent(terrain, camera.position, ctrl.target, nearRadius, dt, false) : 0;
@@ -626,7 +628,7 @@ export function CameraRig({ meta, p1961, paused = false }: CameraRigProps) {
       enabled={!paused}
       makeDefault
       target={[15, 98, 75]}
-      enableDamping
+      enableDamping={!reduced}
       dampingFactor={0.09}
       screenSpacePanning={false}
       zoomToCursor={!isBalcony}

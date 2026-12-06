@@ -5,6 +5,7 @@ import { useAppStore } from '../store/useAppStore';
 import { computeSolarPosition, formatHour, getSeasonSolarPresets, selectedMood, type LightingMood } from '../lib/solar';
 import { t } from '../i18n/translations';
 import { TerrainSunControls } from './TerrainSunControls';
+import { useReducedMotion } from '../lib/devicePreferences';
 
 const MOODS = [
   { id: 'morning', label: 'moodMorning', icon: Sunrise },
@@ -15,6 +16,7 @@ const MOODS = [
 
 /** Compact is the balcony split control: tap the sun directly, or open all lighting options. */
 export function LightingPill({ compact = false }: { compact?: boolean }) {
+  const reduced = useReducedMotion();
   const lang = useAppStore(s => s.lang), season = useAppStore(s => s.season);
   const hour = useAppStore(s => s.sunHour), playback = useAppStore(s => s.sunsetPlayback);
   const setMood = useAppStore(s => s.setLightingMood), togglePlayback = useAppStore(s => s.toggleSunsetPlayback);
@@ -106,11 +108,12 @@ export function LightingPill({ compact = false }: { compact?: boolean }) {
       </div>
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] text-slate-300">{t(lang, 'localSunset')} <bdi dir="ltr">{formatHour(presets.actualSunset)}</bdi></span>
-        <button type="button" onClick={togglePlayback} className="lighting-play" aria-pressed={playback === 'playing'}>
+        <button type="button" disabled={reduced} onClick={togglePlayback} className="lighting-play" aria-pressed={playback === 'playing'}>
           {playback === 'playing' ? <Pause size={14} /> : <Play size={14}/>}
           {t(lang, playback === 'playing' ? 'pauseSunset' : playback === 'paused' ? 'resumeSunset' : 'playSunset')}
         </button>
       </div>
+      {reduced && <p className="text-[11px] text-slate-300">{lang === 'he' ? 'תנועה מופחתת פעילה. בחרו זמן קבוע במקום הנפשת שקיעה.' : 'Reduced motion is on. Choose a lighting preset instead of playing the sunset.'}</p>}
       <TerrainSunControls sun={sun} />
     </div>, document.body)}
   </div>;

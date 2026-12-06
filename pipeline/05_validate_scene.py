@@ -23,10 +23,12 @@ from roads import ROUNDABOUTS_LOCAL, CURB, APPROACH_BEARINGS, road_surfaces
 from vegetation import validate_vegetation
 from context_checks import validate_context
 from city_sightline_audit import validate_blocker_audit
+from building_truth import read_evidence, validate_building_truth
 from infrastructure import validate_infrastructure
 from wayfinding import validate_wayfinding
 from terrain_checks import print_report as print_terrain_report, validate_terrain
 from crest_checks import validate_crest
+from elevation_audit import validate_elevation
 from garage_checks import check_garage
 from garage_geometry import physical_parts, wall_footprint
 from garage_routes import apartment_neighbors, audit_cells, fixture_mask, plan_masks
@@ -48,6 +50,7 @@ def main() -> int:
     gltf = json.loads(binary[20:20+struct.unpack_from("<I", binary, 12)[0]])
     polygons = gltf["scenes"][gltf["scene"]]["extras"]["complex_buildings"]
     buildings = [*osm, *polygons]
+    errors.extend(validate_building_truth(city, buildings, meta["permit_registry"], read_evidence()))
     errors.extend(validate_blocker_audit(OUT_DATA, meta, {"1960": p1960, "1961": p1961},
                                         osm, ROOT / "pipeline" / "raw" / "water-mask.tif"))
     if (len(osm) != city["box_instances"] or len(polygons) != city["exact_footprints"]
@@ -225,6 +228,7 @@ def main() -> int:
     print_terrain_report(terrain_checks)
     errors.extend(terrain_checks["errors"])
     errors.extend(validate_crest(OUT_DATA, meta, ROOT / "pipeline" / "work"))
+    errors.extend(validate_elevation(OUT_DATA, meta["terrain"], ROOT / "pipeline" / "work"))
     if terrain_checks.get("marine"):
         print("Mediterranean seabed and shoreline:", terrain_checks["marine"])
 
@@ -346,7 +350,8 @@ def main() -> int:
     references = [reference_dir/name for name in ("choresh-2.webp", "nahal-galim.webp", "CREDITS.txt")]
     if not all(p.is_file() for p in references):
         errors.append("Missing offline reference photo or license credits")
-    reference_bytes = sum(len(gzip.compress(p.read_bytes(), compresslevel=6)) for p in references if p.is_file())
+    reference_bytes = sum(len(gzip.compress(p.read_bytes(), compresslevel=6))
+                          for p in reference_dir.rglob("*") if p.is_file())
     combined_bytes = round(total_gz_kb * 1024) + reference_bytes
     print(f"  Optional photographic references: {reference_bytes:,} gzip bytes; scene + references: {combined_bytes:,} bytes")
     if combined_bytes > 5_200_000:

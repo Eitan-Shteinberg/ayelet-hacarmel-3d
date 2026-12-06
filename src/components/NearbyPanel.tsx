@@ -1,16 +1,17 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import type { Language, Plot1961 } from '../types';
-import { distanceText, externalDirections, nameOf, nearbyOrigin, nearbyViewAllowed, placeFilters, searchNearby, straightLineMetres, type NearbyFilter } from '../lib/nearby';
-import type { NearbyLoadState } from '../lib/useNearbyDirectory';
+import { distanceText, nameOf, nearbyOrigin, nearbyViewAllowed, placeFilters, routeEligible, searchNearby, straightLineMetres, type NearbyFilter, type RouteMode } from '../lib/nearby';
+import { useNearbyRoutes, type NearbyLoadState } from '../lib/useNearbyDirectory';
 import { useAppStore } from '../store/useAppStore';
 import { RegionalInsetMap } from './RegionalInsetMap';
 import type { BoundsEN } from '../lib/geo';
 import './nearby.css';
 
+const RouteReadout = lazy(() => import('./NearbyRouteReadout'));
 const categories: Record<NearbyFilter, Record<Language,string>> = {
   all:{en:'All',he:'הכול'}, street:{en:'Streets',he:'רחובות'}, landmark:{en:'Landmarks',he:'מקומות'},
-  entrance:{en:'City entrances',he:'כניסות לעיר'}, destination:{en:'Regional destinations',he:'יעדים באזור'},
+  entrance:{en:'Road junctions',he:'צומתי כבישים'}, destination:{en:'Regional destinations',he:'יעדים באזור'},
 };
 
 interface Props { state: NearbyLoadState; retry: () => void; plot: Plot1961 | null; crest?: BoundsEN; isMobile: boolean }
@@ -28,6 +29,12 @@ export function NearbyPanel({ state, retry, plot, crest, isMobile }: Props) {
   const search = useRef<HTMLInputElement>(null);
   const restore = useRef(false), formerFocus = useRef<HTMLElement | null>(null);
   const visible = allowed && open;
+  const directory = state.status === 'ready' ? state.directory : null;
+  const selected = directory?.places.find(p => p.id === selectedId) ?? directory?.planned_streets.find(p => p.id === selectedId) ?? null;
+  const eligible = selected && routeEligible(selected) ? selected : null;
+  const [mode,setMode] = useState<RouteMode>('drive');
+  const journeys = useNearbyRoutes(directory,visible && !!eligible);
+  const chosen = eligible && journeys.data?.routes[eligible.id]?.[mode];
   const dismiss = () => { restore.current = true; actions().closeNearby(); };
   useLayoutEffect(() => {
     if (visible && selectedId && placeButton.current) detail.current?.focus();
@@ -60,14 +67,10 @@ export function NearbyPanel({ state, retry, plot, crest, isMobile }: Props) {
     return () => window.removeEventListener('keydown',escape,true);
   }, [allowed, open, visible]);
   if (!visible) return null;
-  const directory = state.status === 'ready' ? state.directory : null;
   const origin = directory && nearbyOrigin(directory,plot,lang);
   const places = directory ? [...directory.places,...directory.planned_streets] : [];
   const matches = searchNearby(places,filter,query);
-  const selected = places.find(p => p.id === selectedId) ?? null;
   const subtitle = selected && (he ? selected.subtitle_he : selected.subtitle_en);
-  const directions = directory && selected?.status === 'existing' && !selected.orientation_only
-    ? externalDirections(directory.departure,selected) : null;
   return <aside id="nearby-panel" role="dialog" aria-labelledby="nearby-title" dir={he ? 'rtl' : 'ltr'}
     data-nearby-panel="" data-mobile={isMobile} className="nearby-panel glass-panel"
     onKeyDown={event => event.stopPropagation()}>
@@ -84,7 +87,11 @@ export function NearbyPanel({ state, retry, plot, crest, isMobile }: Props) {
           <button type="button" className="nearby-back" onClick={retry}>{he ? 'ניסיון נוסף' : 'Retry labels'}</button>
         </p>}
         <RegionalInsetMap directory={directory} bounds={directory.regional_bounds_local} crest={crest}
-          coast={directory.coastline} origin={origin} selected={selected} lang={lang}/>
+          coast={directory.coastline} origin={origin} selected={selected} lang={lang}
+          route={chosen && typeof chosen !== 'string' ? chosen : null} mode={mode}/>
+        <button type="button" className="nearby-back" onClick={event => {
+          placeButton.current = event.currentTarget; actions().setSelectedPlace('street-route-4');
+        }}>{he ? 'גישה לכביש 4' : 'Route 4 access'}</button>
         <div className="nearby-search">
           <label htmlFor="nearby-search">{he ? 'חיפוש שמות בעברית או באנגלית' : 'Find a place in English or Hebrew'}</label>
           <div><input id="nearby-search" type="search" dir="auto" ref={search} value={query} maxLength={100}
@@ -114,12 +121,14 @@ export function NearbyPanel({ state, retry, plot, crest, isMobile }: Props) {
             restore.current = isMobile;
             actions().showNearbyOnMap([selected.pos_local[0],selected.y_asl_m,-selected.pos_local[1]], isMobile);
           }}>{he ? 'הצג במפה' : 'Show on map'}</button>}
-          {directions && <div className="nearby-directions">
-            <p>{he ? 'ניווט מנקודת ייחוס בכביש קיים: ' : 'Directions from an existing public road: '}
-              <a href={directory.departure.source_url} target="_blank" rel="noreferrer"><bdi>{nameOf(directory.departure,lang)}</bdi></a></p>
-            <a href={directions.google} target="_blank" rel="noreferrer">Google Maps ↗</a>
-            <a href={directions.waze} target="_blank" rel="noreferrer">Waze ↗</a>
-          </div>}
+          {eligible ? (journeys.data ? <Suspense fallback={<p role="status">{he ? 'טוען מסלול…' : 'Loading journey…'}</p>}>
+            <RouteReadout directory={directory} data={journeys.data} place={eligible} lang={lang} mode={mode} setMode={setMode}/>
+          </Suspense> : journeys.error ? <p role="status">{he ? 'לא ניתן לטעון את המסלולים.' : 'Mapped journeys could not load.'}
+            <button type="button" className="nearby-back" onClick={journeys.retry}>{he ? 'טעינת המסלולים מחדש' : 'Retry journeys'}</button></p>
+            : <p role="status">{he ? 'טוען מסלולים…' : 'Loading mapped journeys…'}</p>)
+            : <p>{selected.status === 'planned'
+              ? (he ? 'רחוב מתוכנן, לא חלק מרשת הדרכים הקיימת.' : 'Planned street, not part of the existing public network.')
+              : (he ? 'נקודה להתמצאות בלבד; לא מוצג מסלול גישה.' : 'Orientation only; no access route is provided.')}</p>}
           {selected.source_url ? <a href={selected.source_url} target="_blank" rel="noreferrer">{selected.source} ↗</a> : <span>{selected.source}</span>}
           {' · '}{he ? 'נבדק' : 'Checked'} <bdi>{selected.verified_date}</bdi>
           {directory.officialLinks?.[selected.id] && <div><a href={directory.officialLinks[selected.id]} target="_blank" rel="noreferrer">

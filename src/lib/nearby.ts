@@ -85,11 +85,29 @@ export function distanceText(metres: number, lang: Language) {
   return `≈${(metres/1000).toFixed(1)} ${lang === 'he' ? 'ק״מ' : 'km'}`;
 }
 
-export function externalDirections(from: NearbyReference, to: ExistingPlace) {
+export type RouteMode = 'drive' | 'walk';
+export type RouteReason = 'disconnected' | 'reference' | 'access' | 'highway';
+export type EndpointRole = 'street' | 'junction' | 'junction-path' | 'junction-road' | 'stop-road' | 'stop-path';
+export interface RouteEndpoint {
+  node: number; way: number; lat: number; lon: number; offset: number; role: EndpointRole; name_en: string; name_he: string;
+}
+export interface MappedRoute {
+  endpoint: RouteEndpoint; metres: number; mesh: number; dsm: number; up: number; down: number; path: LocalEN[];
+}
+export interface RouteDirectory {
+  date: string; directoryDate: string; dsmUrl: string; dsmCredit: string;
+  routes: Record<string, Record<RouteMode, MappedRoute | RouteReason>>;
+}
+export function routeEligible(p: NearbyPlace): p is ExistingPlace {
+  return p.status === 'existing' && !p.orientation_only && (p.kind !== 'landmark' ||
+    ['city-hall','municipal-library','lev-hair','community-center','kedem-hotel','link','victory'].includes(p.id));
+}
+export function externalDirections(from: NearbyReference, to: RouteEndpoint, mode: RouteMode) {
   const google = new URL('https://www.google.com/maps/dir/');
-  google.search = new URLSearchParams({ api: '1', origin: `${from.lat},${from.lon}`, destination: `${to.lat},${to.lon}` }).toString();
+  google.search = new URLSearchParams({ api: '1', origin: `${from.lat},${from.lon}`, destination: `${to.lat},${to.lon}`,
+    travelmode: mode === 'drive' ? 'driving' : 'walking' }).toString();
   // Waze live directions accepts explicit point origins, unlike a navigation deeplink (which uses the device).
   const waze = new URL('https://www.waze.com/live-map/directions');
   waze.search = new URLSearchParams({ from: `ll.${from.lat},${from.lon}`, to: `ll.${to.lat},${to.lon}` }).toString();
-  return { google: google.href, waze: waze.href };
+  return { google: google.href, waze: mode === 'drive' ? waze.href : null };
 }

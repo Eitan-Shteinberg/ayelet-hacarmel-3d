@@ -11,6 +11,21 @@ from shapely.geometry import LineString, MultiPolygon, Polygon, box, mapping
 from shapely.ops import linemerge, polygonize, unary_union
 
 
+def nonstanding(tags):
+    def values(key):
+        return {s.strip().lower() for s in str(tags.get(key, "")).split(";")} - {""}
+
+    stages = {"construction", "under_construction", "proposed", "planned", "ruin", "ruins",
+              "demolished", "removed", "razed", "destroyed", "collapsed"}
+    return (bool(values("building") & (stages | {"no"}))
+            or "construction" in values("landuse") and bool(values("building"))
+            or bool((values("historic") | values("building:condition")) & stages)
+            or any(values(key) - {"no", "false", "0"} for key in
+                   ("ruins", "demolished", "razed", "construction", "proposed", "destroyed",
+                    "construction:building", "proposed:building", "ruins:building",
+                    "demolished:building", "razed:building", "destroyed:building", "removed:building")))
+
+
 def area_kind(tags):
     for key, values in (
         ("leisure", ("park", "garden", "pitch")),
@@ -278,13 +293,17 @@ def local_context(raw, project, origin, dem, overture):
     lines = {i: LineString([nodes[j] for j in way["nodes"]]) for i, way in ways.items()
              if len(way["nodes"]) > 1 and all(j in nodes for j in way["nodes"])}
     buildings, footprints, roads, green, excluded = [], [], [], [], []
+    nonstanding_refs, nonstanding_areas = set(), []
 
     def add_area(oid, tags, geom):
         if not geom.intersects(clip):
             return
         polys = valid_polygons(geom)
         name = tags.get("name:he") or tags.get("name", "")
-        if tags.get("building") not in (None, "no"):
+        if (tags.get("building") or any(k.endswith(":building") for k in tags)) and nonstanding(tags):
+            nonstanding_refs.add(osm_ref(oid))
+            nonstanding_areas.extend(polys)
+        elif tags.get("building") not in (None, "no"):
             for idx, poly in enumerate(polys):
                 if poly.area < 15 or not poly.intersects(clip):
                     continue
@@ -310,7 +329,8 @@ def local_context(raw, project, origin, dem, overture):
     area_members = set()
     for rel in raw["elements"]:
         tags = rel.get("tags", {})
-        if rel["type"] == "relation" and tags.get("type") == "multipolygon" and (tags.get("building") or area_kind(tags)):
+        if rel["type"] == "relation" and tags.get("type") == "multipolygon" and (
+                tags.get("building") or area_kind(tags) or any(k.endswith(":building") for k in tags)):
             geom = area_rel(rel, lines)
             if geom is None:
                 raise ValueError(f"Incomplete thematic OSM multipolygon {rel['id']}")
@@ -319,7 +339,8 @@ def local_context(raw, project, origin, dem, overture):
 
     for i, line in lines.items():
         tags = ways[i].get("tags", {})
-        if i not in area_members and line.is_closed and (tags.get("building") or area_kind(tags)):
+        if i not in area_members and line.is_closed and (
+                tags.get("building") or area_kind(tags) or any(k.endswith(":building") for k in tags)):
             add_area(i, tags, Polygon(line.coords))
         if tags.get("highway") and tags.get("area") != "yes":
             for part in get_parts(line.intersection(clip)):
@@ -331,7 +352,13 @@ def local_context(raw, project, origin, dem, overture):
     ov_clip = box(*overture["source"]["bbox_wsen"])
     ov_local = Polygon(project_local(ov_clip.exterior.coords))
     candidates, skipped = [], Counter()
+    nonstanding_index = STRtree(nonstanding_areas)
     for rec in overture["records"]:
+        refs = {s["record_id"].split("@")[0] for s in rec["sources"] if s.get("dataset") == "OpenStreetMap"
+                and s.get("record_id") and not s.get("property")}
+        if refs & nonstanding_refs or any(nonstanding({"building": rec.get(k) or ""}) for k in ("class", "subtype")):
+            skipped["nonstanding_rows"] += 1
+            continue
         geom = from_wkb(rec["wkb"])
         if rec.get("is_underground"):
             skipped["underground_rows"] += 1
@@ -347,6 +374,10 @@ def local_context(raw, project, origin, dem, overture):
             if not projected_parts:
                 skipped["collapsed_on_cm_grid_components"] += 1
             for sub, poly in enumerate(projected_parts):
+                if any(poly.intersection(nonstanding_areas[i]).area >= .5 * poly.area
+                       for i in nonstanding_index.query(poly, predicate="intersects")):
+                    skipped["nonstanding_overlap_components"] += 1
+                    continue
                 if poly.area < 15:
                     skipped["under_15m2_components"] += 1
                     continue

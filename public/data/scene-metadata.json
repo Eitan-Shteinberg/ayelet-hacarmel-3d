@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-04T22:08:20.823788+00:00",
+  "generated_utc": "2026-12-06T00:26:01.866527+00:00",
   "site": {
     "name_he": "איילת הכרמל, טירת כרמל",
     "name_en": "Ayelet HaCarmel, Tirat Carmel",
@@ -8861,6 +8861,357 @@
           }
         }
       }
+    },
+    "elevation_audit": {
+      "schema": 1,
+      "sign": "model minus reference (metres)",
+      "survey_cv": {
+        "block_m": 50,
+        "folds": 5,
+        "fold_sizes": [
+          386,
+          337,
+          322,
+          351,
+          340
+        ],
+        "supported_fraction": 0.8594,
+        "all": {
+          "n": 1736,
+          "mae_m": 0.852,
+          "rmse_m": 1.728,
+          "median_bias_m": 0.002,
+          "p95_abs_m": 3.771
+        },
+        "supported": {
+          "n": 1492,
+          "mae_m": 0.76,
+          "rmse_m": 1.574,
+          "median_bias_m": -0.002,
+          "p95_abs_m": 3.18
+        },
+        "outside_support": {
+          "n": 244,
+          "mae_m": 1.416,
+          "rmse_m": 2.469,
+          "median_bias_m": 0.026,
+          "p95_abs_m": 6.354
+        },
+        "method": "Each 50 m local ITM block stays in one fold: (floor(e/50)+2*floor(n/50)) mod 5. Refit survey-minus-GLO-30 on four folds; score each spot once. Supported means inside a retained training triangle (longest edge ≤75 m); remaining predictions include the 100 m feather/DEM fallback. Errors cached to 1 mm.",
+        "limits": "Prediction check on the already cleaned, georeferenced sheet labels; not an independent vertical datum check, a new field survey, or the full-data GLB training fit."
+      },
+      "atl08": {
+        "product": "ATL08 V007",
+        "doi": "https://doi.org/10.5067/ATLAS/ATL08.007",
+        "dictionary": "https://nsidc.org/sites/default/files/documents/technical-reference/icesat2_atl08_data_dict_v007.pdf",
+        "bbox_wsen": [
+          34.935,
+          32.72,
+          35.06,
+          32.785
+        ],
+        "accessed_utc": "2026-12-06",
+        "acquisition_window": "2026-01-01T00:00:00Z,2026-12-06T00:00:00Z",
+        "cmr_footprints": 6,
+        "queried_years": [
+          "2026"
+        ],
+        "queried_footprints": 6,
+        "nonempty_passes": 3,
+        "observed_rgts": [
+          228,
+          525,
+          670
+        ],
+        "bbox_segments": 569,
+        "terrain_qc_segments": 222,
+        "on_land_mesh_segments": 59,
+        "geoid_range_m": [
+          20.327,
+          20.997
+        ],
+        "evidence_sha256": "e8fa9d091f3ed562348a41c6b6172c9ef421e3b2abd79cc572dfc4e220dce5b1",
+        "heights": "OpenAltimetry CSV h_te_best_fit is terrain fitted at the nominal 100 m segment midpoint. Lon/lat locate the centermost signal photon. h_canopy is relative 98th-percentile height. H_EGM2008 = h_WGS84 − N; PROJ EPSG:4979→4326+3855, NGA 2.5′ grid; per-segment N cached.",
+        "screening": "Mesh minus H_EGM2008 on exact existing, regional land and crest triangles. Finite ground and 0–3 m h_te_uncertainty (for the segment mean); exclude WorldCover water/no-data and the mapped offshore shelf. Low canopy: h_canopy <2 m; tall canopy: ≥5 m, not a field classification of forest. Pearson r compares canopy height and signed elevation residual. Canopy comparisons require 0–3 m canopy uncertainty. No trimming by residual; not all ATL08 quality flags are present in the CSV.",
+        "surfaces": {
+          "existing": {
+            "all": {
+              "n": 5,
+              "mae_m": 1.734,
+              "rmse_m": 2.306,
+              "median_bias_m": 0.624,
+              "p95_abs_m": 4.069
+            },
+            "low_canopy": {
+              "n": 0,
+              "mae_m": null,
+              "rmse_m": null,
+              "median_bias_m": null,
+              "p95_abs_m": null
+            },
+            "forest": {
+              "n": 4,
+              "mae_m": 1.926,
+              "rmse_m": 2.533,
+              "median_bias_m": 1.304,
+              "p95_abs_m": 4.2
+            },
+            "canopy_pearson": {
+              "n": 5,
+              "r": 0.118
+            },
+            "observed_passes": 1,
+            "rgts": [
+              670
+            ],
+            "before_uncertainty_screen": {
+              "all": {
+                "n": 25,
+                "mae_m": 1.896,
+                "rmse_m": 3.153,
+                "median_bias_m": 0.758,
+                "p95_abs_m": 8.093
+              },
+              "low_canopy": {
+                "n": 0,
+                "mae_m": null,
+                "rmse_m": null,
+                "median_bias_m": null,
+                "p95_abs_m": null
+              },
+              "forest": {
+                "n": 21,
+                "mae_m": 2.11,
+                "rmse_m": 3.423,
+                "median_bias_m": 0.974,
+                "p95_abs_m": 8.969
+              },
+              "canopy_pearson": {
+                "n": 25,
+                "r": 0.606
+              }
+            }
+          },
+          "regional": {
+            "all": {
+              "n": 38,
+              "mae_m": 1.133,
+              "rmse_m": 1.629,
+              "median_bias_m": 0.353,
+              "p95_abs_m": 2.911
+            },
+            "low_canopy": {
+              "n": 2,
+              "mae_m": 0.379,
+              "rmse_m": 0.379,
+              "median_bias_m": 0.01,
+              "p95_abs_m": 0.388
+            },
+            "forest": {
+              "n": 16,
+              "mae_m": 2.066,
+              "rmse_m": 2.406,
+              "median_bias_m": 2.053,
+              "p95_abs_m": 3.794
+            },
+            "canopy_pearson": {
+              "n": 28,
+              "r": 0.305
+            },
+            "observed_passes": 3,
+            "rgts": [
+              228,
+              525,
+              670
+            ],
+            "before_uncertainty_screen": {
+              "all": {
+                "n": 137,
+                "mae_m": 2.1,
+                "rmse_m": 3.172,
+                "median_bias_m": 1.233,
+                "p95_abs_m": 6.089
+              },
+              "low_canopy": {
+                "n": 2,
+                "mae_m": 0.379,
+                "rmse_m": 0.379,
+                "median_bias_m": 0.01,
+                "p95_abs_m": 0.388
+              },
+              "forest": {
+                "n": 101,
+                "mae_m": 2.651,
+                "rmse_m": 3.667,
+                "median_bias_m": 1.881,
+                "p95_abs_m": 6.207
+              },
+              "canopy_pearson": {
+                "n": 125,
+                "r": -0.227
+              }
+            }
+          },
+          "crest": {
+            "all": {
+              "n": 16,
+              "mae_m": 3.78,
+              "rmse_m": 5.007,
+              "median_bias_m": 2.727,
+              "p95_abs_m": 9.294
+            },
+            "low_canopy": {
+              "n": 0,
+              "mae_m": null,
+              "rmse_m": null,
+              "median_bias_m": null,
+              "p95_abs_m": null
+            },
+            "forest": {
+              "n": 14,
+              "mae_m": 4.229,
+              "rmse_m": 5.347,
+              "median_bias_m": 3.261,
+              "p95_abs_m": 9.429
+            },
+            "canopy_pearson": {
+              "n": 16,
+              "r": 0.092
+            },
+            "observed_passes": 1,
+            "rgts": [
+              670
+            ],
+            "before_uncertainty_screen": {
+              "all": {
+                "n": 147,
+                "mae_m": 3.888,
+                "rmse_m": 5.155,
+                "median_bias_m": 2.351,
+                "p95_abs_m": 10.928
+              },
+              "low_canopy": {
+                "n": 0,
+                "mae_m": null,
+                "rmse_m": null,
+                "median_bias_m": null,
+                "p95_abs_m": null
+              },
+              "forest": {
+                "n": 134,
+                "mae_m": 4.09,
+                "rmse_m": 5.336,
+                "median_bias_m": 2.77,
+                "p95_abs_m": 11.095
+              },
+              "canopy_pearson": {
+                "n": 145,
+                "r": 0.507
+              }
+            }
+          }
+        }
+      },
+      "road_controls": {
+        "rows": [
+          {
+            "cell": "501",
+            "section": 3,
+            "x": -47.74,
+            "n": 136.4,
+            "elevation_m": 84.5,
+            "proposed_m": 84.543,
+            "error_m": 0.043
+          },
+          {
+            "cell": "501",
+            "section": 4,
+            "x": -36.57,
+            "n": 54.11,
+            "elevation_m": 89.3,
+            "proposed_m": 89.298,
+            "error_m": -0.002
+          },
+          {
+            "cell": "501",
+            "section": 5,
+            "x": -22.69,
+            "n": -48.38,
+            "elevation_m": 93.6,
+            "proposed_m": 93.58,
+            "error_m": -0.02
+          },
+          {
+            "cell": "502",
+            "section": 3,
+            "x": 30.84,
+            "n": 136.24,
+            "elevation_m": 111.3,
+            "proposed_m": 111.249,
+            "error_m": -0.051
+          },
+          {
+            "cell": "502",
+            "section": 4,
+            "x": 28.01,
+            "n": 51.45,
+            "elevation_m": 105.3,
+            "proposed_m": 105.31,
+            "error_m": 0.01
+          },
+          {
+            "cell": "502",
+            "section": 5,
+            "x": 24.57,
+            "n": -50.09,
+            "elevation_m": 100.8,
+            "proposed_m": 100.809,
+            "error_m": 0.009
+          },
+          {
+            "cell": "502",
+            "section": 6,
+            "x": 3.93,
+            "n": -247.22,
+            "elevation_m": 94.85,
+            "proposed_m": 94.872,
+            "error_m": 0.022
+          }
+        ],
+        "source": "Plan 355-0578310, sections 3–6, road cells 501/502",
+        "url": "https://apps.land.gov.il/IturTabotData/nispachim/haifa/3050783/4_3.pdf",
+        "limits": "Printed design crowns used to construct proposed grading; approximate registered crossing coordinates. A reproduction check, not existing ground truth."
+      },
+      "summit": {
+        "name": "Rom HaCarmel",
+        "lon_lat": [
+          35.049868,
+          32.73073
+        ],
+        "local_en_m": [
+          6774.061,
+          -2431.031
+        ],
+        "mesh_at_point_m": 535.322,
+        "published_asl_m": 546,
+        "difference_m": -10.678,
+        "mesh_highest_m": 542.505,
+        "mesh_highest_en_m": [
+          7150.0,
+          -3160.0
+        ],
+        "coordinate_source": "Requested topographic comparison point; not a surveyed benchmark",
+        "elevation_source": "Encyclopaedia Britannica, Mount Carmel (highest point NW of Isfiya)",
+        "elevation_url": "https://www.britannica.com/place/Mount-Carmel-mountain-ridge-Israel",
+        "limits": "Named point and rounded published ASL, not a survey benchmark with a known datum or a measurement of the highest vertex anywhere in the mesh."
+      },
+      "interpretation": "A separate lidar instrument samples narrow, repeatedly visited tracks, not a representative area. Footprint, slope, vegetation/buildings, acquisition epoch and unverified survey-to-EGM2008 datum differences confound offsets. ATL08 ground finding also uses a priori DEM information. Neither a signed track median nor a canopy correlation establishes a scene-wide bias or justifies a mesh correction.",
+      "official_reference": {
+        "mapi_url": "https://www.gov.il/he/departments/units/products_online_catalog_mapi/govil-landing-page",
+        "govmap_url": "https://api.govmap.gov.il/docs/standalone/get-layer-features-by-location",
+        "ilum_url": "https://www.gov.il/he/pages/undulation-model",
+        "limits": "Survey of Israel (MAPI) lists elevation models in its products catalog. Its ILUM national undulation model is not EGM2008. GovMap documents map/layer queries; the reviewed GovMap request was denied and the MAPI GPS XML request returned an error page. No licensed site DTM or identified benchmark heights/datum were obtained here. No portal pixels, official raster or assumed local datum correction used."
+      }
     }
   },
   "georeferencing": {
@@ -8902,7 +9253,7 @@
     "buildings-planned-other.glb": 2147.5,
     "buildings-public.glb": 98.4,
     "retaining-walls.glb": 214.0,
-    "osm-complex.glb": 1093.8
+    "osm-complex.glb": 1079.6
   },
   "permit_registry": [
     {
@@ -8916,8 +9267,8 @@
       "projected_sheves_units": 107,
       "floors_above_ground": "עד 8 (תב״ע)",
       "floors_above_ground_en": "Up to 8 (Taba)",
-      "status_he": "הוגשה בקשה (טרם הוסמך בתקן 5281)",
-      "status_en": "Application filed (not yet SI 5281 certified)",
+      "status_he": "הוגשה בקשה; לא זוהה במאגר העירוני רישום ת״י 5281 התואם למגרשים אלה.",
+      "status_en": "Application filed; no municipal SI 5281 row identified for these plots.",
       "updated": "02/12/2026",
       "source_url": "https://www.dira.moch.gov.il/71087/1961/ProjectInfo",
       "confidence": "registry_record"
@@ -8929,14 +9280,22 @@
       "developer_he": "ספייס בניה וייזמות (לאטי)",
       "developer_en": "Space Construction / Lati Group",
       "base_units": 160,
+      "si5281_pid": 5745,
+      "reported_floors": 9,
       "reported_units": 190,
+      "reported_area_sqm": 42434,
+      "filing_stage": "שלב מקדמי",
+      "certificate_date": "01/12/2024",
+      "energy_rating": "B",
+      "updated": "16/02/2025",
+      "building_updated": "24/03/2025",
+      "designation_updated": "16/02/2026",
+      "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22project_id%22%3A5745%7D",
       "projected_sheves_units": 190,
       "floors_above_ground": "9 קומות (42,434 מ״ר)",
       "floors_above_ground_en": "9 floors (42,434 m²)",
-      "status_he": "החלטת ועדה + תקן 5281 שלב מקדמי (+18.8% שבס)",
-      "status_en": "Committee decision + SI 5281 Prelim Cert (+18.8% Sheves)",
-      "updated": "16/02/2026",
-      "source_url": "https://data.gov.il/dataset/greenbuildings",
+      "status_he": "ת״י 5281 שלב מקדמי למגרשים 29–37 במצטבר. הרישום אינו היתר או אישור להשלמת הבנייה.",
+      "status_en": "SI 5281 preliminary certificate, aggregate for plots 29–37. Not a permit or completion record.",
       "confidence": "registry_record"
     },
     {
@@ -8946,17 +9305,22 @@
       "developer_he": "שי־חי יזמות והשקעות",
       "developer_en": "Shay-Hai Development",
       "base_units": null,
+      "si5281_pid": 8391,
+      "reported_floors": 8,
       "reported_units": 70,
+      "reported_area_sqm": 14437.61,
+      "filing_stage": "שלב א",
+      "certificate_date": "01/09/2026",
+      "energy_rating": "A",
+      "updated": "19/11/2026",
+      "building_updated": "02/09/2026",
+      "designation_updated": "02/09/2026",
+      "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22project_id%22%3A8391%7D",
       "projected_sheves_units": null,
       "floors_above_ground": "8 קומות (14,438 מ״ר)",
       "floors_above_ground_en": "8 floors (14,438 m²)",
-      "si5281_pid": 8391,
-      "reported_area_sqm": 14438,
-      "reported_floors": 8,
       "status_he": "ת״י 5281 שלב א׳, דירוג A. נתוני הרישום במצטבר; לא היתר. רשימת המגרשים ברישום קטועה, והחלוקה במודל להמחשה.",
       "status_en": "SI 5281 Stage A, energy A. Aggregate record, not a permit. Registry plot list truncated; modeled plot allocation illustrative.",
-      "updated": "19/11/2026",
-      "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22project_id%22%3A8391%7D",
       "lottery_source_url": "https://dira.moch.gov.il/73697/2421/ProjectInfo",
       "confidence": "registry_record"
     },
@@ -10473,21 +10837,22 @@
         "under_15m2_components": 42
       }
     },
-    "input_footprints": 2814,
-    "box_instances": 2369,
-    "exact_footprints": 437,
+    "input_footprints": 2804,
+    "box_instances": 2367,
+    "exact_footprints": 434,
     "rendered_height_sources": {
-      "class_prior": 2751,
+      "class_prior": 2746,
       "glo30_residual": 23,
-      "osm_levels": 29,
-      "osm_height": 3
+      "osm_levels": 27,
+      "osm_height": 3,
+      "si5281_floors": 2
     },
     "rendered_footprint_sources": {
-      "osm": 1882,
-      "overture": 924
+      "osm": 1881,
+      "overture": 920
     },
     "scene_exclusions": {
-      "protected_plan": 8
+      "protected_plan": 3
     },
     "tall_height_audit_at_least_35m": [
       {
@@ -10586,8 +10951,8 @@
     ],
     "tall_height_caveat": "Tagged height is not a survey; floors use an assumed 3.1 m per storey. An Overture record sourced from the same OSM feature is not independent confirmation.",
     "illustrative_roof_styles": {
-      "flat": 1903,
-      "solar": 557,
+      "flat": 1900,
+      "solar": 555,
       "terracotta": 346
     },
     "mapped_roof_shape_counts": {
@@ -10611,6 +10976,129 @@
       "small_footprint": 1528,
       "one_sided_ground": 57,
       "slope_or_rough_ground": 37
+    },
+    "building_truth": {
+      "acquired_utc": "2026-12-06T00:19:47+00:00",
+      "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22municipality_name%22%3A%22%D7%98%D7%99%D7%A8%D7%AA%20%D7%9B%D7%A8%D7%9E%D7%9C%22%7D",
+      "address_layer_url": "https://services9.arcgis.com/YHLZihrmjYRMHnll/arcgis/rest/services/כתובות/FeatureServer/0",
+      "row_count": 34,
+      "stage_counts": {
+        "שלב ב": 6,
+        "שלב א": 10,
+        "התקשרות": 8,
+        "שלב מקדמי": 6,
+        "unreported": 4
+      },
+      "completed": [
+        {
+          "project_id": 1307,
+          "building_id": 1142,
+          "floors": 11,
+          "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22building_id%22%3A1142%7D",
+          "decision": "no_exact_address"
+        },
+        {
+          "project_id": 1307,
+          "building_id": 1143,
+          "floors": 11,
+          "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22building_id%22%3A1143%7D",
+          "decision": "no_exact_address"
+        },
+        {
+          "project_id": 1341,
+          "building_id": 1191,
+          "floors": 9,
+          "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22building_id%22%3A1191%7D",
+          "edge_distance_m": 1.0,
+          "floor_area_ratio": 0.62,
+          "osm_url": "https://www.openstreetmap.org/way/744303065",
+          "address_objectid": 705129,
+          "osm_id": 744303065,
+          "mapped_levels": "9",
+          "decision": "corroborated_floors"
+        },
+        {
+          "project_id": 1342,
+          "building_id": 1192,
+          "floors": 9,
+          "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22building_id%22%3A1192%7D",
+          "edge_distance_m": 1.0,
+          "floor_area_ratio": 0.64,
+          "osm_url": "https://www.openstreetmap.org/way/744303046",
+          "address_objectid": 705128,
+          "osm_id": 744303046,
+          "mapped_levels": "9",
+          "decision": "corroborated_floors"
+        },
+        {
+          "project_id": 1343,
+          "building_id": 1193,
+          "floors": 9,
+          "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22building_id%22%3A1193%7D",
+          "decision": "no_exact_address"
+        },
+        {
+          "project_id": 2746,
+          "building_id": 3277,
+          "floors": 14,
+          "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22building_id%22%3A3277%7D",
+          "decision": "outside_footprint_tolerance"
+        }
+      ],
+      "m_per_floor": 3.1,
+      "addressed_stage_a": [
+        {
+          "street": "שדרות אריאל שרון",
+          "number": "א",
+          "floors": 3,
+          "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22building_id%22%3A130%7D"
+        },
+        {
+          "street": "שדרות אריאל שרון",
+          "number": "ב",
+          "floors": 4,
+          "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22building_id%22%3A131%7D"
+        },
+        {
+          "street": "זבוטינסקי",
+          "number": "59",
+          "floors": 17,
+          "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22building_id%22%3A241291%7D"
+        }
+      ],
+      "osm": {
+        "checked_utc": "2026-12-06T00:20:01+00:00",
+        "url": "https://api.openstreetmap.org/api/0.6/map.json?bbox=34.938,32.733,34.99,32.772",
+        "license": "ODbL-1.0",
+        "attribution": "© OpenStreetMap contributors",
+        "attribution_url": "https://www.openstreetmap.org/copyright",
+        "building_count": 2133,
+        "height_count": 3,
+        "levels_count": 32,
+        "roof_shape_count": 0,
+        "construction_areas": 9,
+        "entrance_tag_count": 0,
+        "withheld": {
+          "construction_area": 10
+        },
+        "retained_ref_check_before_scene_filter": {
+          "confirmed_osm_ref": 2132
+        },
+        "numeric_comparison_before_si5281": {
+          "confirmed": 32
+        }
+      },
+      "plan": {
+        "url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050783.pdf",
+        "pages": [
+          6,
+          12,
+          13,
+          14,
+          24
+        ],
+        "scope": "Residential B/C, §§4.1–4.2: 0.00 is the lowest dwelling floor. A pedestrian approach is to be planned, not an observed entrance. Tile cladding covers 50% of roof plan area or an approved equivalent; flat portions may be paved, gravel or green. No as-built roof pitch, material or doorway follows. Appendices 01–03 are guiding, not completed-building evidence."
+      }
     },
     "top_sightline_blockers": [
       {
@@ -12808,8 +13296,8 @@
       "confidence": "statutory_verified",
       "source": "Takanon 355-0578310 (approved Dec 2019, Table 5.0 pp. 21-22, §4.1-4.5, §6.1)",
       "url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050783.pdf",
-      "notes_en": "Exact dwelling counts (90 in 1961), 20% small apartments (55-80m²), >=60% uncovered terraces, 50% pitched/vaulted roof, entrance 0.00 = lowest dwelling.",
-      "notes_he": "מספרי יח״ד מחייבים (90 ב־1961), 20% דירות קטנות (55–80 מ״ר), 60%+ מרפסות גג מדורגות, מפלס 0.00 = רצפת הדירה הנמוכה."
+      "notes_en": "90 dwellings in 1961, 20% small (55–80 m²), ≥60% with uncovered roof terraces. Residential B/C: 50% tile cladding or an approved equivalent, not a surveyed pitch. Entry datum 0.00 is the lowest dwelling floor, not a mapped doorway.",
+      "notes_he": "90 יח״ד ב־1961, 20% דירות קטנות (55–80 מ״ר), לפחות 60% עם מרפסת גג לא מקורה. במגורים ב׳/ג׳: חיפוי רעפים ב־50% משטח הגג או שווה ערך מאושר, לא שיפוע מדוד. 0.00 = רצפת הדירה הנמוכה, לא מיקום דלת."
     },
     {
       "layer_he": "טופוגרפיה מפורטת באתר (1,736 נקודות מדידה + חתכי כבישים)",
@@ -12867,8 +13355,8 @@
       "confidence": "scenario_estimate",
       "source": "© OpenStreetMap contributors; Overture Maps Foundation, Buildings 2026-11-18.0, including Microsoft Global ML Building Footprints (ODbL 1.0); Copernicus DEM GLO-30",
       "url": "https://docs.overturemaps.org/attribution/#buildings",
-      "notes_en": "2369 rectangular + 437 exact footprints. Overture ROI: 2856 features, 3 with a height and 32 with a floor count (can overlap). Building classes: 44; roof shapes: 0. Building parts in ROI: 0. Full-ROI OSM: 32 tagged records share their OSM version with Overture; these are not independent measurements. Heights: 3 OSM height tags; 29 OSM floor counts × 3.1 m; 0 Overture heights, 0 Overture floor estimates; 23 low-slope GLO-30 roof-to-nearby-ground estimates (not surveyed ground); 2751 type/area defaults. Façades, clay roofs, parapets and solar collectors are illustrative; all stay within the modeled roof height.",
-      "notes_he": "2369 מעטפות מלבניות ועוד 437 תכסיות בצורתן הממופה. בחלון Overture התקבלו 2856 מבנים, ל־3 ערך גובה ול־32 מספר קומות (ייתכן ששניהם זמינים). סוג מבנה צוין ב־44 רשומות; מספר צורות הגג שצוינו: 0. מספר חלקי המבנים בחלון: 0. בחלון OSM המלא, 32 רשומות מתויגות הן אותה גרסת OSM שמופיעה ב־Overture, ולא מדידות בלתי תלויות. גבהים: 3 לפי תג גובה ב־OSM; 29 לפי מספר קומות ב־OSM כפול 3.1 מ׳; 0 לפי גובה ב־Overture, 0 לפי מספר קומות ב־Overture; 23 לפי הפרש גובה ב־GLO-30 ביחס לקרקע סמוכה בשיפוע נמוך (לא מדידה); 2751 לפי סוג וגודל המבנה בלבד. החזיתות, גגות הרעפים, המעקות וקולטי השמש להמחשה ואינם חורגים מגובה הגג במודל."
+      "notes_en": "2367 rectangular + 434 exact footprints. Overture ROI: 2856 features, 3 with a height and 32 with a floor count (can overlap). Building classes: 44; roof shapes: 0. Building parts in ROI: 0. Full-ROI OSM: 32 tagged records share their OSM version with Overture; these are not independent measurements. Heights: 3 OSM height tags; 27 OSM floor counts × 3.1 m; 2 matched SI 5281 floor-count estimates; 0 Overture heights, 0 Overture floor estimates; 23 low-slope GLO-30 roof-to-nearby-ground estimates (not surveyed ground); 2746 type/area defaults. Façades, clay roofs, parapets and solar collectors are illustrative; all stay within the modeled roof height.",
+      "notes_he": "2367 מעטפות מלבניות ועוד 434 תכסיות בצורתן הממופה. בחלון Overture התקבלו 2856 מבנים, ל־3 ערך גובה ול־32 מספר קומות (ייתכן ששניהם זמינים). סוג מבנה צוין ב־44 רשומות; מספר צורות הגג שצוינו: 0. מספר חלקי המבנים בחלון: 0. בחלון OSM המלא, 32 רשומות מתויגות הן אותה גרסת OSM שמופיעה ב־Overture, ולא מדידות בלתי תלויות. גבהים: 3 לפי תג גובה ב־OSM; 27 לפי מספר קומות ב־OSM כפול 3.1 מ׳; 2 אומדנים לפי מספר קומות מותאם מת״י 5281; 0 לפי גובה ב־Overture, 0 לפי מספר קומות ב־Overture; 23 לפי הפרש גובה ב־GLO-30 ביחס לקרקע סמוכה בשיפוע נמוך (לא מדידה); 2746 לפי סוג וגודל המבנה בלבד. החזיתות, גגות הרעפים, המעקות וקולטי השמש להמחשה ואינם חורגים מגובה הגג במודל."
     },
     {
       "layer_en": "Proposed streetlights and pedestrian stairs (illustrative)",

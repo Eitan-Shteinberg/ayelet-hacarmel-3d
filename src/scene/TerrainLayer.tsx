@@ -14,6 +14,8 @@ import type { SolarPosition3D } from '../lib/solar';
 const BASE = import.meta.env.BASE_URL;
 
 interface TerrainLayerProps {
+  loadContext?: boolean;
+  onCoreMounted?: () => void;
   reference?: boolean;
   terrain: SceneMetadata['terrain'];
   clippingPlanes: THREE.Plane[];
@@ -89,7 +91,7 @@ function TexturedTerrainMesh({
   satelliteTex,
   bumpTex,
   roadTex, needsRoads, terrain, detailTex = null, detailBounds = null, joinImage, joinNatural = false,
-  name,
+  name, onMounted,
   clippingPlanes,
 }: {
   glbUrl: string;
@@ -104,9 +106,11 @@ function TexturedTerrainMesh({
   joinImage?: THREE.Texture | null;
   joinNatural?: boolean;
   name: string;
+  onMounted?: () => void;
   clippingPlanes: THREE.Plane[];
 }) {
   const gltf = useGLTF(glbUrl);
+  useLayoutEffect(() => { onMounted?.(); }, [onMounted]);
   const occluder = useOccluder(name);
   const { color, roads, detail } = terrainMaps(baseTex, satelliteTex, needsRoads, roadTex, detailTex);
   const surface = useMemo(terrainSurface, []);
@@ -191,18 +195,18 @@ function RoundaboutsMesh({ clippingPlanes }: { clippingPlanes: THREE.Plane[] }) 
   return <primitive ref={occluder} object={cloned} />;
 }
 
-const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isMobile, reference }: Omit<TerrainLayerProps, 'solar'>) {
+const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isMobile, reference, loadContext=true, onCoreMounted }: Omit<TerrainLayerProps, 'solar'>) {
   const terrainMode = useAppStore(s => reference ? 'existing' : s.terrainMode);
   const satelliteOverlay = useAppStore(s => !reference && s.satelliteOverlay);
   const style = useAppStore(s => reference ? 'concept' : s.visualStyle);
-  const { aerial, roads: needsRoads, siteBase, regionalBase } = groundPresentation(terrainMode, style, satelliteOverlay);
+  const { aerial, roads: needsRoads, siteBase, regionalBase } = groundPresentation(terrainMode, style, satelliteOverlay && loadContext);
   const maxSize = useThree(s => s.gl.capabilities.maxTextureSize);
   // Keep the decoded local maps resident independently of the remote request.
   // Neither imagery source gates mounting the collision and sightline meshes.
   const siteGround = useExternalTexture(`${BASE}data/${siteBase}`);
-  const regionalGround = useExternalTexture(`${BASE}data/${regionalBase}`);
+  const regionalGround = useExternalTexture(loadContext ? `${BASE}data/${regionalBase}` : null);
   const crest = terrain.carmel_crest;
-  const crestGround = useExternalTexture(`${BASE}data/${crest.albedo}`);
+  const crestGround = useExternalTexture(loadContext ? `${BASE}data/${crest.albedo}` : null);
   const setAerialStatus = useAppStore(s => s.setAerialStatus);
   const relief = useExternalTexture(style === 'zoning' ? null : `${BASE}data/textures/terrain-detail-bump.webp`, true)?.texture ?? null;
   const roads = useExternalTexture(needsRoads ? `${BASE}data/roads-overlay.webp` : null);
@@ -227,6 +231,7 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isM
           <TexturedTerrainMesh
             key={terrainMode}
             name={`site-${terrainMode}`}
+            onMounted={onCoreMounted}
             glbUrl={`${BASE}data/terrain-site-${terrainMode}.glb`}
             baseTex={siteGround?.texture ?? null}
             satelliteTex={site?.texture ?? null}
@@ -239,7 +244,7 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isM
         </Suspense>
       </GlbErrorBoundary>
 
-      {terrainMode === 'proposed' && (
+      {loadContext && terrainMode === 'proposed' && (
         <GlbErrorBoundary>
           <Suspense fallback={null}>
             <RoundaboutsMesh clippingPlanes={clippingPlanes} />
@@ -247,7 +252,7 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isM
         </GlbErrorBoundary>
       )}
 
-      <GlbErrorBoundary>
+      {loadContext && <><GlbErrorBoundary>
         <Suspense fallback={null}>
           <TexturedTerrainMesh
             name="terrain-regional"
@@ -277,16 +282,16 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isM
             terrain={terrain} bumpTex={relief} clippingPlanes={clippingPlanes}
           />
         </Suspense>
-      </GlbErrorBoundary>
-
+      </GlbErrorBoundary></>}
     </>
   );
 });
 
-export function TerrainLayer({ terrain, clippingPlanes, solar, isMobile, reference }: TerrainLayerProps) {
+export function TerrainLayer({ terrain, clippingPlanes, solar, isMobile, reference, loadContext, onCoreMounted }: TerrainLayerProps) {
   return (
     <group name="terrain-root">
-      <TerrainGround terrain={terrain} clippingPlanes={clippingPlanes} isMobile={isMobile} reference={reference} />
+      <TerrainGround terrain={terrain} clippingPlanes={clippingPlanes} isMobile={isMobile} reference={reference}
+        loadContext={loadContext} onCoreMounted={onCoreMounted}/>
       <MediterraneanSea coast={terrain.coastline_local_en} regionalWest={terrain.regional_bounds_local[0]} solar={solar} />
     </group>
   );

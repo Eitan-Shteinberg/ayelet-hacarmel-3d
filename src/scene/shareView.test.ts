@@ -13,7 +13,10 @@ let Rig: typeof import('./CameraRig')['CameraRig'], App: typeof import('../App')
 let frame: (_: unknown, dt: number) => void, camera: PerspectiveCamera, ctrl: OrbitControls;
 let controlsReady: boolean, roots: Map<string,Object3D>, root: Root | undefined, host: HTMLDivElement;
 vi.mock('./SceneCanvas', () => ({
-  SceneCanvas: ({meta,combinedProjects}: {meta:SceneMetadata; combinedProjects:Project1961Data}) => h(Rig, {meta,p1961:combinedProjects}),
+  SceneCanvas: ({meta,combinedProjects,onCoreMounted}: {meta:SceneMetadata; combinedProjects:Project1961Data; onCoreMounted:()=>void}) => {
+    useLayoutEffect(() => {if(roots.has('site-proposed')) onCoreMounted();},[onCoreMounted, roots]);
+    return h(Rig, {meta,p1961:combinedProjects});
+  },
 }));
 vi.mock('../components/ToolsDrawer', () => ({ToolsDrawer:() => null}));
 vi.mock('../components/PlotInspectorCard', () => ({PlotInspectorCard:() => null}));

@@ -111,6 +111,7 @@ it('guards the final controls update and every rendered frame of flights, zoom a
     camera.position.set(1, 49, 1); controls.target.set(3, 42, -4);
     return true;
   });
+
   tick(1, safe);
   act(() => useAppStore.getState().flyToPoint([9, 0, -2]));
   tick(70, safe);
@@ -119,6 +120,21 @@ it('guards the final controls update and every rendered frame of flights, zoom a
     tick(45, safe);
   }
   key('keydown', 'KeyW'); tick(60, safe); key('keyup', 'KeyW');
+});
+
+it('snaps a flight and zoom without damping or a subsequent swoop under reduced motion', () => {
+  vi.stubGlobal('matchMedia', () => ({matches:true,addEventListener:() => {},removeEventListener:() => {}}));
+  mountShippedTerrain();
+  expect(controls.enableDamping).toBe(false);
+  const before=camera.position.clone();
+  act(() => useAppStore.getState().flyToPoint([30,135,45]));
+  const after=camera.position.clone();
+  expect(after.distanceTo(before)).toBeGreaterThan(1);
+  tick(12); expect(camera.position.distanceTo(after)).toBeLessThan(1e-6);
+  act(() => useAppStore.getState().triggerCameraAction('zoomIn'));
+  const zoomed=camera.position.clone();
+  expect(zoomed.distanceTo(after)).toBeGreaterThan(1);
+  tick(12); expect(camera.position.distanceTo(zoomed)).toBeLessThan(1e-6);
 });
 
 it('eases a tap, continuously glides on a physical Hebrew-layout key, and stops on release/blur', () => {

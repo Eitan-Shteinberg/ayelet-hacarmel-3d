@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import type { ExistingPlace, LocalEN, NearbyDirectory, NearbyReference, PlannedPlace } from './nearby';
+import { useEffect, useRef, useState } from 'react';
+import type { ExistingPlace, LocalEN, NearbyDirectory, NearbyReference, PlannedPlace, RouteDirectory } from './nearby';
 import type { BoundsEN } from './geo';
 
 export type NearbyLoadState = { status: 'idle' | 'loading' | 'error' } |
@@ -109,4 +109,26 @@ export function useNearbyDirectory(enabled: boolean) {
     return () => controller.abort();
   }, [enabled, base, geometryReady, attempt]);
   return {state, retry: () => setAttempt(n => n+1)};
+}
+
+/** No request, decompression or route decoder until a public place is selected in the open guide. */
+export function useNearbyRoutes(directory: NearbyDirectory | null, enabled: boolean) {
+  const [data,setData] = useState<RouteDirectory | null>(null), [error,setError] = useState(false);
+  const [attempt,retry] = useState(0);
+  const latest = useRef(directory);
+  latest.current = directory;
+  const date = directory?.verified_date, ready = data !== null && data.directoryDate === date;
+  useEffect(() => {
+    const base = latest.current;
+    if (!enabled || ready || !base) return;
+    const controller = new AbortController();
+    setError(false);
+    void Promise.resolve().then(async () => {
+      if (controller.signal.aborted) return;
+      const [raw,{decodeNearbyRoutes}] = await Promise.all([fetchLocal('local-wayfinding-routes.json',controller.signal),import('./nearbyRoutes')]);
+      if (!controller.signal.aborted) setData(decodeNearbyRoutes(base,raw));
+    }).catch(() => { if (!controller.signal.aborted) setError(true); });
+    return () => controller.abort();
+  }, [enabled,date,ready,attempt]);
+  return {data:ready ? data : null,error,retry:() => retry(n => n+1)};
 }

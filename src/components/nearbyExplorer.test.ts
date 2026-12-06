@@ -1,4 +1,4 @@
-import { act, createElement as h } from 'react';
+import { act, createElement as h, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -6,13 +6,20 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { useAppStore } from '../store/useAppStore';
 import { attachNearbyGeometry, decodeNearbyDirectory } from '../lib/useNearbyDirectory';
+import { decodeNearbyRoutes } from '../lib/nearbyRoutes';
 import { NearbyRoadIndex } from '../lib/nearbyLabels';
 import { distanceText, nameOf, nearbyOrigin, straightLineMetres } from '../lib/nearby';
 import { shareQuery } from '../lib/sceneClock';
+import { CONTEXT_FALLBACK_MS } from '../lib/useCoreLoading';
 import type { Language, Project1961Data } from '../types';
 
 // Keep the full application chrome, data loader, sheets and routing; no renderer or WebGL.
-vi.mock('../scene/SceneCanvas', () => ({SceneCanvas: () => null}));
+let mountImmediately=true, signalMount:(()=>void) | undefined;
+vi.mock('../scene/SceneCanvas', () => ({SceneCanvas: ({onCoreMounted}:{onCoreMounted:()=>void}) => {
+  useLayoutEffect(() => {signalMount=onCoreMounted; if(mountImmediately) onCoreMounted();},[onCoreMounted]);
+  return null;
+}}));
+vi.mock('./PhotoComparison', () => ({default:() => null}));
 const file = (name:string) => readFileSync(resolve('public','data',name),'utf8');
 const p1961: Project1961Data = JSON.parse(file('project1961-architecture.json'));
 const plot = p1961.plots.find(p => p.plot === '16')!;
@@ -20,11 +27,12 @@ let host: HTMLDivElement, root: Root;
 let calls: string[];
 async function mount(width: number, lang: Language, state: Partial<ReturnType<typeof useAppStore.getState>> = {}) {
   vi.stubGlobal('innerWidth',width);
-  vi.stubGlobal('matchMedia', () => ({matches:width < 1024,addEventListener:() => {},removeEventListener:() => {}}));
+  vi.stubGlobal('matchMedia', (q:string) => ({matches:q.includes('max-width') && width < 1024,addEventListener:() => {},removeEventListener:() => {}}));
   useAppStore.setState({...useAppStore.getInitialState(),chooserOpen:false,lang,...state});
   await act(async () => root.render(h(App)));
 }
 beforeEach(() => {
+  mountImmediately=true; signalMount=undefined;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
   const values = new Map<string,string>();
   vi.stubGlobal('localStorage',{getItem:(k:string) => values.get(k) ?? null,setItem:(k:string,v:string) => values.set(k,v)});
@@ -42,6 +50,7 @@ afterEach(() => {
   useAppStore.setState(useAppStore.getInitialState());
   history.replaceState(null,'','/');
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 const get = useAppStore.getState;
 const click = (el: HTMLElement) => act(async () => { el.focus(); el.click(); });
@@ -51,6 +60,38 @@ const byText = (parent: Element, text: string) => {
   return found;
 };
 const requestCount = () => calls.filter(c => c === 'local-wayfinding.json').length;
+
+it.each(['mounted','timeout'])('starts local context only after the core terrain gate (%s)', async release => {
+  mountImmediately=false;
+  vi.useFakeTimers();
+  await mount(390,'en');
+  expect(calls).toEqual(['scene-metadata.json','project1961-architecture.json','project1960-architecture.json']);
+  expect(signalMount).toBeTypeOf('function');
+  await act(async () => {
+    if(release === 'mounted') signalMount!(); else vi.advanceTimersByTime(CONTEXT_FALLBACK_MS);
+  });
+  expect(calls).toContain('osm-buildings.json');
+  expect(calls).toContain('carmel-trees.json');
+  expect(requestCount()).toBe(1);
+});
+it('releases the photo comparison context without waiting for the interactive site',async () => {
+  mountImmediately=false;
+  await mount(390,'en',{toolsOpen:true});
+  expect(calls).not.toContain('osm-buildings.json');
+  await click(document.getElementById('photo-study-open')!);
+  expect(calls).toContain('osm-buildings.json'); expect(calls).toContain('carmel-trees.json');
+});
+
+it('announces the selected plot, floor and terrain, not frame-by-frame camera movement', async () => {
+  await mount(1280,'en');
+  const status=host.querySelector('[aria-live="polite"][data-scene-announcement]')!;
+  const a=plot.apartments[0];
+  act(() => {get().selectPlot(plot.plot); get().selectApt(a.id,false); get().setTerrainMode('existing');});
+  const text=status.textContent;
+  for(const word of [`Plot ${plot.plot}`,`Floor ${a.floor}`,'Existing site']) expect(text).toContain(word);
+  act(() => useAppStore.setState({compassDeg:83}));
+  expect(status.textContent).toBe(text);
+});
 function typeSearch(input: HTMLInputElement, value: string) {
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,value);
@@ -75,6 +116,7 @@ it.each([[390,'en'],[390,'he'],[1280,'en'],[1280,'he']] as const)('browses Plot 
   await click(trigger);
   expect(requestCount()).toBe(1);
   expect(calls.filter(n => n === 'local-wayfinding-geometry.json')).toHaveLength(1);
+  expect(calls).not.toContain('local-wayfinding-routes.json');
   const panel = host.querySelector<HTMLElement>('#nearby-panel')!;
   expect(panel.dir).toBe(he ? 'rtl' : 'ltr');
   expect(panel.dataset.mobile).toBe(String(width === 390));
@@ -90,6 +132,7 @@ it.each([[390,'en'],[390,'he'],[1280,'en'],[1280,'he']] as const)('browses Plot 
   act(() => {input.focus();input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));});
   expect(document.activeElement).toBe(entry); expect(get().hoveredPlaceId).toBe('matam'); expect(get().selectedPlaceId).toBeNull();
   await click(entry);
+  await act(async () => { await vi.dynamicImportSettled(); });
   const card = panel.querySelector<HTMLElement>('.nearby-detail')!;
   expect(card.textContent).toContain(nameOf(matam,lang));
   expect(card.textContent).toContain(he ? 'מגרש 16' : 'Plot 16');
@@ -99,7 +142,16 @@ it.each([[390,'en'],[390,'he'],[1280,'en'],[1280,'he']] as const)('browses Plot 
   expect(card.querySelector('.nearby-show')).toBeNull();
   const maps = new URL(card.querySelector<HTMLAnchorElement>('.nearby-directions a[href^="https://www.google.com/maps/dir/"]')!.href);
   expect(maps.searchParams.get('origin')).toBe(`${directory.departure.lat},${directory.departure.lon}`);
-  expect(maps.searchParams.get('destination')).toBe(`${matam.lat},${matam.lon}`);
+  const route = decodeNearbyRoutes(directory, JSON.parse(file('local-wayfinding-routes.json'))).routes.matam.drive;
+  if (typeof route === 'string') throw new Error('Expected a verified public road near the stop');
+  expect(maps.searchParams.get('destination')).toBe(`${route.endpoint.lat},${route.endpoint.lon}`);
+  expect(maps.searchParams.get('destination')).not.toBe(`${matam.lat},${matam.lon}`);
+  expect(card.textContent).toContain(he ? 'כביש ציבורי ליד תחנת התחבורה הציבורית' : 'Public road near the transit stop');
+  expect(panel.querySelector('[data-route-mode="drive"]')).not.toBeNull();
+  await click(card.querySelector<HTMLButtonElement>('[data-mode="walk"]')!);
+  expect(card.textContent).toContain(he ? 'לא אומת רצף ציבורי' : 'No continuous verified public path');
+  expect(panel.querySelector('[data-route-mode]')).toBeNull();
+  expect(card.querySelector('.nearby-directions')).toBeNull();
   expect(get().focusPoint).toBe(before.focusPoint);
   expect(get().cameraSeq).toBe(before.cameraSeq);
   expect(shareQuery(get())).not.toContain('nearby=');
@@ -112,6 +164,35 @@ it.each([[390,'en'],[390,'he'],[1280,'en'],[1280,'he']] as const)('browses Plot 
   await click(trigger);
   expect(requestCount()).toBe(1);
   expect(calls.filter(n => n === 'local-wayfinding-geometry.json')).toHaveLength(1);
+  expect(calls.filter(n => n === 'local-wayfinding-routes.json')).toHaveLength(1);
+});
+
+it('keeps a failed route fetch separate from the directory and selects different verified Route 4 approaches', async () => {
+  const fetcher = vi.mocked(fetch), original = fetcher.getMockImplementation()!;
+  let attempts=0;
+  fetcher.mockImplementation(async (...args) => {
+    if (String(args[0]).endsWith('local-wayfinding-routes.json') && ++attempts===1) return new Response('',{status:503});
+    return original(...args);
+  });
+  await mount(390,'en');
+  await click(byText(host,'Top Map')); await click(byText(host,'Nearby'));
+  const panel = host.querySelector<HTMLElement>('#nearby-panel')!;
+  await click(byText(panel,'Route 4 access'));
+  expect(panel.querySelector('[data-distance-line]')).not.toBeNull();
+  expect(panel.querySelector('[data-route-mode]')).toBeNull();
+  expect(panel.querySelectorAll('.nearby-category button').length).toBeGreaterThan(10);
+  await click(byText(panel,'Retry journeys'));
+  await act(async () => { await vi.dynamicImportSettled(); });
+  const card=panel.querySelector<HTMLElement>('.nearby-detail')!;
+  const driving = panel.querySelector('[data-route-mode="drive"]')!.getAttribute('points');
+  expect(card.textContent).toContain('Southern junction');
+  expect(card.querySelector('.nearby-directions a[href*="waze.com"]')).not.toBeNull();
+  await click(card.querySelector<HTMLButtonElement>('[data-mode="walk"]')!);
+  expect(panel.querySelector('[data-route-mode="walk"]')!.getAttribute('points')).not.toEqual(driving);
+  expect(card.textContent).toContain('Public footway near the junction · Central junction');
+  expect(card.querySelector('.nearby-directions a[href*="waze.com"]')).toBeNull();
+  expect(card.querySelector('.nearby-directions a[href*="travelmode=walking"]')).not.toBeNull();
+  expect(attempts).toBe(2);
 });
 
 it('enables and disables labels in Layers without opening the guide or moving the camera', async () => {
@@ -201,11 +282,16 @@ it('treats orientation-only landmarks as references, not verified visitor arriva
   await click(byText(host,'Top Map')); await click(byText(host,'Nearby'));
   const panel = host.querySelector<HTMLElement>('#nearby-panel')!;
   await click(byText(panel,'Landmarks'));
-  for (const name of ['HaHotrim School','Academics Building']) {
+  for (const name of ['HaHotrim School','Academics Building','Tirat Carmel Police Station','Heikhal Avner']) {
     await click(byText(panel,name));
     const card = panel.querySelector<HTMLElement>('.nearby-detail')!;
-    expect(card.textContent).toContain('for orientation only');
+    expect(card.textContent).toContain('no access route is provided');
     expect(card.querySelector('.nearby-directions')).toBeNull();
     expect(card.querySelector('.nearby-show')).not.toBeNull();
   }
+  await click(byText(panel,'Streets'));
+  await click(byText(panel,'Planned Street 3'));
+  expect(panel.querySelector('.nearby-detail')?.textContent).toContain('not part of the existing public network');
+  expect(panel.querySelector('.nearby-directions')).toBeNull();
+  expect(calls).not.toContain('local-wayfinding-routes.json');
 });

@@ -119,6 +119,8 @@ def roof_treatment(building, area, seed, boxable):
         return "terracotta", False, True
     if shape == "hipped" and boxable:
         return "terracotta", True, True
+    if shape:
+        return "flat", boxable, False  # Plain massing, not a random decorative substitute for an unsupported shape.
     lowrise = (building["height_m"] <= 7.5 and area <= 400
                and building["btype"] in ("yes", "house", "detached", "semidetached_house", "residential"))
     return ("terracotta" if lowrise and seed % 4 == 1 else "solar" if area >= 90 and seed % 4 == 2 else "flat",
@@ -146,7 +148,7 @@ def build_city(osm, blueline, terrain):
         h, source = building["height_m"], building["height_source"]
         # A DSM residual is above the *estimated surrounding ground*, not above
         # the roof-contaminated regional grid cell. Never add the residual twice.
-        ground = building["ground_plane"][2] if source == "glo30_residual" else terrain.existing(cx, cn)
+        ground = building["ground_plane"][2] if "ground_plane" in building else terrain.existing(cx, cn)
         top = ground + h
         token = str(building["id"]).rsplit("/", 1)[-1]
         seed = int(token) if token.isdecimal() else zlib.crc32(str(building["id"]).encode())
@@ -164,6 +166,8 @@ def build_city(osm, blueline, terrain):
         # neither downstream occluder IDs nor OSM way/relation IDs are reassigned.
         identity = {"osm_id": building["id"], "footprint_source": building["footprint_source"],
                     "height_source": source}
+        if "si5281_building_id" in building:
+            identity["si5281_building_id"] = building["si5281_building_id"]
         if building.get("class_source"):
             identity.update(building_class=building["btype"], class_source=building["class_source"])
         if building.get("roof_shape"):

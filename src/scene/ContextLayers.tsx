@@ -39,6 +39,7 @@ function staticMaterial(source: THREE.Material, textures: ArchTextures) {
 }
 
 interface ContextLayersProps {
+  loadContext?: boolean;
   reference?: boolean;
   p1961: Project1961Data;
   p1960: Project1961Data;
@@ -199,7 +200,7 @@ function PlotBadgesProjector({
 }
 
 export function ContextLayers({
-  p1961, p1960, duskFactor, reference=false,
+  p1961, p1960, duskFactor, reference=false, loadContext=true,
   solarAltitude,
   osmBuildings,
   trees,
@@ -215,18 +216,18 @@ export function ContextLayers({
       {proposed && <group name="proposed-buildout">
         <Project1961Buildings data={p1961} variant="1961" clippingPlanes={clippingPlanes} duskFactor={duskFactor} />
         <Project1961Buildings data={p1960} variant="1960" clippingPlanes={clippingPlanes} duskFactor={duskFactor} />
-        {layers.proposedInfrastructure && <GlbErrorBoundary>
+        {loadContext && layers.proposedInfrastructure && <GlbErrorBoundary>
           <Suspense fallback={null}>
             <ProposedInfrastructure altitude={solarAltitude} clippingPlanes={clippingPlanes} />
           </Suspense>
         </GlbErrorBoundary>}
-        {STATIC_CONTEXT.map(([name, layer]) => layers[layer] && <GlbErrorBoundary key={name}>
+        {loadContext && STATIC_CONTEXT.map(([name, layer]) => layers[layer] && <GlbErrorBoundary key={name}>
           <Suspense fallback={null}>
             <StaticGlbLayer url={`${BASE}data/${name}.glb`} name={name} clippingPlanes={clippingPlanes} />
           </Suspense>
         </GlbErrorBoundary>)}
       </group>}
-      <CityContext
+      {loadContext && <><CityContext
         buildings={osmBuildings}
         visible={reference || layers.osmExisting}
         clippingPlanes={clippingPlanes}
@@ -236,7 +237,7 @@ export function ContextLayers({
         visible={reference || layers.trees}
         existing={!proposed}
         clippingPlanes={clippingPlanes}
-      />
+      /></>}
       {!reference && <PlotBadgesProjector badges={badges} elMapRef={badgeElMapRef} />}
     </group>
   );

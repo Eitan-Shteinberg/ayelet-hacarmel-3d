@@ -15,9 +15,10 @@ from datetime import datetime, timezone
 import numpy as np
 from shapely.geometry import LineString, Point, Polygon, shape
 import trimesh
-from context_meshes import REGISTRY_8391
+from building_truth import apply_building_truth, permit_fields, read_evidence, reconcile_rendered
 from city_sightline_audit import audit_sightline_blockers
 from carmel_crest import merge_crest_metadata
+from elevation_audit import build_summary as build_elevation_audit
 from section_controls import TRACES, section_line
 from terrain_surface import MeshHeights, grid_height
 from worldcover import CREDIT, MAP_URL, S2_URL
@@ -686,8 +687,8 @@ def build_project_1961_architecture(
         "complex_id": "71087",
         "developer": "ספייס בניה וייזמות בע״מ (קבוצת לאטי)",
         "developer_en": "Space Construction & Entrepreneurship Ltd. (Lati Group)",
-        "permit_status_he": "הוגשה בקשה (נכון ל־12/2026 — טרם אושר היתר סופי; פרויקט 1960 הסמוך של אותו קבלן אושר מקדמית ל־190 יח״ד ב־9 קומות)",
-        "permit_status_en": "Application filed (Dec 2026 — not yet certified; same developer's adjacent Project 1960 has SI 5281 preliminary cert for 190 units in 9 floors)",
+        "permit_status_he": "הוגשה בקשה (12/2026). לא זוהה רישום ת״י 5281 תואם למגרשי 1961. הרישום המקדמי של 1960 הסמוך אינו היתר בנייה.",
+        "permit_status_en": "Application filed (Dec 2026). No municipal SI 5281 row identified for the 1961 plots. The neighboring 1960 preliminary certificate is not a permit.",
         "total_plots": len(plots_out),
         "total_units": total_units_check,
         "lottery_units": 45,
@@ -1011,8 +1012,8 @@ def build_project_1960_architecture(
         "complex_id": "71088",
         "developer": "ספייס בניה וייזמות בע״מ (קבוצת לאטי)",
         "developer_en": "Space Construction & Entrepreneurship Ltd. (Lati Group)",
-        "permit_status_he": "החלטת ועדה + תקן 5281 שלב מקדמי (190 יח״ד, 9 קומות)" if sheves_mode else "החלטת ועדה (משרד הבינוי והשיכון)",
-        "permit_status_en": "Committee Decision + SI 5281 Prelim Cert (190 units, 9 floors)" if sheves_mode else "Committee Decision (החלטת ועדה)",
+        "permit_status_he": "רישום ת״י 5281 מקדמי ל־1960 במצטבר; אינו מעיד על מתן היתר בנייה.",
+        "permit_status_en": "Preliminary SI 5281 record for Project 1960 as a whole; it does not establish a building permit.",
         "total_plots": len(plots_out),
         "total_units": total_units_check,
         "lottery_units": 80,
@@ -1095,19 +1096,7 @@ def compute_official_section_profiles(terrain: TerrainSampler, cells_by_num: dic
     return out
 
 
-def main() -> int:
-    plan_data = json.loads((WORK / "plan-cells-local.json").read_text(encoding="utf-8"))
-    cad_data = json.loads((WORK / "cad-footprints-local.json").read_text(encoding="utf-8"))
-    osm_local = json.loads((WORK / "osm-context-local.json").read_text(encoding="utf-8"))
-    terrain_meta = json.loads((WORK / "terrain-meta.json").read_text(encoding="utf-8"))
-    grids = dict(np.load(WORK / "terrain-grids.npz"))
-
-    terrain = TerrainSampler(grids)
-    cells = plan_data["cells"]
-    cells_by_num = {c["num"]: c for c in cells}
-    cad_plots = cad_data["plots"]
-    walls_mesh = build_retaining_walls(cells, terrain)
-
+def export_project_architectures(cells_by_num, cad_plots, terrain, building_evidence):
     # 1. Hero Project 1961 architecture: BOTH 2019 Base Taba (90 units) AND projected Sheves +19% (107 units)!
     print("[BUILDINGS v4] Compiling Project 1961 Base (90u) + Sheves +19% (107u)...")
     p1961 = build_project_1961_architecture(cells_by_num, cad_plots, terrain, sheves_mode=False)
@@ -1130,25 +1119,52 @@ def main() -> int:
     print("[BUILDINGS] Compiling Project 1960 base and preliminary-filing scenario...")
     p1960 = build_project_1960_architecture(cells_by_num, cad_plots, terrain, sheves_mode=False)
     p1960_si5281 = build_project_1960_architecture(cells_by_num, cad_plots, terrain, sheves_mode=True)
+    filing = permit_fields(building_evidence, 5745)
+    if filing["filing_stage"] != "שלב מקדמי" or p1960_si5281["total_units"] != filing["reported_units"]:
+        raise ValueError("Project 1960 scenario no longer matches the preliminary project-level filing")
+    cert = filing["certificate_date"]
+    cert_iso = datetime.strptime(cert, "%d/%m/%Y").date().isoformat()
     p1960["sheves_scenario"] = {
         "total_units": p1960_si5281["total_units"],
         "bonus_units": p1960_si5281["total_units"] - p1960["total_units"],
         "bonus_pct": round((p1960_si5281["total_units"] / p1960["total_units"] - 1.0) * 100.0, 1),
         "lottery_units": 80,
         "market_units": p1960_si5281["total_units"] - 80,
-        "si5281_pid": 5745,
+        "si5281_pid": filing["si5281_pid"],
         "filing_stage": "preliminary",
-        "reported_floors": 9,
-        "reported_area_sqm": 42434,
-        "energy_rating": "B",
-        "basis_he": "רישום מקדמי בתקן 5281 (5745, 16/02/2026): 190 יח״ד, 9 קומות ו־42,434 מ״ר לכל הפרויקט. לא היתר בנייה. החלוקה בין הבניינים, הדירות והמרפסות להמחשה.",
-        "basis_en": "Preliminary SI 5281 record 5745 (16 Feb 2026): 190 units, 9 floors and 42,434 m² for the project. Not a building permit. Building allocations, apartments and terraces are illustrative.",
+        "certificate_date": cert,
+        "source_url": filing["source_url"],
+        "reported_floors": filing["reported_floors"],
+        "reported_area_sqm": filing["reported_area_sqm"],
+        "energy_rating": filing["energy_rating"],
+        "basis_he": f"תעודה מקדמית בתקן 5281 מ־{cert} (5745): {filing['reported_units']} יח״ד, {filing['reported_floors']} קומות ו־{filing['reported_area_sqm']:,} מ״ר לכל הפרויקט. לא היתר בנייה. החלוקה בין הבניינים, הדירות והמרפסות להמחשה.",
+        "basis_en": f"Preliminary SI 5281 certificate dated {cert_iso} (5745): {filing['reported_units']} units, {filing['reported_floors']} floors and {filing['reported_area_sqm']:,} m² for the project. Not a building permit. Building allocations, apartments and terraces are illustrative.",
         "plots": p1960_si5281["plots"],
     }
     (OUT_DATA / "project1960-architecture.json").write_text(
         json.dumps(p1960, ensure_ascii=False), encoding="utf-8"
     )
     print(f"  OK: Base={p1960['total_units']}u (8fl), SI 5281={p1960_si5281['total_units']}u (9fl) across {p1960['total_plots']} plots")
+    return p1961, p1960
+
+
+def main() -> int:
+    plan_data = json.loads((WORK / "plan-cells-local.json").read_text(encoding="utf-8"))
+    cad_data = json.loads((WORK / "cad-footprints-local.json").read_text(encoding="utf-8"))
+    osm_local = json.loads((WORK / "osm-context-local.json").read_text(encoding="utf-8"))
+    building_evidence = read_evidence()
+    # Removing a construction footprint from the standing city must not free
+    # that footprint for planting. Keep vegetation's source obstacle inventory.
+    standing_city = osm_local.copy()
+    building_truth = apply_building_truth(standing_city, plan_data["crs"]["origin_itm"], building_evidence)
+    terrain_meta = json.loads((WORK / "terrain-meta.json").read_text(encoding="utf-8"))
+    grids = dict(np.load(WORK / "terrain-grids.npz"))
+    terrain = TerrainSampler(grids)
+    cells = plan_data["cells"]
+    cells_by_num = {c["num"]: c for c in cells}
+    cad_plots = cad_data["plots"]
+    walls_mesh = build_retaining_walls(cells, terrain)
+    p1961, p1960 = export_project_architectures(cells_by_num, cad_plots, terrain, building_evidence)
 
     # 2. Context buildings GLBs (Shay-Hai/other planned, CAD-extruded Public 801/201)
     print("[BUILDINGS v5] Compiling Shay-Hai/planned context & CAD-extruded Public 801/201 GLBs...")
@@ -1187,7 +1203,8 @@ def main() -> int:
     print(f"  Exported retaining-walls.glb: {glb_sizes['retaining-walls.glb']} KB ({len(walls_mesh.geometry)} material batches)")
 
     # 4. Existing Tirat Carmel OSM buildings (instanced boxes + exact-polygon complex campuses) + Carmel trees
-    osm_inst, osm_complex, city_stats = build_osm_instances(osm_local, plan_data["blueline_local"], terrain)
+    osm_inst, osm_complex, city_stats = build_osm_instances(standing_city, plan_data["blueline_local"], terrain)
+    city_stats["building_truth"] = reconcile_rendered(building_truth, osm_inst, osm_complex)
     ov = city_stats["overture"]
     roof_count = ov["field_availability"]["roof_shape"]["nonnull"]
     height_checks = ov["supplemental_height_checks"]
@@ -1259,8 +1276,8 @@ def main() -> int:
                 "projected_sheves_units": 107,
                 "floors_above_ground": "עד 8 (תב״ע)",
                 "floors_above_ground_en": "Up to 8 (Taba)",
-                "status_he": "הוגשה בקשה (טרם הוסמך בתקן 5281)",
-                "status_en": "Application filed (not yet SI 5281 certified)",
+                "status_he": "הוגשה בקשה; לא זוהה במאגר העירוני רישום ת״י 5281 התואם למגרשים אלה.",
+                "status_en": "Application filed; no municipal SI 5281 row identified for these plots.",
                 "updated": "02/12/2026",
                 "source_url": "https://www.dira.moch.gov.il/71087/1961/ProjectInfo",
                 "confidence": "registry_record",
@@ -1272,14 +1289,12 @@ def main() -> int:
                 "developer_he": "ספייס בניה וייזמות (לאטי)",
                 "developer_en": "Space Construction / Lati Group",
                 "base_units": 160,
-                "reported_units": 190,
+                **permit_fields(building_evidence, 5745),
                 "projected_sheves_units": 190,
                 "floors_above_ground": "9 קומות (42,434 מ״ר)",
                 "floors_above_ground_en": "9 floors (42,434 m²)",
-                "status_he": "החלטת ועדה + תקן 5281 שלב מקדמי (+18.8% שבס)",
-                "status_en": "Committee decision + SI 5281 Prelim Cert (+18.8% Sheves)",
-                "updated": "16/02/2026",
-                "source_url": "https://data.gov.il/dataset/greenbuildings",
+                "status_he": "ת״י 5281 שלב מקדמי למגרשים 29–37 במצטבר. הרישום אינו היתר או אישור להשלמת הבנייה.",
+                "status_en": "SI 5281 preliminary certificate, aggregate for plots 29–37. Not a permit or completion record.",
                 "confidence": "registry_record",
             },
             {
@@ -1289,17 +1304,12 @@ def main() -> int:
                 "developer_he": "שי־חי יזמות והשקעות",
                 "developer_en": "Shay-Hai Development",
                 "base_units": None,
-                "reported_units": 70,
+                **permit_fields(building_evidence, 8391),
                 "projected_sheves_units": None,
                 "floors_above_ground": "8 קומות (14,438 מ״ר)",
                 "floors_above_ground_en": "8 floors (14,438 m²)",
-                "si5281_pid": 8391,
-                "reported_area_sqm": 14438,
-                "reported_floors": 8,
                 "status_he": "ת״י 5281 שלב א׳, דירוג A. נתוני הרישום במצטבר; לא היתר. רשימת המגרשים ברישום קטועה, והחלוקה במודל להמחשה.",
                 "status_en": "SI 5281 Stage A, energy A. Aggregate record, not a permit. Registry plot list truncated; modeled plot allocation illustrative.",
-                "updated": "19/11/2026",
-                "source_url": REGISTRY_8391,
                 "lottery_source_url": "https://dira.moch.gov.il/73697/2421/ProjectInfo",
                 "confidence": "registry_record",
             },
@@ -1369,8 +1379,8 @@ def main() -> int:
                 "confidence": "statutory_verified",
                 "source": "Takanon 355-0578310 (approved Dec 2019, Table 5.0 pp. 21-22, §4.1-4.5, §6.1)",
                 "url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050783.pdf",
-                "notes_en": "Exact dwelling counts (90 in 1961), 20% small apartments (55-80m²), >=60% uncovered terraces, 50% pitched/vaulted roof, entrance 0.00 = lowest dwelling.",
-                "notes_he": "מספרי יח״ד מחייבים (90 ב־1961), 20% דירות קטנות (55–80 מ״ר), 60%+ מרפסות גג מדורגות, מפלס 0.00 = רצפת הדירה הנמוכה.",
+                "notes_en": "90 dwellings in 1961, 20% small (55–80 m²), ≥60% with uncovered roof terraces. Residential B/C: 50% tile cladding or an approved equivalent, not a surveyed pitch. Entry datum 0.00 is the lowest dwelling floor, not a mapped doorway.",
+                "notes_he": "90 יח״ד ב־1961, 20% דירות קטנות (55–80 מ״ר), לפחות 60% עם מרפסת גג לא מקורה. במגורים ב׳/ג׳: חיפוי רעפים ב־50% משטח הגג או שווה ערך מאושר, לא שיפוע מדוד. 0.00 = רצפת הדירה הנמוכה, לא מיקום דלת.",
             },
             {
                 "layer_he": "טופוגרפיה מפורטת באתר (1,736 נקודות מדידה + חתכי כבישים)",
@@ -1438,6 +1448,7 @@ def main() -> int:
                     "share their OSM version with Overture; these are not independent measurements. "
                     f"Heights: {city_stats['rendered_height_sources'].get('osm_height', 0)} OSM height tags; "
                     f"{city_stats['rendered_height_sources'].get('osm_levels', 0)} OSM floor counts × 3.1 m; "
+                    f"{city_stats['rendered_height_sources'].get('si5281_floors', 0)} matched SI 5281 floor-count estimates; "
                     f"{city_stats['rendered_height_sources'].get('overture_height', 0)} Overture heights, "
                     f"{city_stats['rendered_height_sources'].get('overture_floors', 0)} Overture floor estimates; "
                     f"{city_stats['rendered_height_sources'].get('glo30_residual', 0)} low-slope GLO-30 roof-to-nearby-ground estimates (not surveyed ground); "
@@ -1455,6 +1466,7 @@ def main() -> int:
                     "הן אותה גרסת OSM שמופיעה ב־Overture, ולא מדידות בלתי תלויות. "
                     f"גבהים: {city_stats['rendered_height_sources'].get('osm_height', 0)} לפי תג גובה ב־OSM; "
                     f"{city_stats['rendered_height_sources'].get('osm_levels', 0)} לפי מספר קומות ב־OSM כפול 3.1 מ׳; "
+                    f"{city_stats['rendered_height_sources'].get('si5281_floors', 0)} אומדנים לפי מספר קומות מותאם מת״י 5281; "
                     f"{city_stats['rendered_height_sources'].get('overture_height', 0)} לפי גובה ב־Overture, "
                     f"{city_stats['rendered_height_sources'].get('overture_floors', 0)} לפי מספר קומות ב־Overture; "
                     f"{city_stats['rendered_height_sources'].get('glo30_residual', 0)} לפי הפרש גובה ב־GLO-30 ביחס לקרקע סמוכה בשיפוע נמוך (לא מדידה); "
@@ -1482,6 +1494,8 @@ def main() -> int:
             json.dumps(project,ensure_ascii=False,allow_nan=False),encoding="utf-8")
     scene_meta["provenance"].append(INFRA_PROVENANCE)
     merge_crest_metadata(scene_meta, OUT_DATA)
+    scene_meta["terrain"]["elevation_audit"] = build_elevation_audit(OUT_DATA, scene_meta["terrain"], WORK,
+                                                                   require_work=True)
     (OUT_DATA / "scene-metadata.json").write_text(
         json.dumps(scene_meta, ensure_ascii=False, indent=2), encoding="utf-8"
     )

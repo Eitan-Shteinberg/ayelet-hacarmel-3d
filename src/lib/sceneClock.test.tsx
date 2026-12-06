@@ -13,6 +13,27 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
+it('pauses at the displayed time when reduced motion changes, but retains discrete solar presets', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const query = Object.assign(new EventTarget(), {matches:false});
+  vi.stubGlobal('matchMedia', () => query);
+  const frame = vi.fn(() => 1), cancel = vi.fn();
+  vi.stubGlobal('requestAnimationFrame', frame); vi.stubGlobal('cancelAnimationFrame', cancel);
+  const clock = createRoot(document.createElement('div')), state=useAppStore.getState;
+  try {
+    act(() => {clock.render(<Clock />);});
+    act(() => state().toggleSunsetPlayback());
+    expect(frame).toHaveBeenCalledTimes(1);
+    const hour=state().sunHour;
+    act(() => {query.matches=true; query.dispatchEvent(new Event('change'));});
+    expect(state().sunsetPlayback).toBe('paused'); expect(state().sunHour).toBe(hour);
+    expect(cancel).toHaveBeenCalledWith(1);
+    act(() => state().toggleSunsetPlayback()); expect(frame).toHaveBeenCalledTimes(1);
+    act(() => state().setLightingMood('dusk'));
+    expect(state().sunHour).toBe(getSeasonSolarPresets(state().season).dusk);
+  } finally {act(() => clock.unmount());}
+});
+
 it('plays once in twelve seconds, pauses/resumes without a jump, and only shares settled times', () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   let now = 0, seq = 0;
@@ -85,7 +106,7 @@ it('keeps Nearby and imagery opt-outs in sync in the address bar and copied link
     expect(new URLSearchParams(location.search).get('sat')).toBe('0');
     expect(shareQuery(state())).toBe(location.search);
     act(() => { state().setVisualStyle('concept'); state().setSatelliteOverlay(true); state().setNearbyEnabled(true); });
-    expect(new URLSearchParams(location.search).has('sat')).toBe(false);
+    expect(new URLSearchParams(location.search).get('sat')).toBe('1'); // Keep a manual opt-in on a constrained receiver.
     expect(new URLSearchParams(location.search).has('nearby')).toBe(false);
     expect(shareQuery(state())).toBe(location.search);
   } finally { act(() => clock.unmount()); }

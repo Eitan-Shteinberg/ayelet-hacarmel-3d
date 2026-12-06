@@ -196,6 +196,9 @@ export interface PermitRegistryEntry {
   status_he: string;
   status_en: string;
   updated: string;
+  certificate_date?: string;
+  building_updated?: string;
+  designation_updated?: string;
   source_url: string;
   confidence: ConfidenceTier;
 }
@@ -230,9 +233,31 @@ export interface ProvenanceEntry {
   notes_en: string;
 }
 
+export interface ElevationErrors {
+  n:number; mae_m:number|null; rmse_m:number|null; median_bias_m:number|null; p95_abs_m:number|null;
+}
+interface CanopyComparisons {
+  all:ElevationErrors; low_canopy:ElevationErrors; forest:ElevationErrors; canopy_pearson:{n:number;r:number|null};
+}
+export interface ElevationAudit {
+  survey_cv:{folds:number;block_m:number;all:ElevationErrors;supported:ElevationErrors};
+  atl08:{doi:string; bbox_segments:number; geoid_range_m:number[]; observed_rgts:number[];
+    surfaces:Record<'existing'|'regional'|'crest',CanopyComparisons & {before_uncertainty_screen:CanopyComparisons}>};
+  road_controls:{url:string;rows:{cell:string;section:number;elevation_m:number;proposed_m:number;error_m:number}[]};
+  summit:{lon_lat:[number,number];published_asl_m:number;mesh_at_point_m:number;difference_m:number;elevation_url:string};
+}
+export interface BuildingTruth {
+  row_count:number; stage_counts:Record<string,number>; m_per_floor:number; source_url:string;
+  completed:{building_id:number;osm_id?:number|string;decision:string;floors:number;source_url:string}[];
+  addressed_stage_a:{street:string;number:string;floors:number;source_url:string}[];
+  osm:{building_count:number;height_count:number;levels_count:number;roof_shape_count:number;entrance_tag_count:number;url:string};
+  plan:{url:string};
+}
+
 export interface SceneMetadata {
   generated_utc: string;
   osm_city: {
+    building_truth: BuildingTruth;
     overture: { attribution_url: string };
     top_sightline_blockers: {
       osm_id: string | number; height_source: string; height_m: number;
@@ -265,6 +290,7 @@ export interface SceneMetadata {
     };
   };
   terrain: {
+    elevation_audit: ElevationAudit;
     site_bounds_local: [number, number, number, number];
     site_grid_step_m: number;
     proposed_stats: { site_z_existing_range: [number, number]; site_z_proposed_range: [number, number] };

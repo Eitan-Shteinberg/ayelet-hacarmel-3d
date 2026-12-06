@@ -1,4 +1,5 @@
 import { Compass, Info, Layers, Navigation, Scissors, Sun, X } from 'lucide-react';
+import { useLayoutEffect, useRef } from 'react';
 import type { CameraPresetId, SceneMetadata, SidebarTab } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { t } from '../i18n/translations';
@@ -23,6 +24,14 @@ export function ToolsDrawer({ meta, isMobile, onPhotoStudy }: ToolsDrawerProps) 
   const setToolsOpen = useAppStore((s) => s.setToolsOpen);
   const setToolsTab = useAppStore((s) => s.setToolsTab);
   const setProvenanceOpen = useAppStore((s) => s.setProvenanceOpen);
+  const tabList = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (toolsOpen) tabList.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus({preventScroll:true});
+  }, [toolsOpen]);
+  const close = () => {
+    setToolsOpen(false);
+    document.getElementById('scene-tools-toggle')?.focus({preventScroll:true});
+  };
 
   if (!toolsOpen || cameraPreset.startsWith('balcony')) return null;
 
@@ -44,6 +53,9 @@ export function ToolsDrawer({ meta, isMobile, onPhotoStudy }: ToolsDrawerProps) 
   return (
     <aside
       aria-label={isHe ? 'כלים ושכבות' : 'Tools & Layers'}
+      onKeyDown={e => {
+        if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); close(); }
+      }}
       className={
         isMobile
           ? 'fixed bottom-[62px] inset-x-3 z-30 max-h-[60dvh] glass-panel rounded-2xl shadow-2xl flex flex-col overflow-hidden'
@@ -51,7 +63,17 @@ export function ToolsDrawer({ meta, isMobile, onPhotoStudy }: ToolsDrawerProps) 
       }
     >
       <div className="px-3 py-2 border-b border-slate-700/70 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-1 flex-1">
+        <div ref={tabList} role="tablist" aria-label={isHe ? 'כלים' : 'Tools'} className="flex items-center gap-1 flex-1"
+          onKeyDown={e => {
+            if (e.altKey || e.ctrlKey || e.metaKey || !['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+            const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+            const i = buttons.indexOf(e.target as HTMLButtonElement);
+            if (i < 0) return;
+            e.preventDefault(); e.stopPropagation();
+            const step = (e.key === 'ArrowRight') !== isHe ? 1 : -1;
+            const j = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length-1 : (i+buttons.length+step)%buttons.length;
+            setToolsTab(tabs[j].id); buttons[j].focus();
+          }}>
           {tabs.map(({ id, labelHe, labelEn, Icon }) => {
             const active = toolsTab === id || (id === 'sun' && toolsTab === 'sections');
             return (
@@ -59,11 +81,12 @@ export function ToolsDrawer({ meta, isMobile, onPhotoStudy }: ToolsDrawerProps) 
                 key={id}
                 type="button"
                 onClick={() => setToolsTab(id)}
+                id={`tools-tab-${id}`} role="tab" aria-selected={active} aria-controls={`tools-panel-${id}`} tabIndex={active ? 0 : -1}
                 className={`flex-1 py-1.5 px-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                   active ? 'bg-blue-600 text-white' : 'text-slate-300 hover:bg-slate-800'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5" />
+                <Icon aria-hidden="true" className="w-3.5 h-3.5" />
                 <span>{isHe ? labelHe : labelEn}</span>
               </button>
             );
@@ -71,11 +94,11 @@ export function ToolsDrawer({ meta, isMobile, onPhotoStudy }: ToolsDrawerProps) 
         </div>
         <button
           type="button"
-          onClick={() => setToolsOpen(false)}
+          onClick={close}
           className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
           aria-label={t(lang, 'closeBtn')}
         >
-          <X className="w-4 h-4" />
+          <X aria-hidden="true" className="w-4 h-4" />
         </button>
       </div>
 
@@ -87,6 +110,7 @@ export function ToolsDrawer({ meta, isMobile, onPhotoStudy }: ToolsDrawerProps) 
               <button
                 key={v.id}
                 type="button"
+                aria-pressed={cameraPreset === v.id}
                 onClick={() => {
                   setCameraPreset(v.id);
                   setToolsOpen(false);
@@ -103,7 +127,12 @@ export function ToolsDrawer({ meta, isMobile, onPhotoStudy }: ToolsDrawerProps) 
           </div>
         )}
 
-        {toolsTab === 'layers' ? <LayersTab /> : <AnalysisTab meta={meta} />}
+        <div id="tools-panel-layers" role="tabpanel" aria-labelledby="tools-tab-layers" hidden={toolsTab !== 'layers'}>
+          {toolsTab === 'layers' && <LayersTab />}
+        </div>
+        <div id="tools-panel-sun" role="tabpanel" aria-labelledby="tools-tab-sun" hidden={toolsTab === 'layers'}>
+          {toolsTab !== 'layers' && <AnalysisTab meta={meta} />}
+        </div>
 
         {onPhotoStudy && <button type="button" id="photo-study-open" onClick={onPhotoStudy}
           aria-haspopup="dialog" className="scene-control mt-3 min-h-11 w-full border border-slate-700">
@@ -111,8 +140,8 @@ export function ToolsDrawer({ meta, isMobile, onPhotoStudy }: ToolsDrawerProps) 
         <div className="mt-4 pt-3 border-t border-slate-700/70 flex items-center justify-between">
           <button
             type="button"
-            onClick={() => {
-              setToolsOpen(false);
+            onClick={e => {
+              e.currentTarget.focus({preventScroll:true});
               setProvenanceOpen(true);
             }}
             className="w-full py-2 px-3 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-xs font-semibold text-sky-300 flex items-center justify-center gap-1.5 cursor-pointer"

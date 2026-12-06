@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { useReducedMotion } from '../lib/devicePreferences';
 import { SEA_SURFACE_Y, type Coast } from '../lib/coast';
 import { seaHazeRange, type SolarPosition3D } from '../lib/solar';
 import { SKY_GRADIENT, setSolarUniforms, solarUniforms } from './SolarAtmosphere';
@@ -153,6 +154,7 @@ export function MediterraneanSea({ solar, coast, regionalWest }: {
   }, [uniforms, solar]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   useEffect(() => () => material.dispose(), [material]);
-  useFrame((_, delta) => { uniforms.uTime.value += Math.min(delta, 0.05); });
+  const reduced = useReducedMotion();
+  useFrame((_, delta) => { if (!reduced) uniforms.uTime.value += Math.min(delta, 0.05); });
   return <mesh name="mediterranean-sea" geometry={geometry} material={material} />;
 }

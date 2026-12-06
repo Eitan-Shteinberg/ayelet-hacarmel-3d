@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useState, type RefObject, type MutableRefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useState, type RefObject, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
@@ -22,6 +22,7 @@ import { TerrainSunProbe } from './TerrainSunProbe';
 import type { NearbyDirectory } from '../lib/nearby';
 import { NearbyProjector } from './NearbyProjector';
 import { t } from '../i18n/translations';
+import { useConstrainedConnection } from '../lib/devicePreferences';
 import { PhotoRenderPass } from './PhotoRenderPass';
 import type { PhotoReference } from '../lib/photoMatch';
 
@@ -38,6 +39,8 @@ interface SceneCanvasProps {
   nearby: NearbyDirectory | null;
   nearbyLabels: MutableRefObject<Map<string,HTMLButtonElement>>;
   isMobile: boolean;
+  loadContext: boolean;
+  onCoreMounted: () => void;
   photoStudy?: {photo:PhotoReference; air:VisibilityMode; frame:RefObject<HTMLDivElement|null>; onReady:(id:string|null)=>void};
 }
 
@@ -96,7 +99,7 @@ function SceneContents({
   trees,
   badgeElMapRef,
   nearby, nearbyLabels,
-  isMobile, photoStudy,
+  isMobile, photoStudy, loadContext, onCoreMounted,
 }: SceneCanvasProps) {
   const season = useAppStore((s) => s.season);
   const scope = useAppStore(s => s.activeProject);
@@ -167,9 +170,10 @@ function SceneContents({
 
       <Occluders>
         <TerrainSunProbe meta={meta} project={combinedProjects} />
-        <TerrainLayer terrain={meta.terrain} clippingPlanes={clippingPlanes} solar={solar} isMobile={isMobile} reference={reference} />
+        <TerrainLayer terrain={meta.terrain} clippingPlanes={clippingPlanes} solar={solar} isMobile={isMobile} reference={reference}
+          loadContext={loadContext || reference} onCoreMounted={onCoreMounted}/>
         <ContextLayers
-          reference={reference}
+          reference={reference} loadContext={loadContext || reference}
           p1961={p1961} p1960={p1960} duskFactor={solar.duskFactor}
           solarAltitude={solar.altitudeDeg}
           osmBuildings={osmBuildings}
@@ -192,6 +196,11 @@ function SceneContents({
 
 export function SceneCanvas(props: SceneCanvasProps) {
   const lang = useAppStore((s) => s.lang);
+  const limited = useConstrainedConnection();
+  const labelCanvas = useCallback((canvas:HTMLCanvasElement | null) => {
+    canvas?.setAttribute('role','img');
+    canvas?.setAttribute('aria-label',lang === 'he' ? 'מודל תלת־ממדי של איילת הכרמל. מקש H מציג קיצורי מקלדת.' : 'Interactive 3D view of Ayelet HaCarmel. Press H for keyboard shortcuts.');
+  },[lang]);
   const [contextLost, setContextLost] = useState(false);
   if (contextLost) {
     return (
@@ -209,8 +218,9 @@ export function SceneCanvas(props: SceneCanvasProps) {
   }
   return (
     <Canvas
+      ref={labelCanvas}
       shadows
-      dpr={props.isMobile ? [1, 1.5] : [1, 2]}
+      dpr={props.isMobile ? [1, limited ? 1.25 : 1.5] : [1, 2]}
       camera={{ fov: 46, near: 0.6, far: 25000, position: [-340, 185, 145] }}
       gl={{
         antialias: true,

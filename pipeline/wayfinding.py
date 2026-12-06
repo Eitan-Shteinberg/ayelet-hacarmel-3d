@@ -1,11 +1,11 @@
 """Build/audit the opt-in public wayfinding directory, offline.
 
-    python pipeline/wayfinding.py           # rebuild directory and its geometry companion
-    python pipeline/wayfinding.py --check   # verify both shipped artifacts
+    python pipeline/wayfinding.py           # rebuild directory and its opt-in companions
+    python pipeline/wayfinding.py --check   # replay all three shipped artifacts
 
 Coordinates here are [east, north] relative to the project ITM origin, never
-Three.js X/Z. Label heights use the delivered meshes. No routing, access-hours
-or apartment visibility inference. See wayfinding_sources.py for source refresh.
+Three.js X/Z. Label heights use the delivered meshes. Public-road journeys use
+separate evidence and no plot access inference; see wayfinding_routes.py.
 """
 import argparse
 from collections import Counter, defaultdict
@@ -26,6 +26,7 @@ import trimesh
 from infrastructure import AUDIT_PLAN, Ground
 from section_controls import road_controls
 from wayfinding_sources import HERE, LANDMARK_IDS, SIGNALS, SNAPSHOT, STOPS, compact_tags
+from wayfinding_routes import ASSET as ROUTE_ASSET, MAX_GZIP as ROUTE_BUDGET, build_routes
 
 
 OUT = HERE.parent / "public" / "data"
@@ -432,7 +433,7 @@ def build(out=OUT, meta=None, cells=None):
         "attribution": data["attribution"], "verified_date": ev.date, "road_paths": paths,
         "planned_surfaces": {p["id"]: p.pop("surface") for p in planned}, "unnamed_roads": unnamed, "unnamed_surfaces": other,
     }
-    return {
+    directory = {
         # Pin the build stamp to the evidence, not invocation time, for byte-identical exports.
         "generated_utc": data["verified_utc"], "verified_date": ev.date,
         "neighborhood_origin": {"name_he": "מרכז איילת הכרמל (ראשית המודל)",
@@ -453,7 +454,9 @@ def build(out=OUT, meta=None, cells=None):
                        "junctions and three stops. The local extract includes adjacent Haifa, not a city boundary. "
                        "Committee GIS unavailable; civic footprints/names from OSM, not municipal certification. "
                        "Heights follow modeled surfaces, not surveyed roofs. Coastline ends at the near-region edge.",
-    }, geometry
+    }
+    routes, stats = build_routes(directory, ev, ground, out)
+    return directory, geometry, routes, stats
 
 
 def encode(d):
@@ -523,22 +526,25 @@ def validate_schema(d, geometry):
         raise ValueError("Missing verified regional destination")
 
 
-def metrics(d, geometry):
+def metrics(d, geometry, routes, stats):
     raw = encode(d)
     extra = encode(geometry)
     return {**Counter(p["kind"] for p in d["items"]), "planned": len(d["planned_streets"]),
             "street_paths": sum(map(len, geometry["road_paths"].values())),
             "street_anchors": sum(len(p.get("anchors_local", [])) for p in d["items"]),
             "unnamed_paths": len(geometry["unnamed_roads"]), "bytes": len(raw), "gzip_bytes": len(gzip.compress(raw, 6)),
-            "geometry_bytes": len(extra), "geometry_gzip_bytes": len(gzip.compress(extra, 6))}
+            "geometry_bytes": len(extra), "geometry_gzip_bytes": len(gzip.compress(extra, 6)),
+            "route_bytes": len(encode(routes)), "route_gzip_bytes": len(gzip.compress(encode(routes), 6)),
+            "route_graph_nodes_arcs_reachable": stats}
 
 
 def export_wayfinding(out=OUT, meta=None, cells=None):
-    d, geometry = build(out, meta, cells)
+    d, geometry, routes, stats = build(out, meta, cells)
     validate_schema(d, geometry)
     (out / ASSET).write_bytes(encode(d))
     (out / GEOMETRY_ASSET).write_bytes(encode(geometry))
-    print("[NEARBY]", metrics(d, geometry))
+    (out / ROUTE_ASSET).write_bytes(encode(routes))
+    print("[NEARBY]", metrics(d, geometry, routes, stats))
 
 
 def validate_wayfinding(out=OUT, meta=None):
@@ -550,10 +556,13 @@ def validate_wayfinding(out=OUT, meta=None):
         validate_schema(d, geometry)
         if len(raw) > 35_000 or len(gzip.compress(raw, 6)) + len(gzip.compress(extra, 6)) > 35_000:
             raise ValueError("Nearby directory or total compressed geometry exceeds 35 kB")
-        expected, expected_geometry = build(out, meta)
-        if raw != encode(expected) or extra != encode(expected_geometry):
+        route_raw = (out / ROUTE_ASSET).read_bytes()
+        expected, expected_geometry, routes, stats = build(out, meta)
+        if len(gzip.compress(route_raw, 6)) > ROUTE_BUDGET:
+            raise ValueError("Route companion exceeds its gzip release budget")
+        if raw != encode(expected) or extra != encode(expected_geometry) or route_raw != encode(routes):
             raise ValueError("Directory differs from replay of the archived topology, GIS sources or delivered meshes")
-        return {"errors": [], **metrics(d, geometry)}
+        return {"errors": [], **metrics(d, geometry, routes, stats)}
     except (OSError, KeyError, IndexError, TypeError, ValueError) as exc:
         return {"errors": [f"Nearby: {exc}"]}
 

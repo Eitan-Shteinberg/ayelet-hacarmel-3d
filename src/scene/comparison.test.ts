@@ -1,4 +1,5 @@
-import { createElement as h } from 'react';
+import { act, createElement as h } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -15,7 +16,7 @@ const layers: LayerVisibility = { p1960:true,p1961:true,otherPlanned:true,public
   proposedInfrastructure:true,osmExisting:true,trees:true,plotBadges:true,contextBadges:false };
 const requests: string[] = [];
 const drawn = new Map<string, Group>();
-vi.mock('../store/useAppStore', () => ({ useAppStore: (read: (s: {terrainMode: TerrainMode; layers: LayerVisibility; visualStyle:string}) => unknown) => read({terrainMode,layers,visualStyle:'concept'}) }));
+vi.mock('../store/useAppStore', () => ({ useAppStore: (read: (s: {terrainMode: TerrainMode; layers: LayerVisibility; visualStyle:string; satelliteOverlay:boolean; setAerialStatus:()=>void}) => unknown) => read({terrainMode,layers,visualStyle:'concept',satelliteOverlay:true,setAerialStatus:()=>{}}) }));
 vi.mock('@react-three/fiber', () => ({ useFrame: () => {}, useThree: (read: (s: unknown) => unknown) => read({gl:{capabilities:{maxTextureSize:4096}}}) }));
 vi.mock('@react-three/drei', () => ({ useGLTF: (path: string) => {
   const file = path.split('/').pop()!;
@@ -56,4 +57,33 @@ it('draws the selected site and regional terrain as shadow casters, with roundab
       expect(drawn.get(file)?.children[0].receiveShadow).toBe(true);
     }
   }
+});
+
+it('requests only the site terrain and project models before the context gate releases', () => {
+  terrainMode='proposed'; requests.length=0;
+  const meta:SceneMetadata=JSON.parse(readFileSync(resolve('public','data','scene-metadata.json'),'utf8'));
+  renderToStaticMarkup(h(TerrainLayer,{terrain:meta.terrain,solar:computeSolarPosition('equinox',7.5),isMobile:true,clippingPlanes:[],loadContext:false}));
+  const project=(id:string) => JSON.parse(readFileSync(resolve('public','data',`project${id}-architecture.json`),'utf8')) as Project1961Data;
+  const markup=renderToStaticMarkup(h(ContextLayers,{p1961:project('1961'),p1960:project('1960'),duskFactor:0,solarAltitude:30,
+    trees:[],osmBuildings:[],badges:[],badgeElMapRef:{current:new Map()},clippingPlanes:[],loadContext:false}));
+  expect(requests).toEqual(['terrain-site-proposed.glb']);
+  expect(markup).toContain('project-1961'); expect(markup).not.toContain('planned-street-furniture'); expect(markup).not.toContain('existing-city');
+});
+
+it('does not contact Esri or load regional albedos until the core gate releases', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+  const fetcher=vi.fn((_url:string)=>new Promise<Response>(()=>{}));
+  vi.stubGlobal('fetch',fetcher);
+  const root=createRoot(document.createElement('div'));
+  const meta:SceneMetadata=JSON.parse(readFileSync(resolve('public','data','scene-metadata.json'),'utf8'));
+  const draw=(loadContext:boolean)=>act(()=>root.render(h(TerrainLayer,{terrain:meta.terrain,solar:computeSolarPosition('equinox',7.5),
+    isMobile:true,clippingPlanes:[],loadContext})));
+  const urls=()=>fetcher.mock.calls.map(([url])=>url);
+  try {
+    terrainMode='proposed'; draw(false);
+    expect(urls().some(url=>url.endsWith('ground-proposed.webp'))).toBe(true);
+    expect(urls().some(url=>url.includes('regional') || url.startsWith('https:'))).toBe(false);
+    draw(true);
+    expect(urls().filter(url=>url.startsWith('https:') && url.includes('World_Imagery'))).toHaveLength(3);
+  } finally {act(()=>root.unmount()); vi.unstubAllGlobals();}
 });

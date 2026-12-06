@@ -17,6 +17,11 @@ const LAYER_ITEMS: { key: keyof LayerVisibility; labelKey: TranslationKey; swatc
   { key: 'plotBadges', labelKey: 'layerBadges', swatch: 'bg-sky-500 border-white' },
   { key: 'contextBadges', labelKey: 'layerContextBadges', swatch: 'bg-amber-500 border-amber-200' },
 ];
+const GROUPS: {title: TranslationKey; note: TranslationKey; keys: (keyof LayerVisibility)[]}[] = [
+  {title:'statusExisting', note:'statusExistingNote', keys:['osmExisting','trees']},
+  {title:'statusStatutory', note:'statusStatutoryNote', keys:['plotBadges','contextBadges']},
+  {title:'statusProposed', note:'statusProposedNote', keys:['p1961','p1960','otherPlanned','publicSites','retainingWalls','proposedInfrastructure']},
+];
 
 export function LayersTab() {
   const lang = useAppStore((s) => s.lang);
@@ -27,6 +32,7 @@ export function LayersTab() {
   const planMode = useAppStore((s) => s.planMode);
   const setPlanMode = useAppStore((s) => s.setPlanMode);
   const satelliteOverlay = useAppStore((s) => s.satelliteOverlay);
+  const dataSaver = useAppStore(s => !s.satelliteOverlay && s.aerialPreference === 'auto');
   const aerialStatus = useAppStore(s => s.aerialStatus);
   const setSatelliteOverlay = useAppStore((s) => s.setSatelliteOverlay);
   const layers = useAppStore((s) => s.layers);
@@ -44,10 +50,11 @@ export function LayersTab() {
           <Building2 className="w-3.5 h-3.5 text-emerald-400" />
           <span>{t(lang, 'planScenarioHeading')}</span>
         </div>
-        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-900/80 border border-slate-700/80">
+        <div role="group" aria-label={t(lang,'planScenarioHeading')} className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-900/80 border border-slate-700/80">
           <button
             type="button"
             onClick={() => setPlanMode('base_2019')}
+            aria-pressed={planMode === 'base_2019'}
             className={`py-2 px-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
               planMode === 'base_2019'
                 ? 'bg-blue-600 text-white shadow'
@@ -59,6 +66,7 @@ export function LayersTab() {
           <button
             type="button"
             onClick={() => setPlanMode('sheves_2026')}
+            aria-pressed={planMode === 'sheves_2026'}
             className={`py-2 px-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
               planMode === 'sheves_2026'
                 ? 'bg-emerald-500 text-slate-950 font-bold shadow'
@@ -81,7 +89,7 @@ export function LayersTab() {
           <Mountain className="w-3.5 h-3.5 text-emerald-400" />
           <span>{t(lang, 'terrainSurfaceHeading')}</span>
         </div>
-        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-900/80 border border-slate-700/80">
+        <div role="group" aria-label={t(lang,'terrainSurfaceHeading')} className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-900/80 border border-slate-700/80">
           <button
             type="button"
             onClick={() => setTerrainMode('proposed')}
@@ -116,10 +124,11 @@ export function LayersTab() {
           <Layers className="w-3.5 h-3.5 text-sky-400" />
           <span>{t(lang, 'buildingStyleHeading')}</span>
         </div>
-        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-900/80 border border-slate-700/80">
+        <div role="group" aria-label={t(lang,'buildingStyleHeading')} className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-900/80 border border-slate-700/80">
           <button
             type="button"
             onClick={() => setVisualStyle('concept')}
+            aria-pressed={visualStyle === 'concept'}
             className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               visualStyle === 'concept'
                 ? 'bg-sky-500 text-slate-950 shadow'
@@ -131,6 +140,7 @@ export function LayersTab() {
           <button
             type="button"
             onClick={() => setVisualStyle('zoning')}
+            aria-pressed={visualStyle === 'zoning'}
             className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               visualStyle === 'zoning'
                 ? 'bg-sky-500 text-slate-950 shadow'
@@ -158,6 +168,7 @@ export function LayersTab() {
           />
         </label>
         <p className="text-[10px] text-slate-400 mt-1">{t(lang, 'satelliteNote')}</p>
+        {dataSaver && <p className="text-[11px] text-slate-300 mt-1">{t(lang,'aerialDataSaver')}</p>}
         {(visualStyle === 'zoning' || satelliteOverlay) && <p role="status" className="text-[10px] mt-1 text-slate-300">
           {t(lang, visualStyle === 'zoning' ? 'aerialZoning' : aerialStatus === 'fallback' ? 'aerialFallback' : aerialStatus === 'loading' ? 'aerialLoading'
             : terrainMode === 'proposed' ? 'aerialProposed' : 'aerialExisting')}
@@ -176,8 +187,10 @@ export function LayersTab() {
       {/* Visibility checkboxes */}
       <div className="space-y-1.5">
         <h3 className="text-xs font-semibold text-slate-200">{t(lang, 'visibilityHeading')}</h3>
-        <div className="space-y-1">
-          {LAYER_ITEMS.map((item) => (
+        {GROUPS.map(group => <fieldset key={group.title} className="rounded-xl border border-slate-700 p-2 space-y-1">
+          <legend className="px-1 font-semibold text-xs">{t(lang,group.title)}</legend>
+          <p className="text-[11px] text-slate-400">{t(lang,group.note)}</p>
+          {LAYER_ITEMS.filter(item => group.keys.includes(item.key)).map((item) => (
             <label
               key={item.key}
               className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-slate-900/60 hover:bg-slate-800/80 border border-slate-800 cursor-pointer transition-colors"
@@ -195,7 +208,7 @@ export function LayersTab() {
               />
             </label>
           ))}
-        </div>
+        </fieldset>)}
       </div>
     </div>
   );

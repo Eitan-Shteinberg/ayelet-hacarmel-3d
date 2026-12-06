@@ -85,6 +85,7 @@ export interface ShareableUrlState {
   terrain?: TerrainMode;
   style?: VisualStyle;
   satelliteOverlay?: boolean;
+  explicitAerial?: boolean;
   nearbyEnabled?: boolean;
   plan?: PlanMode;
   season?: SeasonId;
@@ -219,6 +220,7 @@ export function encodeUrlState(state: ShareableUrlState): string {
   if (state.terrain && state.terrain !== 'proposed') params.set('terrain', state.terrain);
   if (state.style && state.style !== 'concept') params.set('style', state.style);
   if (state.satelliteOverlay === false) params.set('sat', '0');
+  else if (state.satelliteOverlay && state.explicitAerial) params.set('sat','1');
   if (state.nearbyEnabled === false) params.set('nearby','0');
   if (state.plan && state.plan !== 'base_2019') params.set('plan', 'sheves');
   if (state.season && state.season !== 'equinox') params.set('season', state.season);

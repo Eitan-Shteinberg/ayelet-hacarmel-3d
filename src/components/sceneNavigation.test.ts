@@ -85,6 +85,26 @@ it.each(['en','he'] as const)('shows altitude, floor and help shortcuts in the %
   expect(rows.textContent).toContain(lang === 'en' ? 'floors with a plot selected' : 'קומות כשנבחר מגרש');
   for (const keys of ['R / F','Space / C','PageUp / PageDown','Home / 0','? / H']) expect(rows.textContent).toContain(keys);
   expect(help.getAttribute('aria-expanded')).toBe('true');
+  const active=document.activeElement!;
+  expect(host.querySelector('#navigation-guide')!.contains(active)).toBe(true);
+  act(() => {active.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));});
+  expect(host.querySelector('#navigation-guide')).toBeNull(); expect(document.activeElement).toBe(help);
+});
+
+it.each(['en','he'] as const)('handles tool tabs, grouping and focus restoration in %s', lang => {
+  const meta=JSON.parse(readFileSync(resolve('public','data','scene-metadata.json'),'utf8')) as SceneMetadata;
+  useAppStore.setState({lang,toolsOpen:true,toolsTab:'layers',cameraPreset:'overview'});
+  act(() => root.render(h(Fragment,null,h(TopBar,{isMobile:true}),h(ToolsDrawer,{meta,isMobile:true}))));
+  const [layers,sun]=host.querySelectorAll<HTMLButtonElement>('[role="tablist"] [role="tab"]');
+  const panel=host.querySelector('#tools-panel-layers')!;
+  expect(document.activeElement).toBe(layers);
+  expect(panel.querySelectorAll('fieldset')).toHaveLength(3);
+  for(const group of panel.querySelectorAll('[role="group"]')) expect(group.querySelector('button[aria-pressed="true"]')).not.toBeNull();
+  const key=(s:string) => act(() => {document.activeElement!.dispatchEvent(new KeyboardEvent('keydown',{key:s,bubbles:true,cancelable:true}));});
+  key(lang === 'he' ? 'ArrowLeft' : 'ArrowRight'); expect(document.activeElement).toBe(sun); expect(sun.getAttribute('aria-selected')).toBe('true');
+  key('Home'); expect(document.activeElement).toBe(layers);
+  key('End'); expect(document.activeElement).toBe(sun);
+  key('Escape'); expect(document.activeElement?.id).toBe('scene-tools-toggle');
 });
 
 it.each([true,false])('switches walking and flying from the navigation rail (mobile=%s)', isMobile => {

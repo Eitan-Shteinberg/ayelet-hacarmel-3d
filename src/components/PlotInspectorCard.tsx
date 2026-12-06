@@ -127,6 +127,7 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
           onClick={() => openNearby('plot')}>{lang === 'he' ? 'בסביבה ומרחקים' : 'Nearby & distances'}</button>}
         {projectData.sheves_scenario && (
           <div className="space-y-1.5">
+            <h3 className="text-xs font-semibold text-slate-200">{lang === 'he' ? 'בחירת תרחיש: זכויות מאושרות או חלופת 2026' : 'Scenario: approved rights or a 2026 alternative'}</h3>
             <div role="group" aria-label={copy.scenario} className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-slate-900/80 border border-slate-700/80">
               <button
                 type="button"
@@ -281,6 +282,7 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
             <ChevronDown aria-hidden="true" className="w-3.5 h-3.5 text-slate-400 group-open:rotate-180 transition-transform" />
           </summary>
           <div className="px-2.5 pb-2.5 pt-1 border-t border-slate-800 space-y-1.5 text-slate-300">
+            <h3 className="font-semibold text-white">{t(lang,'statusStatutory')}</h3>
             <div className="flex justify-between"><span>{t(lang, 'confStatutory')}</span><span><bdi dir="ltr">{plot.statutory.units}</bdi> {t(lang, 'unitsShort')}</span></div>
             <div className="flex justify-between">
               <span className="text-slate-400">{t(lang, 'landArea')}</span>
@@ -290,22 +292,32 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
               <span className="text-slate-400">{t(lang, 'totalRights')}</span>
               <span><bdi dir="ltr">{plot.statutory.total_sqm.toLocaleString(lang)}</bdi> {t(lang, 'sqmShort')} (<bdi>{plot.statutory.zone}</bdi>)</span>
             </div>
+            <p>{lang === 'he' ? `מגבלות התכנית: עד ${plot.statutory.max_floors} קומות ועד ${plot.statutory.max_height_m} מ׳.` :
+              `Plan limits: up to ${plot.statutory.max_floors} floors and ${plot.statutory.max_height_m} m.`}</p>
+            <h3 className="pt-2 border-t border-slate-700 font-semibold text-white">{lang === 'he' ? 'בינוי מוצע · נספח מנחה 2019' : 'Proposed form · 2019 guiding appendix'}</h3>
             <div className="flex justify-between">
               <span className="text-slate-400">{t(lang, 'prototypeLabel')}</span>
               <bdi dir="ltr" className="font-mono text-amber-200">{plot.appendix_2019.prototype}</bdi>
             </div>
+            <p>{lang === 'he' ? `במודל ${activeBldg.floors} קומות וגג קשתי. זו פרשנות לנספח: ההוראה לחיפוי רעפים ב־50% משטח הגג (או חלופה מאושרת) אינה קובעת את צורת הגג המוצגת.`
+              : `The model shows ${activeBldg.floors} floors and a vaulted roof. The plan calls for tile covering on 50% of the roof area or an approved alternative; it does not establish the modeled roof shape.`}</p>
             <div className="flex justify-between">
               <span className="text-slate-400">{t(lang, 'parkingAccess')}</span>
               <span>{lang === 'he' ? plot.appendix_2019.parking_access_he : plot.appendix_2019.parking_access_en}</span>
             </div>
             {approach && <p className="text-[11px] text-slate-300">{approach.extent === 'road_edge'
               ? t(lang,'garageModelConnection') : (lang === 'he' ? approach.limitation_he : approach.limitation_en) ?? t(lang,'garageModelLanding')}</p>}
+            <p>{lang === 'he' ? 'מבט הרחוב ממוקם על שטח הדרך בתכנית, לא בכניסת חניה. מיקום הכניסות הסופי מצריך היתר וגרמושקה.' :
+              'Street views are viewpoints on the planned road, not garage entrances. Final access requires an approved permit drawing.'}</p>
+            <h3 className="pt-2 border-t border-slate-700 font-semibold text-white">{is1960
+              ? (lang === 'he' ? 'תרחיש 2026 · תעודה מקדמית מ־2024' : '2026 scenario · preliminary certificate dated 2024')
+              : (lang === 'he' ? '2026 · תרחיש היפותטי' : '2026 · hypothetical scenario')}</h3>
             <p className="text-[10px] text-slate-400 leading-snug pt-1">
-              {t(lang, is1960 ? 'aptCaveat1960' : 'aptCaveat')}
+              {t(lang, is1960 ? 'plan1960FilingNote' : 'planShevesNote')}
             </p>
             <button
               type="button"
-              onClick={() => setProvenanceOpen(true)}
+              onClick={e => {e.currentTarget.focus({preventScroll:true}); setProvenanceOpen(true);}}
               className="text-[11px] text-sky-400 hover:underline font-medium cursor-pointer"
             >
               {t(lang, 'sourcesBtn')}

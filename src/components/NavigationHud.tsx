@@ -115,6 +115,13 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
   const lang = useAppStore((s) => s.lang);
   const compassDeg = useAppStore((s) => s.compassDeg);
   const helpOpen = useAppStore((s) => s.helpOpen);
+  const helpButton = useRef<HTMLButtonElement>(null), closeHelp = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (helpOpen && closeHelp.current) closeHelp.current.focus({preventScroll:true});
+    else if (wasOpen.current) helpButton.current?.focus({preventScroll:true});
+    wasOpen.current=helpOpen;
+  }, [helpOpen]);
   const setHelpOpen = useAppStore((s) => s.setHelpOpen);
   const chooserOpen = useAppStore((s) => s.chooserOpen);
   const balcony = useAppStore((s) => s.cameraPreset.startsWith('balcony'));
@@ -141,7 +148,7 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
     <>
       {/* Compact bottom-end navigation cluster (like Google Earth / Apple Maps) */}
       <div
-        className={`fixed z-20 end-3 flex flex-col gap-1.5 ${
+        className={`navigation-hud fixed z-20 end-3 flex flex-col gap-1.5 ${
           isMobile ? 'bottom-[calc(4.25rem+env(safe-area-inset-bottom))]' : 'bottom-4'
         }`}
       >
@@ -153,10 +160,11 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
           <button
             type="button"
             onClick={() => triggerCameraAction('alignNorth')}
+            aria-label={lang === 'he' ? 'יישור לצפון' : 'Align North'}
             title={lang === 'he' ? 'יישור לצפון (צפון למעלה)' : 'Align North'}
             className="w-9 h-9 rounded-xl hover:bg-slate-700/70 flex items-center justify-center text-slate-100 transition-colors cursor-pointer"
           >
-            <div
+            <div aria-hidden="true"
               style={{ transform: `rotate(${-compassDeg}deg)` }}
               className="transition-transform duration-100 flex flex-col items-center"
             >
@@ -171,18 +179,20 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
           <button
             type="button"
             onClick={() => triggerCameraAction('zoomIn')}
+            aria-label={lang === 'he' ? 'התקרב' : 'Zoom in'}
             title={lang === 'he' ? 'התקרב (+)' : 'Zoom In (+)'}
             className="w-9 h-9 rounded-xl hover:bg-slate-700/70 flex items-center justify-center text-slate-100 transition-colors cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
+            <Plus aria-hidden="true" className="w-4 h-4" />
           </button>
           <button
             type="button"
             onClick={() => triggerCameraAction('zoomOut')}
+            aria-label={lang === 'he' ? 'התרחק' : 'Zoom out'}
             title={lang === 'he' ? 'התרחק (-)' : 'Zoom Out (-)'}
             className="w-9 h-9 rounded-xl hover:bg-slate-700/70 flex items-center justify-center text-slate-100 transition-colors cursor-pointer"
           >
-            <Minus className="w-4 h-4" />
+            <Minus aria-hidden="true" className="w-4 h-4" />
           </button>
 
           <div className="w-5 h-px bg-slate-700/80 my-0.5" />
@@ -190,7 +200,7 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
           <button type="button" className="scene-control size-10 flex-col !gap-0 rounded-xl"
             title={paceTitle} aria-label={paceTitle} aria-pressed={pace === 'walk'}
             onClick={() => setPace(pace === 'walk' ? 'fly' : 'walk')}>
-            {pace === 'walk' ? <Footprints size={15}/> : <Plane size={15}/>}
+            {pace === 'walk' ? <Footprints aria-hidden="true" size={15}/> : <Plane aria-hidden="true" size={15}/>}
             <span className="text-[9px]">{lang === 'he' ? (pace === 'walk' ? 'הליכה' : 'טיסה') : (pace === 'walk' ? 'Walk' : 'Fly')}</span>
           </button>
           {!sheetOpen && <button type="button" aria-label={padLabel} title={padLabel} aria-expanded={padOpen}
@@ -205,45 +215,49 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
           <button
             type="button"
             onClick={() => triggerCameraAction('resetView')}
+            aria-label={lang === 'he' ? 'איפוס מבט' : 'Reset view'}
             title={lang === 'he' ? 'איפוס מבט (Home)' : 'Reset 3D View (Home)'}
             className="w-9 h-9 rounded-xl hover:bg-slate-700/70 flex items-center justify-center text-slate-200 transition-colors cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw aria-hidden="true" className="w-3.5 h-3.5" />
           </button>
 
           {/* Toggle Controls Guide */}
           <button
             type="button"
             onClick={() => setHelpOpen(!helpOpen)}
+            ref={helpButton} aria-label={lang === 'he' ? 'מדריך ניווט וקיצורי מקלדת' : 'Navigation guide and keyboard shortcuts'}
             title={lang === 'he' ? 'מדריך ניווט וקיצורי מקלדת (? / H)' : 'Navigation guide & keyboard shortcuts (? / H)'}
             aria-keyshortcuts="Shift+/ H" aria-expanded={helpOpen} aria-controls={helpOpen ? 'navigation-guide' : undefined}
             className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
               helpOpen ? 'bg-blue-600 text-white' : 'hover:bg-slate-700/70 text-sky-300'
             }`}
           >
-            <HelpCircle className="w-4 h-4" />
+            <HelpCircle aria-hidden="true" className="w-4 h-4" />
           </button>
         </div>
       </div>
 
       {/* Concise, clean Navigation Cheat-Sheet Popover */}
       {helpOpen && (
-        <div id="navigation-guide"
+        <div id="navigation-guide" role="region" aria-labelledby="navigation-guide-title"
+          onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); setHelpOpen(false); } }}
           className={`fixed z-30 end-16 w-72 max-w-[calc(100vw-4.5rem)] max-h-[75dvh] overflow-y-auto glass-panel rounded-2xl p-3.5 shadow-2xl border border-slate-600/50 text-xs text-slate-200 space-y-2.5 ${
             isMobile ? 'bottom-[74px]' : 'bottom-4'
           }`}
         >
           <div className="flex items-center justify-between gap-2 border-b border-slate-700/70 pb-2">
-            <span className="font-bold text-white">
+            <span id="navigation-guide-title" className="font-bold text-white">
               {lang === 'he' ? 'ניווט במודל' : 'Navigation Controls'}
             </span>
             <button
               type="button"
               aria-label={lang === 'he' ? 'סגירת מדריך הניווט' : 'Close navigation guide'}
+              ref={closeHelp}
               onClick={() => setHelpOpen(false)}
               className="p-1 rounded-lg hover:bg-slate-700/70 text-slate-400 cursor-pointer"
             >
-              <X className="w-3.5 h-3.5" />
+              <X aria-hidden="true" className="w-3.5 h-3.5" />
             </button>
           </div>
 

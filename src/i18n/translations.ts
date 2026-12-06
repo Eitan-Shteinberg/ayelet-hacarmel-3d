@@ -65,7 +65,7 @@ export const TRANSLATIONS = {
     aptCaveat:
       'היתר הבנייה של 1961 נמצא בסטטוס "הוגשה בקשה" וטרם פורסמו תכניות דירה סופיות של ספייס/לאטי. המיקומים, הגבהים והחדרים מבוססים על תב״ע 355-0578310 ונספחי הבינוי 2019 בלבד.',
     aptCaveat1960:
-      'פרויקט 1960 קיבל החלטת ועדה ואישור תקן 5281 מקדמי (מזהה 5745, 16/02/2026) ל־190 יח״ד ב־9 קומות (42,434 מ״ר). החלוקה הפנימית למגרשים (19 יח״ד לבניין, 38 במגרש 33) והחדרים מוערכים על בסיס דגם O16-UP.',
+      'ברישום המקדמי לתקן 5281 (5745) מדווחים 190 יח״ד, 9 קומות ו־42,434 מ״ר לכל הפרויקט. אין בכך אישור היתר. החלוקה למגרשים ולדירות מוצגת כתרחיש המבוסס על דגם O16-UP.',
     floorElevation: 'גובה רצפה משוער',
     eyeElevation: 'גובה עיניים במרפסת',
     relStreet: 'ביחס לרחוב',
@@ -145,8 +145,15 @@ export const TRANSLATIONS = {
     layerInfrastructure: 'פנסי רחוב ושביל מדורג (להמחשה, בקרקע מוצעת בלבד)',
     layerOsm: 'מבנים קיימים לפי OSM ו־Overture (הגבהים משוערים)',
     layerTrees: 'עצים וחורש ים־תיכוני (מיקומים להמחשה)',
-    layerBadges: 'תוויות מגרשי 1961',
-    layerContextBadges: 'תוויות מגרשי 1960 וציבור',
+    layerBadges: 'מספרי מגרשים',
+    layerContextBadges: 'תוויות מגרשים סמוכים ומגרשי ציבור',
+    statusExisting: 'מצב קיים',
+    statusExistingNote: 'טביעות מבנים ממופות; הגבהים והצמחייה בחלקם משוערים. במצב מוצע מוצגות גם נטיעות להמחשה.',
+    statusStatutory: 'מאושר בתב״ע 355-0578310',
+    statusStatutoryNote: 'מספרי המגרשים וייעודי הקרקע מקורם בתכנית. מספרי הדירות בתוויות משתנים לפי התרחיש; אין בכך היתר בנייה.',
+    statusProposed: 'בינוי מוצע / מנחה',
+    statusProposedNote: 'מעטפות, חזיתות, כניסות וריהוט רחוב הם המחשה, לא תיעוד של מצב קיים.',
+    aerialDataSaver: 'עקב חיסכון בנתונים או חיבור איטי מוצגת הקרקע המקומית. ניתן להפעיל כאן תצלום מקוון.',
     // Analysis tab
     sunHeading: 'סימולציית שמש וצל (טירת כרמל)',
     seasonSummer: 'קיץ (21 ביוני)',
@@ -241,7 +248,7 @@ export const TRANSLATIONS = {
     aptCaveat:
       'Project 1961 permit status is still "Application Filed" (הוגשה בקשה); final Space/Lati floorplans are not yet published. Floor stacks, elevations, and room bands are derived from Plan 355-0578310 and the 2019 appendices.',
     aptCaveat1960:
-      'Project 1960 holds a Committee Decision & SI 5281 preliminary cert (pid=5745, 16/02/2026) for 190 units in 9 floors (42,434 m²). Uniform per-building split (19/bldg, 38 on Plot 33) and room bands are scenario estimates based on O16-UP.',
+      'Preliminary SI 5281 record 5745 reports 190 units, 9 floors and 42,434 m² for the whole project. It is not a building permit. Allocations to plots and apartments are scenario estimates based on O16-UP.',
     floorElevation: 'Est. Floor Elevation',
     eyeElevation: 'Balcony Eye Level',
     relStreet: 'Relative to Street',
@@ -321,8 +328,15 @@ export const TRANSLATIONS = {
     layerInfrastructure: 'Streetlights and pedestrian stairs (illustrative, proposed terrain only)',
     layerOsm: 'Existing OSM and Overture buildings (estimated heights)',
     layerTrees: 'Trees and Mediterranean scrub (modeled positions)',
-    layerBadges: 'Project 1961 Plot Labels',
-    layerContextBadges: 'Project 1960 & Civic Labels',
+    layerBadges: 'Plot numbers',
+    layerContextBadges: 'Neighboring and civic plot labels',
+    statusExisting: 'Existing conditions',
+    statusExistingNote: 'Mapped footprints; heights and vegetation can be estimates. Proposed mode also includes illustrative planting.',
+    statusStatutory: 'Approved statutory plan · 355-0578310',
+    statusStatutoryNote: 'Plot numbers and land uses come from the plan. Label unit counts follow the selected scenario, not a building permit.',
+    statusProposed: 'Proposed / guiding build-out',
+    statusProposedNote: 'Envelopes, façades, entries and street furniture illustrate a proposal, not existing construction.',
+    aerialDataSaver: 'Data Saver or a slow connection selected the bundled ground map. You can enable online imagery here.',
     // Analysis tab
     sunHeading: 'Real Solar & Shadow Study (Tirat Carmel)',
     seasonSummer: 'Summer (Jun 21)',

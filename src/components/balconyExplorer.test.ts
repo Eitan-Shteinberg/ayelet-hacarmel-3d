@@ -122,15 +122,32 @@ describe('balcony & inspector without a scene renderer', () => {
   });
 
   it('links to official permit files separately from statutory rights and explains aggregate city evidence', () => {
+    Object.defineProperties(HTMLDialogElement.prototype, {
+      showModal:{configurable:true,value(this:HTMLDialogElement){this.open=true;}},
+      close:{configurable:true,value(this:HTMLDialogElement){this.open=false;}},
+    });
+    const opener = document.body.appendChild(document.createElement('button')); opener.focus();
     const meta: SceneMetadata = JSON.parse(readFileSync(resolve('public','data','scene-metadata.json'),'utf8'));
     act(() => { useAppStore.getState().setProvenanceOpen(true); root.render(h(ProvenanceModal,{meta})); });
     const permit = host.querySelector<HTMLAnchorElement>('a[href="https://www.mordotcarmel.org/iturbakashot/"]');
     expect(permit?.textContent).toBe('Search permit applications');
     expect(host.querySelector('a[href="https://www.mordotcarmel.org/"]')).not.toBeNull();
     expect(host.textContent).toContain('The model is not a permit');
+    expect(host.textContent).toContain('Stage A filings with recorded addresses');
+    expect(host.textContent).toContain('Project updated: 16/02/2025');
+    expect(host.textContent).toContain('Designation record: 16/02/2026');
+    expect(host.textContent).toContain('100 m spaceborne segments');
+    expect(host.querySelector('tbody tr')?.textContent).toContain(String(meta.terrain.elevation_audit.survey_cv.all.rmse_m));
     const audit = [...host.querySelectorAll('details')].find(el => el.textContent.includes('City buildings most often obscuring'));
     expect(audit?.querySelectorAll('li')).toHaveLength(meta.osm_city.top_sightline_blockers.length);
     expect(audit?.textContent).toContain('not as distinct real homes');
+    const dialog=host.querySelector<HTMLDialogElement>('dialog[open]')!;
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    act(() => dialog.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})));
+    expect(useAppStore.getState().provenanceOpen).toBe(false);
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+    Reflect.deleteProperty(HTMLDialogElement.prototype,'showModal'); Reflect.deleteProperty(HTMLDialogElement.prototype,'close');
   });
 
   it('keeps direct sunset/day switching and the full lighting menu accessible from the same deck', () => {

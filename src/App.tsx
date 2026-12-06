@@ -20,15 +20,17 @@ import { PlotInspectorCard } from './components/PlotInspectorCard';
 import { ToolsDrawer } from './components/ToolsDrawer';
 import { NavigationHud } from './components/NavigationHud';
 import { BalconyHud } from './components/BalconyHud';
-import { ProvenanceModal } from './components/ProvenanceModal';
 import { NearbyPanel } from './components/NearbyPanel';
 import { NearbyLabelsOverlay } from './components/NearbyLabelsOverlay';
 import { nearbyViewAllowed } from './lib/nearby';
 import { useNearbyDirectory } from './lib/useNearbyDirectory';
 import type { PhotoReference } from './lib/photoMatch';
+import { useCoreLoading } from './lib/useCoreLoading';
+import { SceneAnnouncement } from './components/SceneAnnouncement';
 
 const BASE = import.meta.env.BASE_URL;
 const PhotoComparison = lazy(() => import('./components/PhotoComparison'));
+const Sources = lazy(() => import('./components/ProvenanceModal').then(m => ({default:m.ProvenanceModal})));
 
 function useIsMobile() {
   const [isMobile, setIsMobile] = useState(() =>
@@ -52,15 +54,17 @@ export function App() {
   const planMode = useAppStore((s) => s.planMode);
   const selectedPlot = useAppStore(s => s.selectedPlot);
   const nearbyActive = useAppStore(s => s.nearbyEnabled && nearbyViewAllowed(s));
-  const {state: nearbyState, retry: retryNearby} = useNearbyDirectory(nearbyActive);
-  const nearby = nearbyActive && nearbyState.status === 'ready' && nearbyState.geometry === 'ready' ? nearbyState.directory : null;
-  const directory = nearbyState.status === 'ready' ? nearbyState.directory : null;
-  useEffect(() => { resolveSharedPin(directory); }, [nearbyActive, directory]);
+  const provenanceOpen = useAppStore(s => s.provenanceOpen);
   const aerialVisible = useAppStore(s => s.aerialVisible && s.satelliteOverlay && s.visualStyle === 'concept');
 
   const [meta, setMeta] = useState<SceneMetadata | null>(null);
   const [p1961, setP1961] = useState<Project1961Data | null>(null);
   const [p1960, setP1960] = useState<Project1961Data | null>(null);
+  const {onCoreMounted,loadContext} = useCoreLoading(Boolean(meta && p1960 && p1961),studyOpen);
+  const {state: nearbyState, retry: retryNearby} = useNearbyDirectory(loadContext && nearbyActive && !studyOpen);
+  const nearby = nearbyActive && nearbyState.status === 'ready' && nearbyState.geometry === 'ready' ? nearbyState.directory : null;
+  const directory = nearbyState.status === 'ready' ? nearbyState.directory : null;
+  useEffect(() => { resolveSharedPin(directory); }, [nearbyActive, directory]);
   const [osmBuildings, setOsmBuildings] = useState<OsmBuildingInstance[]>([]);
   const [trees, setTrees] = useState<TreeTuple[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -107,27 +111,31 @@ export function App() {
       .catch((err) => {
         if (alive) setLoadError(String(err));
       });
+    return () => { alive = false; };
+  }, []);
 
-    fetch(`${BASE}data/osm-buildings.json`)
+  useEffect(() => {
+    if (!loadContext) return;
+    const controller = new AbortController();
+    const {signal} = controller;
+    fetch(`${BASE}data/osm-buildings.json`, {signal})
       .then((r) => {
         if (!r.ok) throw new Error(`osm-buildings.json HTTP ${r.status}`);
         return r.json();
       })
-      .then((d) => alive && setOsmBuildings(d))
-      .catch(err => console.warn('OSM context unavailable; withholding enabled-layer sightlines.', err));
+      .then(d => !signal.aborted && setOsmBuildings(d))
+      .catch(err => { if (!signal.aborted) console.warn('OSM context unavailable; withholding enabled-layer sightlines.', err); });
 
-    fetch(`${BASE}data/carmel-trees.json`)
+    fetch(`${BASE}data/carmel-trees.json`, {signal})
       .then(r => {
         if (!r.ok) throw new Error(`carmel-trees.json HTTP ${r.status}`);
         return r.json();
       })
-      .then((d) => alive && setTrees(d))
-      .catch(err => console.warn('Tree crowns unavailable; vegetation checks are unavailable.', err));
+      .then(d => !signal.aborted && setTrees(d))
+      .catch(err => { if (!signal.aborted) console.warn('Tree crowns unavailable; vegetation checks are unavailable.', err); });
 
-    return () => {
-      alive = false;
-    };
-  }, []);
+    return () => controller.abort();
+  }, [loadContext]);
 
   const activeP1961 = useMemo(
     () => (p1961 ? resolveActiveProject1961(p1961, planMode) : null),
@@ -175,7 +183,7 @@ export function App() {
 
   if (loadError) {
     return (
-      <div className="w-full h-full flex items-center justify-center bg-slate-950 text-red-300 p-6 text-sm">
+      <div role="alert" className="w-full h-full flex items-center justify-center bg-slate-950 text-red-300 p-6 text-sm">
         Failed to load scene data: {loadError}
       </div>
     );
@@ -183,8 +191,8 @@ export function App() {
 
   if (!activeMeta || !activeP1961 || !activeP1960 || !combinedProjects) {
     return (
-      <div className="w-full h-full flex flex-col items-center justify-center bg-slate-950 text-slate-200 gap-3">
-        <Loader2 className="w-8 h-8 text-sky-400 animate-spin" />
+      <div role="status" className="w-full h-full flex flex-col items-center justify-center bg-slate-950 text-slate-200 gap-3">
+        <Loader2 aria-hidden="true" className="w-8 h-8 text-sky-400 animate-spin" />
         <p className="text-sm font-medium">{t(lang, 'loadingScene')}</p>
       </div>
     );
@@ -205,6 +213,8 @@ export function App() {
           nearby={nearby}
           nearbyLabels={nearbyLabels}
           isMobile={isMobile}
+          loadContext={loadContext}
+          onCoreMounted={onCoreMounted}
           photoStudy={photo ? {photo,air:photoAir,frame:photoFrame,onReady:setReadyPhoto} : undefined}
         />
         {!studyOpen && aerialVisible && <div className="absolute start-2 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-10">
@@ -216,6 +226,7 @@ export function App() {
 
       {/* Crisp Zero-Portal Screen-Space 3D Plot Badges (z-10, never overlaps drawers/modals!) */}
       <div hidden={studyOpen}>
+      <SceneAnnouncement project={combinedProjects}/>
       <PlotBadgesOverlay badges={activeMeta.plot_badges} elMapRef={badgeElMapRef} />
       {nearby && <NearbyLabelsOverlay directory={nearby} labelRefs={nearbyLabels}/>}
 
@@ -243,7 +254,7 @@ export function App() {
       <PlotQuickBar p1961={activeP1961} p1960={activeP1960} isMobile={isMobile} />
 
       {/* Data Provenance & Geodetic Accuracy Modal */}
-      <ProvenanceModal meta={activeMeta} />
+      {provenanceOpen && <Suspense fallback={<span role="status" className="sr-only">{t(lang,'loadingScene')}</span>}><Sources meta={activeMeta}/></Suspense>}
       </div>
       {studyOpen && <Suspense fallback={<div role="status" className="absolute inset-0 z-50 grid place-content-center bg-slate-900 text-white">{t(lang,'loadingScene')}</div>}>
         <PhotoComparison lang={lang} frame={photoFrame} readyId={readyPhoto} onSelect={setPhoto} onClose={closeStudy}

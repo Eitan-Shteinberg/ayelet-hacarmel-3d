@@ -3,6 +3,7 @@ import { decodeUrlState, encodeUrlState } from './geo';
 import { readCameraPose, type CameraPose } from './cameraPose';
 import { nearbyViewAllowed, type NearbyDirectory } from './nearby';
 import { openedNearbyGuide, useAppStore } from '../store/useAppStore';
+import { useReducedMotion } from './devicePreferences';
 
 type SceneState = ReturnType<typeof useAppStore.getState>;
 
@@ -28,7 +29,8 @@ export function shareQuery(s: SceneState, pose?: CameraPose, retainIncoming = fa
     guideOpen:s.nearbyPanelOpen || (retainIncoming && s.pendingSharedPin?.guideOpen),
     pace:s.travelPace, building:s.selectedBuildingCode,
     layers:s.layers, section:s.sectionEnabled ? {id:s.sectionId, z:s.sectionZ} : undefined,
-    terrain: s.terrainMode, style: s.visualStyle, satelliteOverlay: s.satelliteOverlay,
+    terrain: s.terrainMode, style: s.visualStyle, satelliteOverlay: s.aerialPreference === 'auto' ? undefined : s.satelliteOverlay,
+    explicitAerial:s.aerialPreference === 'on',
     plan: s.planMode, season: s.season, hour: s.sunHour, visibilityMode: s.visibilityMode,
     nearbyEnabled: s.nearbyEnabled });
 }
@@ -65,6 +67,7 @@ export function syncShareUrl(s: SceneState, location: Location, history: History
 }
 
 export function useSceneClock(suspended = false) {
+  const reduced = useReducedMotion();
   const playing = useAppStore(s => s.sunsetPlayback === 'playing');
   useEffect(() => {
     const sync = (s: SceneState, pose?: CameraPose) => syncShareUrl(s, window.location, window.history, pose);
@@ -83,7 +86,7 @@ export function useSceneClock(suspended = false) {
       if (s.chooserOpen !== prev.chooserOpen || s.sunsetPlayback !== prev.sunsetPlayback ||
           s.lang !== prev.lang || s.activeProject !== prev.activeProject || s.selectedPlot !== prev.selectedPlot ||
           s.selectedAptId !== prev.selectedAptId || s.cameraPreset !== prev.cameraPreset || s.terrainMode !== prev.terrainMode ||
-          s.visualStyle !== prev.visualStyle || s.satelliteOverlay !== prev.satelliteOverlay ||
+          s.visualStyle !== prev.visualStyle || s.aerialPreference !== prev.aerialPreference || s.satelliteOverlay !== prev.satelliteOverlay ||
           s.visibilityMode !== prev.visibilityMode || s.nearbyEnabled !== prev.nearbyEnabled || s.nearbyFilter !== prev.nearbyFilter || pinChanged || guideChanged ||
           s.layers !== prev.layers || s.sectionEnabled !== prev.sectionEnabled || s.sectionId !== prev.sectionId ||
           s.sectionZ !== prev.sectionZ || s.travelPace !== prev.travelPace || s.selectedBuildingCode !== prev.selectedBuildingCode ||
@@ -94,6 +97,7 @@ export function useSceneClock(suspended = false) {
     });
   }, []);
   useEffect(() => {
+    if (playing && reduced) { useAppStore.setState({sunsetPlayback:'paused'}); return; }
     if (!playing || suspended) return;
     let frame: number, last = performance.now();
     const tick = (now: number) => {
@@ -110,5 +114,5 @@ export function useSceneClock(suspended = false) {
     frame = requestAnimationFrame(tick);
     document.addEventListener('visibilitychange', pauseHidden);
     return () => { cancelAnimationFrame(frame); document.removeEventListener('visibilitychange', pauseHidden); };
-  }, [playing, suspended]);
+  }, [playing, suspended, reduced]);
 }

@@ -9,7 +9,7 @@ import numpy as np
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
-from wayfinding import (ASSET, GEOMETRY_ASSET, OUT, SNAPSHOT, Evidence, build, build_junctions, canonical,
+from wayfinding import (ASSET, GEOMETRY_ASSET, ROUTE_ASSET, OUT, SNAPSHOT, Evidence, build, build_junctions, canonical,
                         encode, public_road, read, road_name, roof_at, validate_schema)
 
 
@@ -24,10 +24,11 @@ class WayfindingTests(unittest.TestCase):
     def test_offline_build_matches_shipped_bytes(self):
         # A fresh checkout contains shipped meshes and the pinned evidence, not stage 01/02 caches.
         with patch("wayfinding.HERE", OUT / "no-stage-cache"):
-            data, geometry = build()
+            data, geometry, routes, _ = build()
         validate_schema(data, geometry)
         self.assertEqual(encode(data), (OUT / ASSET).read_bytes())
         self.assertEqual(encode(geometry), (OUT / GEOMETRY_ASSET).read_bytes())
+        self.assertEqual(encode(routes), (OUT / ROUTE_ASSET).read_bytes())
 
     def test_real_names_and_road_class_exclusions(self):
         streets = [p for p in self.items.values() if p["kind"] == "street"]
