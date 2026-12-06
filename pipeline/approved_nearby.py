@@ -104,14 +104,59 @@ def _build(out, evidence):
     }
 
 
-def _expected(out):
-    return _build(out, json.loads(CACHE.read_text(encoding="utf8")))
+def _expected(out, cells=None, candidates=None):
+    data = _build(out, json.loads(CACHE.read_text(encoding="utf8")))
+    if candidates is None:
+        meta = json.loads((out / "scene-metadata.json").read_bytes())
+        candidates = meta["osm_city"]["statutory_towers"]["overlay_candidates"]
+    if cells is None:
+        from statutory_towers import load_parcels
+        cells, _ = load_parcels()
+    by_key = {c.key:c for c in cells}
+    ground = MeshHeights(trimesh.load(out / "terrain-regional.glb", force="mesh", process=False))
+    excluded = {}
+    for row in candidates:
+        key = row["plan"],row["cell"]
+        c = by_key[key]
+        if (c.mode not in ("standing_candidate","future_only") or c.use not in ("residential","employment")
+                or c.geometry.intersects(HERO_PLAN) or key == (PLAN,"760")):
+            raise ValueError(f"Ineligible optional planning cell: {key}")
+        if not c.floors or (c.height_m is None and c.asl_m is None):
+            excluded["incomplete_datum"] = excluded.get("incomplete_datum",0)+1
+            continue
+        parts = c.geometry.geoms if c.geometry.geom_type == "MultiPolygon" else [c.geometry]
+        rings = []
+        for poly in parts:
+            for ring in [poly.exterior,*poly.interiors]:
+                # Keep the full official polygon offline. Generalise the display by ≤10 cm.
+                xy = np.round(np.asarray(ring.simplify(.10).segmentize(15).coords)[:-1] - ORIGIN,1)
+                y = ground.sample(xy[:,0],xy[:,1])
+                if len(y)<3 or not np.isfinite(y).all() or (c.asl_m is not None and np.any(y>=c.asl_m)):
+                    break
+                rings.append(np.column_stack([xy[:,0],np.round(y,2),-xy[:,1]]).tolist())
+            else:
+                continue
+            break
+        else:
+            entry = dict(plan=c.plan,cell=c.cell,objectid=c.objectid,geometry="land_use_cell",
+                         name={"en":c.neighborhood,"he":c.neighborhood_he or "תא תכנון"},outline_xyz=rings[0],
+                         height_m_above_designated_entrance=c.height_m,floors_above_designated_entrance=c.floors,
+                         table=5,rights_url=f"{c.pdf_url}#page={c.page}",reason=row["reason"])
+            if c.asl_m is not None:
+                entry["max_asl_m"] = c.asl_m
+            if len(rings)>1:
+                entry["other_rings_xyz"] = rings[1:]
+            data["statutory"].append(entry)
+            continue
+        excluded["outside_terrain_or_datum"] = excluded.get("outside_terrain_or_datum",0)+1
+    data["withheld"] = excluded
+    return data
 
 
-def build_approved_nearby(out=OUT):
+def build_approved_nearby(out=OUT, cells=None, candidates=None):
     """Stage 04: terrain-regional.glb is the only released asset read; writes only this annotation JSON."""
     out = Path(out)
-    data = _expected(out)
+    data = _expected(out,cells,candidates)
     raw = (json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n").encode("utf8")
     (out / ASSET).write_bytes(raw)
     return {"asset": ASSET, "statutory_cells": len(data["statutory"]), "stage_a_sites": len(data["stage_a"]),
@@ -123,8 +168,8 @@ def validate_approved_nearby(out=OUT):
     try:
         out = Path(out)
         raw = (out / ASSET).read_bytes()
-        if json.loads(raw) != _expected(out) or len(gzip.compress(raw, mtime=0)) > 2048:
-            raise ValueError("Asset disagrees with reviewed evidence/terrain or exceeds 2 KiB gzip")
+        if json.loads(raw) != _expected(out) or len(gzip.compress(raw, mtime=0)) > 48*1024:
+            raise ValueError("Asset disagrees with reviewed evidence/terrain or exceeds 48 KiB gzip")
     except (OSError, ValueError, TypeError, KeyError) as exc:
         return [f"Invalid nearby planning records: {exc}"]
     return []

@@ -21,26 +21,33 @@ function Strokes({positions}: {positions: Float32Array}) {
   </bufferGeometry>;
 }
 
-export function cellGauge(outline:XYZ[],height:number) {
-  const sides:number[]=[], top=outline.map(([x,y,z])=>[x,y+height,z]);
-  outline.forEach((a,i)=>{
-    const j=(i+1)%outline.length, b=outline[j];
+export function cellGauge(outline:XYZ[],height:number|null,absoluteCap?:number) {
+  const sides:number[]=[], top=outline.map(([x,y,z])=>{
+    const topY=height===null?absoluteCap:Math.min(y+height,absoluteCap??Infinity);
+    if(topY===undefined || !Number.isFinite(topY) || topY<y)throw new Error('Invalid plan height datum');
+    return [x,topY,z];
+  });
+  // Lift the rim off terrain to prevent z-fighting, not the published ASL cap.
+  const base=outline.map(([x,y,z],i)=>[x,Math.min(y+.4,top[i][1]),z]);
+  base.forEach((a,i)=>{
+    const j=(i+1)%base.length, b=base[j];
     sides.push(...a,...b,...top[j],...a,...top[j],...top[i]);
   });
-  return {base:new Float32Array(outline.flat()),top:new Float32Array(top.flat()),sides:new Float32Array(sides)};
+  return {base:new Float32Array(base.flat()),top:new Float32Array(top.flat()),sides:new Float32Array(sides)};
 }
 
 function CellOutline({cell, planes}: {cell: PlanningRecords['statutory'][number]; planes: Plane[]}) {
-  const cage=useMemo(()=>cellGauge(cell.outline_xyz,cell.height_m_above_designated_entrance),[cell]);
-  return <group name={`xplan-${cell.plan}-cell-${cell.cell}`} position-y={.4}>
-    <mesh raycast={noRaycast} userData={{sightlineOccluder:false}}>
+  const cages=useMemo(()=>[cell.outline_xyz,...(cell.other_rings_xyz??[])].map(
+    ring=>cellGauge(ring,cell.height_m_above_designated_entrance,cell.max_asl_m)),[cell]);
+  return <group name={`xplan-${cell.plan}-cell-${cell.cell}`}>
+    {cages.map((cage,ring)=><group key={ring}><mesh raycast={noRaycast} userData={{sightlineOccluder:false}}>
       <Strokes positions={cage.sides}/>
       <meshBasicMaterial color="#67e8f9" transparent opacity={.075} depthWrite={false} side={DoubleSide} clippingPlanes={planes} toneMapped={false}/>
     </mesh>
     {[cage.base,cage.top].map((positions,i)=><lineLoop key={i} raycast={noRaycast}>
       <Strokes positions={positions} />
       <lineBasicMaterial color="#67e8f9" clippingPlanes={planes} transparent opacity={i ? .72 : .95} depthWrite={false} toneMapped={false} />
-    </lineLoop>)}
+    </lineLoop>)}</group>)}
   </group>;
 }
 

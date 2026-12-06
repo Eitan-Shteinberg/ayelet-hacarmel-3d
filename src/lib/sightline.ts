@@ -68,7 +68,8 @@ export function analyzeSightline(apt: ApartmentSlot, coast: Coast, roots: Readon
     const blockerKind = hit ? kinds.get(hit.object) ?? null : null;
     const heightSource = hit && blockerKind === 'city' ? hitHeightSource(hit) : null;
     statuses.push({ clear: !hit, bearingDeg: target.bearingDeg, blockerKind, heightSource,
-      estimatedHeight: heightSource === 'class_prior' || heightSource === 'glo30_residual' || heightSource === 'si5281_floors' || heightSource === 'gba_lod1_ml',
+      estimatedHeight: heightSource === 'class_prior' || heightSource === 'glo30_residual' || heightSource === 'si5281_floors'
+        || heightSource === 'gba_lod1_ml' || heightSource === 'xplan_statutory_max',
       treeOnClearRay: !hit && !!trees?.some(tree => crossesCrown(eye, target.point, tree)) });
     rays.push({ points: [eye, [end.x, end.y, end.z]], water: target.point, clear: !hit });
   }

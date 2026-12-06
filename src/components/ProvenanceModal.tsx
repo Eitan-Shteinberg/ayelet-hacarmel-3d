@@ -56,9 +56,16 @@ function BuildingEvidence({audit,he}:{audit:BuildingTruth;he:boolean}) {
   return <details className={evidenceCard}>
     <summary className="cursor-pointer font-semibold">{he?'מבנים קיימים: הצלבת קומות ומעטפות':'Existing buildings: floors and footprint checks'}</summary>
     <p><a className="underline" target="_blank" rel="noreferrer" href={audit.source_url}>{he?'מרשם ת״י 5281, טירת כרמל':'Tirat Carmel SI 5281 registry'}</a>{he?
-      `: ${audit.row_count} רשומות. רק ${audit.completed.length} בשלב ב נבדקו מול מעטפות; ${linked.length} אומתו לפי כתובת, שטח ומיקום.`
-      : `: ${audit.row_count} records. Only the ${audit.completed.length} Stage B records were eligible; ${linked.length} matched a mapped footprint by address, area and position.`}</p>
-    <p>{he?'קומות שדווחו במרשם כפול':'Registered floor counts ×'} <bdi>{audit.m_per_floor} m</bdi>{he?' הן אומדן, לא מדידת גג. שתי ההתאמות ברחוב אלמוג מאשרות 9 קומות. הכתובות בלח״י ובעוגן לא אומתו במלואן; הרשומה בהרדוף לא עמדה בסף המיקום.':' estimate height; they do not measure a roof. The two Almog matches confirm nine floors. The HaLehi and Ogen addresses were not independently matched; the Harduf record fell outside the footprint tolerance.'}</p>
+      `: ${audit.row_count} רשומות. רק ${audit.completed.length} בשלב ב נבדקו מול תכסיות; ${linked.length} התאימו לאחר בדיקת זהות, מיקום ושטח.`
+      : `: ${audit.row_count} records. Only the ${audit.completed.length} Stage B records were eligible; ${linked.length} matched a mapped footprint after identity, position and area checks.`}</p>
+    <p>{he?'קומות שדווחו במרשם כפול':'Registered floor counts ×'} <bdi>{audit.m_per_floor} m</bdi>{he?' הן אומדן, לא מדידת גג. לא הוחל גובה מרשומה כאשר זיהוי המבנה או שטח הקומה לא התאימו.':' estimate height, not roof elevation. Records with unresolved building identity or incompatible floor area do not supply heights.'}</p>
+    <ul>{audit.completed.map(r=><li key={r.building_id}>
+      <a className="underline" href={r.source_url} target="_blank" rel="noreferrer">{r.street
+        ? <bdi>{r.street} {r.number}</bdi> : <>{he?'רשומת מבנה':'Building record'} <bdi>{r.building_id}</bdi></>}</a> · {r.floors} {he?'קומות':'floors'} · {r.osm_id==null
+        ? (he?'לא הוחל גובה':'height withheld') : (he?'תכסית תואמת':'matched footprint')}
+      {r.osm_id==null && r.parcel_matches_registry===false && (he?' · החלקה סותרת את המרשם':' · parcel conflicts with the registry')}
+      {r.osm_id==null && (r.parcel_plausible_footprints??0)>1 && (he?' · יותר ממבנה אפשרי אחד בחלקה':' · multiple plausible footprints in the parcel')}
+    </li>)}</ul>
     <p>{he?'שלב א: דוגמאות עם כתובת, לא הוכחה למבנה גמור.':'Stage A filings with recorded addresses, not evidence of finished buildings:'}</p>
     <ul>{audit.addressed_stage_a.map(r=><li key={r.source_url}><a className="underline" href={r.source_url} target="_blank" rel="noreferrer"><bdi>{r.street} {r.number}</bdi></a>
       {' · '}{r.floors} {he?'קומות מדווחות':'reported floors'}</li>)}</ul>
@@ -266,7 +273,8 @@ export function ProvenanceModal({ meta }: ProvenanceModalProps) {
                 : `A city building was the first modeled obstruction on ${cityHits.toLocaleString('en')} of ${samples.toLocaleString('en')} samples. The audit includes terrain and building massing, not trees, façade details or weather. Slots are counted per scenario, not as distinct real homes.`}</p>
               <ul className="space-y-1">{meta.osm_city.top_sightline_blockers.map(b => <li key={b.osm_id}>
                 {b.osm_url ? <a href={b.osm_url} target="_blank" rel="noreferrer" className="text-sky-400 underline"><bdi>OSM {b.osm_id}</bdi></a> : <bdi>{b.osm_id}</bdi>}
-                {' · '}<bdi>{b.height_m} m</bdi>{' · '}{b.height_source === 'si5281_floors' ? (lang === 'he'?'אומדן מקומות ת״י 5281':'SI 5281 floor-count estimate') : sourceNames[b.height_source] ?? b.height_source}{' · '}
+                {' · '}<bdi>{b.height_m} m</bdi>{' · '}{b.height_source === 'xplan_statutory_max' ? t(lang,'statutoryCeiling') :
+                  b.height_source === 'si5281_floors' ? (lang === 'he'?'אומדן מקומות ת״י 5281':'SI 5281 floor-count estimate') : sourceNames[b.height_source] ?? b.height_source}{' · '}
                 <bdi>{b.blocked_rays}</bdi> {lang === 'he' ? 'קרניים' : 'rays'} / <bdi>{b.affected_apartments}</bdi> {lang === 'he' ? 'דירות לפי תרחיש' : 'scenario slots'}
               </li>)}</ul>
             </details>}
@@ -312,8 +320,12 @@ export function ProvenanceModal({ meta }: ProvenanceModalProps) {
                           {b.osm_url ? <a href={b.osm_url} target="_blank" rel="noreferrer" className="text-sky-400 hover:underline">
                             OSM {b.osm_id}
                           </a> : String(b.osm_id)}: <bdi>{b.height_m} m</bdi>{' '}
-                          {b.height_source === 'gba_lod1_ml' ? <>{t(lang,'gbaEstimate')} · <bdi>{b.gba_id}</bdi> · <bdi>var={b.gba_var}</bdi></> :
+                          {b.height_source === 'xplan_statutory_max' ? t(lang,'statutoryCeiling') :
+                            b.height_source === 'si5281_floors' ? (lang==='he'?'קומות ת״י 5281 × 3.1 מ׳':'SI 5281 floors × 3.1 m') :
+                            b.height_source === 'gba_lod1_ml' ? <>{t(lang,'gbaEstimate')} · <bdi>{b.gba_id}</bdi> · <bdi>var={b.gba_var}</bdi></> :
                             b.height_source === 'osm_height' ? (lang === 'he' ? '(תג גובה)' : '(height tag)') : (lang === 'he' ? '(אומדן)' : '(estimate)')}
+                          {b.plan_rights&&<> · <a className="underline" href={`${b.plan_rights.pdf_url}#page=${b.plan_rights.page}`} target="_blank" rel="noreferrer">
+                            <bdi>{b.plan_rights.plan}</bdi> · {lang==='he'?'תא':'cell'} {b.plan_rights.cell} · {lang==='he'?'עמ׳':'p.'} {b.plan_rights.page}</a></>}
                           {b.osm_tags?.['building:levels'] && b.floor_estimate_m_not_a_measurement !== undefined && (
                             <> · <bdi>{b.osm_tags['building:levels']} × 3.1 m = {b.floor_estimate_m_not_a_measurement} m</bdi> {lang === 'he' ? 'לפי מספר קומות, לא מדידה' : 'from floor count, not a measurement'}</>
                           )}

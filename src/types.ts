@@ -248,7 +248,8 @@ export interface ElevationAudit {
 }
 export interface BuildingTruth {
   row_count:number; stage_counts:Record<string,number>; m_per_floor:number; source_url:string;
-  completed:{building_id:number;osm_id?:number|string;decision:string;floors:number;source_url:string}[];
+  completed:{building_id:number;osm_id?:number|string;decision:string;floors:number;source_url:string;street?:string;number?:string;
+    edge_distance_m?:number;floor_area_ratio?:number;parcel_matches_registry?:boolean;parcel_plausible_footprints?:number}[];
   addressed_stage_a:{street:string;number:string;floors:number;source_url:string}[];
   osm:{building_count:number;height_count:number;levels_count:number;roof_shape_count:number;entrance_tag_count:number;url:string};
   plan:{url:string};
@@ -258,6 +259,10 @@ export interface SceneMetadata {
   generated_utc: string;
   osm_city: {
     height_distribution?:{before:CityHeightDistribution;after:CityHeightDistribution;added_footprints:number};
+    statutory_towers?:{applied:number;by_neighborhood:Record<string,number>;by_plan:Record<string,number>;
+      sightline_comparison:{rays:number;before:Record<string,number>;after:Record<string,number>};
+      reviewed_plans?:{plan:string;status:string;reason:string;takanon_url:string;pdf_sha256:string|null}[];
+      references:{plan:string;cell:string;neighborhood:string;neighborhood_he?:string;floors:number;height_m:number;pdf_url:string;page:number}[]};
     tower_geometry?:{exact_footprints:number;schematic_cores:number};
     orthophoto_roof_color_counts?:Record<string,number>;
     roof_evidence?:{photo:{source:string;attribution:string;acquisition_date:string;license:string;rights_reference:string}|null;
@@ -275,6 +280,7 @@ export interface SceneMetadata {
     top_sightline_blockers: {
       osm_id: string | number; height_source: string; height_m: number;
       blocked_rays: number; affected_apartments: number; osm_url?: string;
+      xplan?:[string,string];
     }[];
     top_sightline_blockers_scope: { city_footprints_with_first_hits: number; cohorts: Record<string, {
       rays: number; city_first: number; city_first_by_height_source: Record<string, number>;
@@ -286,6 +292,7 @@ export interface SceneMetadata {
       height_m: number;
       gba_id?: string;
       gba_var?: number;
+      plan_rights?:{plan:string;cell:string;floors:number;height_m:number;pdf_url:string;page:number};
       osm_tags: { 'building:levels'?: string } | null;
       floor_estimate_m_not_a_measurement?: number;
     }[];

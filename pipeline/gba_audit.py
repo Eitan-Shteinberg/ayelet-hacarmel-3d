@@ -10,7 +10,8 @@ import struct
 
 import numpy as np
 
-from building_truth import apply_building_truth, read_evidence
+from building_truth import read_evidence
+from statutory_towers import prepare_standing_city
 from city_mesh import build_city, released_heights
 from city_glb import export_city, load_city
 from city_sightline_audit import audit_sightline_blockers
@@ -54,7 +55,10 @@ def build_report(noncommercial=False):
     pub = HERE.parent / "public" / "data"
     plan = read_json(work / "plan-cells-local.json")
     osm = read_json(work / "osm-context-local.json")
-    truth = apply_building_truth(osm, plan["crs"]["origin_itm"], read_evidence())
+    terrain_type = importlib.import_module("04_build_buildings_and_apartments").TerrainSampler
+    with np.load(work / "terrain-grids.npz") as grids:
+        terrain = terrain_type(dict(grids))
+    osm, truth, *_ = prepare_standing_city(osm,plan,read_evidence(),terrain.existing)
     run = apply_gba(osm, plan["crs"]["origin_itm"], truth, noncommercial=noncommercial)
     baseline_boxes = read_json(pub / "osm-buildings.json")
     baseline_complex = complex_table(pub / "osm-complex.glb")
@@ -73,9 +77,6 @@ def build_report(noncommercial=False):
           "Overture Maps Foundation (https://docs.overturemaps.org/attribution/#buildings).\n"
           "NASA ATL08: https://doi.org/10.5067/ATLAS/ATL08.007; full citation in summary.json.\n",
         encoding="utf-8")
-    terrain_type = importlib.import_module("04_build_buildings_and_apartments").TerrainSampler
-    with np.load(work / "terrain-grids.npz") as grids:
-        terrain = terrain_type(dict(grids))
     boxes, scene, _ = build_city(osm, plan["blueline_local"], terrain)
     write_json(out / "osm-buildings.json", boxes)
     export_city(scene, out / "osm-complex.glb")

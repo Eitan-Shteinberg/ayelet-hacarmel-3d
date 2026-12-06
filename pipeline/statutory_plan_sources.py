@@ -1,0 +1,181 @@
+"""Pinned approved zoning cells for ordinary Tirat Carmel skyline candidates.
+
+These are legal envelopes, not observations of buildings or authorizations to
+assign the tallest permitted building to every footprint on a parcel.
+"""
+import gzip
+import hashlib
+import json
+from datetime import datetime, timezone
+from math import isclose, isfinite
+from pathlib import Path
+from urllib.parse import urlencode
+
+
+HERE = Path(__file__).resolve().parent
+REVIEW = HERE / "statutory-plan-evidence.json"
+GEOMETRY = HERE / "statutory-plan-evidence-itm.json.gz"
+XPLAN = "https://ags.iplan.gov.il/arcgisiplan/rest/services/PlanningPublic/Xplan/MapServer"
+RMI = "https://apps.land.gov.il/TabaSearch/api/Plan/GetPlanData?planID="
+LAYER1_FIELDS = ("pl_number", "pl_name", "objectid", "mp_id", "pl_id", "pl_order_print_version", "pl_tasrit_prn_version",
+                 "pl_date_8", "station_desc", "internet_short_status", "pl_url", "plan_charactor_name")
+LAYER4_FIELDS = ("pl_number", "num", "objectid", "mp_id", "pl_id", "pl_order_print_version", "pl_tasrit_prn_version",
+                 "station_desc", "mavat_name", "shape_area")
+LAND = {"residential": {"מגורים ב'", "מגורים ג'", "מגורים ד'", "מגורים ה'", "מגורים ומסחר", "מגורים מסחר ותעסוקה"},
+        "employment": {"תעסוקה", "מסחר ומשרדים", "מסחר ותעסוקה"}}
+
+
+def _digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def _require(condition, message):
+    if not condition:
+        raise ValueError("Statutory evidence: " + message)
+
+
+def compact_plan(a):
+    """Normalize just the identity, edition, status and source fields of XPLAN/1."""
+    return {k: (int(a[k]) if k in ("objectid", "mp_id", "pl_id", "pl_order_print_version", "pl_tasrit_prn_version")
+                else a[k]) for k in LAYER1_FIELDS}
+
+
+def compact_feature(feature):
+    """Do not simplify, strip holes, assume rings[0], or convert ITM into geographic degrees."""
+    a = feature["attributes"]
+    return dict(plan=a["pl_number"], cell=str(a["num"]), objectid=int(a["objectid"]), mp_id=int(a["mp_id"]),
+                pl_id=int(a["pl_id"]), edition=int(a["pl_order_print_version"]),
+                drawing_edition=int(a["pl_tasrit_prn_version"]), stage=a["station_desc"], land_use_he=a["mavat_name"],
+                area_m2=a["shape_area"], rings_itm=[[[round(e, 3), round(n, 3)] for e, n in ring]
+                                                    for ring in feature["geometry"]["rings"]])
+
+
+def compact_rmi(data):
+    """Select the APPROVED document URL, never the similarly named deposited draft."""
+    approved, = [r["documents"] for r in data["documentsWithStatus"] if r["status"] == "אישור/תוקף"]
+    gazette = [{"date": datetime.strptime(a["statusDate"], "%d/%m/%Y").date().isoformat(), "issue": a["yp"]}
+               for a in data["statuses"] if a["statusDesc"] == "פרסום לתוקף ברשומות"]
+
+    def relations(key):
+        return sorted([[r["planNumber"], r["relationType"]] for r in data[key]])
+
+    return dict(plan=data["planNumber"], gazette=gazette,
+                approved_pdf="https://apps.land.gov.il" + approved["takanon"]["path"].replace("\\", "/"),
+                previous=relations("relationToPreviousPlans"), later=relations("relationToLaterPlans"))
+
+
+def _check_shape(f):
+    area = 0.0
+    _require(bool(f["rings_itm"]), "empty cell")
+    for ring in f["rings_itm"]:
+        _require(len(ring) >= 4 and ring[0] == ring[-1], "unclosed ITM ring")
+        for x, y in ring:
+            _require(isfinite(x) and isfinite(y) and 190000 < x < 210000 and 730000 < y < 755000,
+                     "not a Tirat Carmel ITM coordinate")
+        x, y = ring[0]
+        area += sum((a-x)*(d-y) - (b-y)*(c-x) for (a, b), (c, d) in zip(ring, ring[1:])) / 2
+    # Esri shell orientation is clockwise; holes subtract. Allow millimetre coordinate rounding.
+    _require(isclose(-area, f["area_m2"], rel_tol=.0001, abs_tol=.5), "cell geometry/area mismatch")
+
+
+def _query(layer, **params):
+    return f"{XPLAN}/{layer}/query?" + urlencode({**params, "f": "json"})
+
+
+def _parse(manifest, gbytes):
+    _require(manifest["schema"] == 1 and _digest(gbytes) == manifest["geometry_sha256"], "wrong geometry snapshot")
+    geometries = json.loads(gbytes)
+    _require(geometries["wkid"] == 2039, "not EPSG:2039")
+    geo = {}
+    for f in geometries["cells"]:
+        key = (f["plan"], f["cell"])
+        _require(key not in geo, f"duplicate geometry {key}")
+        _check_shape(f)
+        geo[key] = f
+    used, all_plans, retired, active = set(), set(), set(), set()
+    output, reviews = [], []
+    for p in manifest["plans"]:
+        n, a, src = p["plan"], p["xplan"], p["rmi"]
+        _require(n not in all_plans and src["plan"] == n and src["gazette"], f"unpublished/duplicate plan {n}")
+        all_plans.add(n)
+        url = p["takanon_url"]
+        _require(url == src["approved_pdf"] and url == f"https://apps.land.gov.il/IturTabotData/takanonim/haifa/{p['rmi_id']}.pdf",
+                 f"{n} approved URL mismatch")
+        sha = p["pdf_sha256"]
+        _require((isinstance(sha, str) and len(sha) == 64 and all(c in "0123456789abcdef" for c in sha))
+                 or (sha is None and p["status"] == "withhold"), f"{n} missing approved PDF hash")
+        plan_query = None
+        if a:
+            _require(a["pl_number"] == n and a["station_desc"] == "אישור", f"{n} XPLAN is not approved")
+            _require(a["pl_url"] == f"https://mavat.iplan.gov.il/SV4/1/{a['mp_id']}/310", f"{n} plan URL mismatch")
+            plan_query = _query(1, where=f"pl_number='{n}'", outFields=",".join(LAYER1_FIELDS), returnGeometry="false")
+            if a["pl_date_8"]:
+                d = datetime.fromtimestamp(a["pl_date_8"] / 1000, tz=timezone.utc).date().isoformat()
+                _require(d in {g["date"] for g in src["gazette"]}, f"{n} gazette date mismatch")
+        summaries = []
+        for row in p["rows"]:
+            mode, page = row["mode"], row["page"]
+            _require(mode in {"standing_candidate", "future_only", "historical", "withhold"} and a,
+                     f"{n} invalid row status")
+            published = mode in {"standing_candidate", "future_only"}
+            _require(not published or (sha and p["pdf_print"] == a["pl_order_print_version"]),
+                     f"{n} PDF and current XPLAN print disagree")
+            _require(row["land_use_he"] in LAND[row["use"]], f"{n} outside reviewed use class")
+            _require(sha is None or (isinstance(page, int) and page > 0), f"{n} missing PDF page")
+            floors, height, asl = row["max_floors"], row["max_height_m"], row.get("max_asl_m")
+            _require(floors is None or (type(floors) is int and floors > 0), f"{n} invalid floor cap")
+            _require(all(v is None or (isfinite(v) and v > 0) for v in (height, asl)), f"{n} invalid datum")
+            _require(not published or (floors and (height or asl)), f"{n} missing rights")
+            for c in row["cells"]:
+                k = (n, c)
+                _require(k not in used and k in geo, f"unknown or repeated XPLAN cell {k}")
+                used.add(k)
+                f = geo[k]
+                _require((f["mp_id"], f["pl_id"], f["edition"], f["drawing_edition"], f["stage"], f["land_use_he"])
+                         == (a["mp_id"], a["pl_id"], a["pl_order_print_version"], a["pl_tasrit_prn_version"],
+                             a["station_desc"], row["land_use_he"]), f"{k} wrong plan, use or edition")
+                key = f"{n}:{c}"
+                if mode == "historical":
+                    retired.add(key)
+                else:
+                    active.add(key)
+                summary = dict(cell=c, objectid=f["objectid"], mode=mode, page=page, use=row["use"],
+                               max_floors=floors, max_height_m=height, max_asl_m=asl)
+                summaries.append(summary)
+                if mode == "historical" or sha is None:
+                    continue  # Do not spatially index obsolete duplicate polygons or uncited documents.
+                output.append({**{k: v for k, v in row.items() if k != "cells"}, **f, **summary,
+                               "neighborhood": p["neighborhood"], "takanon_url": url, "pdf_sha256": sha,
+                               "pdf_print": p["pdf_print"], "plan_url": a["pl_url"],
+                               "max_buildings": row.get("max_buildings"), "supersedes": row.get("supersedes", []),
+                               "xplan_cell_url": _query(4, objectIds=f["objectid"], outFields=",".join(LAYER4_FIELDS),
+                                                        outSR=2039, returnGeometry="true")})
+        reviews.append({k: p[k] for k in ("plan", "neighborhood", "status", "reason", "takanon_url", "pdf_sha256", "pdf_print")}
+                       | {"xplan_url": plan_query, "rmi_url": RMI+str(p["rmi_id"]), "gazette": src["gazette"],
+                          "plan_url": a["pl_url"] if a else None, "edition": a["pl_order_print_version"] if a else None,
+                          "reference_pages": p.get("reference_pages", []), "cells": summaries})
+    _require(set(geo) == used and not (retired & active), "unreviewed geometry or reactivated historical rights")
+    for p in manifest["plans"]:
+        for row in p["rows"]:
+            _require(set(row.get("supersedes", [])) <= retired, f"{p['plan']} missing historical row")
+    return output, reviews
+
+
+def _read():
+    return _parse(json.loads(REVIEW.read_bytes()), gzip.decompress(GEOMETRY.read_bytes()))
+
+
+def read_statutory_cells():
+    """Return validated dicts; ``rings_itm`` are closed EPSG:2039 polygon rings.
+
+    Keys include plan, cell (str), neighborhood, use, max_height_m (relative
+    only), max_floors, max_asl_m, mode, takanon_url, page, pdf_sha256,
+    edition, objectid, profile, notes, max_buildings, and supersedes.
+    A standing_candidate still requires independent evidence on its footprint.
+    """
+    return _read()[0]
+
+
+def read_statutory_reviews():
+    """Return plan-level source/edition checks, unresolved rights and exclusions."""
+    return _read()[1]

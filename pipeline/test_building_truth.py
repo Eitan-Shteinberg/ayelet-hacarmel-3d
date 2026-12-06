@@ -7,6 +7,7 @@ from shapely.geometry import Polygon, box
 from building_truth import FINAL, apply_building_truth, permit_fields, read_evidence, reconcile_rendered, validate_building_truth
 from city_context import footprint, nonstanding
 from city_mesh import build_city, roof_treatment
+from standing_refresh import read_standing, refresh_standing
 
 
 ORIGIN = {"E0": 0, "N0": 0}
@@ -69,7 +70,7 @@ class BuildingTruthTests(unittest.TestCase):
         self.assertEqual((a["decision"], a["height_minus_estimate_m"]), ("direct_height_retained", 2.2))
 
     def test_proximity_alone_cannot_join_addresses_and_changed_shapes_or_duplicate_identities(self):
-        for kind, reason in [("number", "no_exact_address"), ("shape", "current_footprint_not_verified"),
+        for kind, reason in [("number", "conflicting_address"), ("shape", "current_footprint_not_verified"),
                              ("area", "floor_area_inconsistent"), ("duplicate", "duplicate_identity"),
                              ("gap", "outside_footprint_tolerance"), ("overlap", "ambiguous_footprint"),
                              ("no_cert", "incomplete_or_multi_designation")]:
@@ -108,18 +109,27 @@ class BuildingTruthTests(unittest.TestCase):
 
     def test_pinned_public_evidence_and_dated_registry_are_reconcilable_offline(self):
         e = read_evidence()
-        # Derive test footprints from the actual pinned OSM geometry, not from claimed matches.
         city = {"buildings": []}
-        for f in e["osm"]["checked_footprints"]:
+        snapshot = read_standing()
+        for f in snapshot["footprints"]:
             p = Polygon(f["ring_itm"], f.get("holes_itm"))
             b = footprint(f["ref"], p, "yes", "", "osm", 9, "class_prior")
             city["buildings"].append(dict(b, osm_ref=f["ref"]))
+        refresh_standing(city, ORIGIN, snapshot=snapshot)
         audit = apply_building_truth(city, ORIGIN, e)
         verdicts = {r["building_id"]: r for r in audit["completed"]}
         fitted = {bid: v["osm_id"] for bid, v in verdicts.items() if v["decision"] == "corroborated_floors"}
         self.assertEqual(fitted, {1191: "w744303065", 1192: "w744303046"})
-        self.assertEqual({r["decision"] for bid, r in verdicts.items() if bid not in fitted},
-                         {"no_exact_address", "outside_footprint_tolerance"})
+        for bid, ref in [(1142, "w744280035"), (1143, "w744280037")]:
+            r = verdicts[bid]
+            self.assertEqual((r["decision"], r["identity_basis"], r["osm_ref"], r["floors"]),
+                             ("fitted_floors", "registry_points_parcel_and_street", ref, 11))
+            self.assertEqual(r["parcel_plausible_footprints"], r["certified_project_points_in_distinct_footprints"])
+            self.assertGreater(r["next_edge_distance_m"], 20)
+        self.assertEqual(verdicts[1193]["decision"], "registry_parcel_conflict")
+        self.assertIn("floor_area_inconsistent", verdicts[1193]["failed_gates"])
+        self.assertEqual(verdicts[3277]["decision"], "outside_footprint_tolerance")
+        self.assertFalse(verdicts[3277]["named_street_agrees"])
         permits = [permit_fields(e, pid) for pid in (5745, 8391)]
         self.assertEqual((permits[0]["updated"], permits[0]["building_updated"], permits[0]["designation_updated"]),
                          ("16/02/2025", "24/03/2025", "16/02/2026"))
@@ -129,3 +139,51 @@ class BuildingTruthTests(unittest.TestCase):
         self.assertFalse(validate_building_truth({"building_truth": audit}, rendered, permits, e))
         rendered.append(next(b for b in rendered if "si5281_building_id" in b))
         self.assertTrue(validate_building_truth({"building_truth": audit}, rendered, permits, e))
+
+    def test_parcel_does_not_identify_an_ambiguous_campus_or_overrule_a_street_or_number(self):
+        snapshot, e = read_standing(), read_evidence()
+        # Only this project and its parcel are relevant to these counterexamples.
+        selected = [f for f in snapshot["footprints"] if f["ref"] in ("w744280035", "w744280037")]
+        footprint_rows = []
+        for f in selected:
+            b = footprint(f["ref"], Polygon(f["ring_itm"]), "yes", "", "osm", 9, "class_prior")
+            footprint_rows.append(dict(b, osm_ref=f["ref"]))
+        for case in ("campus", "duplicate_point", "street", "conflicting_label", "direct_metric", "explicit_floors"):
+            with self.subTest(case=case):
+                ev = deepcopy(e)
+                city = {"buildings": deepcopy(footprint_rows)}
+                d = {**snapshot, "footprints": selected}
+                rows = [r for r in ev["records"] if r["project_id"] == 1307]
+                if case == "campus":
+                    rows[0]["building_count"] = 3
+                elif case == "duplicate_point":
+                    rows[0].update(X=rows[1]["X"], Y=rows[1]["Y"])
+                elif case == "street":
+                    rows[0]["building_street"] = "Different"
+                elif case == "conflicting_label":
+                    ev["address_check"]["onsite_address_conflicts"]["1142"] = {"w744280035": [45]}
+                else:
+                    b = next(b for b in city["buildings"] if b["osm_ref"] == "w744280035")
+                    b.update(height_source="overture_height" if case == "direct_metric" else "overture_floors",
+                             height_m=21.7)
+                refresh_standing(city, ORIGIN, snapshot=d)
+                audit = apply_building_truth(city, ORIGIN, ev)
+                outcome = next(r for r in audit["completed"] if r["building_id"] == 1142)
+                target = next(b for b in city["buildings"] if b["osm_ref"] == "w744280035")
+                if case in ("direct_metric", "explicit_floors"):
+                    self.assertEqual(target["height_m"], 21.7)
+                    self.assertEqual(outcome["decision"], "direct_height_retained" if case == "direct_metric"
+                                     else "mapped_floors_conflict")
+                else:
+                    self.assertNotIn("si5281_building_id", target)
+                    self.assertNotIn("osm_id", outcome)
+
+    def test_fresh_tags_cannot_replace_conflicting_explicit_source_values(self):
+        for hs, tag, value in (("overture_height", "height", "31"), ("overture_floors", "building:levels", "8")):
+            city, ev = example()
+            b = city["buildings"][0]
+            b.update(height_source=hs, height_m=21.7)
+            ev["osm"]["checked_footprints"][0]["tags"][tag] = value
+            audit = apply_building_truth(city, ORIGIN, ev)
+            self.assertEqual((b["height_source"], b["height_m"]), (hs, 21.7))
+            self.assertEqual(audit["osm"]["numeric_conflicts"][0]["prior_source"], hs)

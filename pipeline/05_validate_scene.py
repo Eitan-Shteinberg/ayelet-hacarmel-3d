@@ -26,6 +26,7 @@ from context_checks import validate_context
 from city_sightline_audit import validate_blocker_audit
 from building_truth import read_evidence, validate_building_truth
 from approved_nearby import validate_approved_nearby
+from statutory_towers import load_parcels, previous_release, replay_statutory_matches, validate_statutory_towers
 from gba_audit import VALIDATION as GBA_TOTALS
 from gba_sources import LOD1, ODBL, FOOTPRINTS
 from infrastructure import validate_infrastructure
@@ -55,6 +56,14 @@ def main() -> int:
     gltf = json.loads(binary[20:20+struct.unpack_from("<I", binary, 12)[0]])
     polygons = gltf["scenes"][gltf["scene"]]["extras"]["complex_buildings"]
     buildings = [*osm, *polygons]
+    parcel_cells, _ = load_parcels()
+    errors.extend(validate_statutory_towers(city,buildings,parcel_cells))
+    errors.extend(replay_statutory_matches(ROOT / "pipeline" / "work", buildings, read_evidence()))
+    delta = city["statutory_towers"]["sightline_comparison"]
+    cohorts = city["top_sightline_blockers_scope"]["cohorts"]
+    if (delta["before"] != previous_release()["city_first"] or delta["rays"] != sum(c["rays"] for c in cohorts.values())
+            or delta["after"] != {k:c["city_first"] for k,c in cohorts.items()}):
+        errors.append("Statutory tower visibility comparison does not reconcile to the reference and full cohort replay")
     errors.extend(validate_building_truth(city, buildings, meta["permit_registry"], read_evidence()))
     errors.extend(validate_blocker_audit(OUT_DATA, meta, {"1960": p1960, "1961": p1961},
                                         osm, ROOT / "pipeline" / "raw" / "water-mask.tif"))

@@ -1,0 +1,5 @@
+{
+  "3050117/4_1.pdf": {"sha256":"b752c6dd2c104d9e867248d7ede994d9591ece4f93d5fc662c361cda0bf960a6","page":1,"use":"Original HaHotrim layout. Cell 3001 contains two main blocks, each marked 21 floors. Amendment 355-0440974 p.2 retains earlier volumes; its Table 5 lists 136 dwellings in this cell. Geometry and maximum are separate sources."},
+  "3051076/4.pdf": {"sha256":"bf7eb39a7b31ee7ba460bc2cbe988a1eee0beb2caa8555d04f74a13029b7f5b7","page":1,"use":"Guiding design attached to 355-0716795 identifies four residential wings A–D along the mixed frontage on cell 100. Apply the specific residential row, not the mixed total: upper dwelling roof 20.5 m / six floors. No extra height for an unverified plant room."},
+  "3008791/4.pdf": {"sha256":"3a2beb5f015988679dc728b85c2f9d491220e5581a344f4f9bf102d7b0703055","page":1,"use":"Guiding section A/B. The north 21-storey B top is drawn at +91.12 m ASL, relative +65.62. Southern A is 19 floors with a different indicative top (+87.62 ASL); do not give it the north maximum. Binding bounds are 66 m and +91.12 ASL, regulations pp.12–15. No claim these are surveyed roofs."}
+}

@@ -98,7 +98,7 @@ describe('balcony & inspector without a scene renderer', () => {
     const aptId = useAppStore.getState().selectedAptId!;
     const rays = Array.from({length:7},(_,i) => ({
       clear: i%2 === 0, bearingDeg:294-8*i, blockerKind: i%2 === 0 ? null : 'city' as const,
-      heightSource: i%2 === 0 ? null : i===1 ? 'gba_lod1_ml' : 'class_prior', estimatedHeight:i%2 === 1, treeOnClearRay:i === 0,
+      heightSource: i%2 === 0 ? null : i===1 ? 'gba_lod1_ml' : i===3 ? 'xplan_statutory_max' : 'class_prior', estimatedHeight:i%2 === 1, treeOnClearRay:i === 0,
     }));
     act(() => useAppStore.setState({sightline:{ aptId, rays, clearRays:4,totalRays:7,verdict:'partial',coastDistanceKm:2.6,
       treesChecked:true,treesInClearRays:1,nearestBlockerDistM:100,blockerSummary:'city' }, sightlineFrame:0b0011100}));
@@ -107,8 +107,10 @@ describe('balcony & inspector without a scene renderer', () => {
     expect(result.textContent).toContain('2/3 clear in frame');
     expect(result.textContent).toContain('Estimated roof height');
     expect(result.textContent).toContain('GlobalBuildingAtlas ML height estimate');
+    expect(result.textContent).toContain('Approved statutory plot ceiling (not an as-built roof survey)');
     act(()=>useAppStore.getState().setLang('he'));
     expect(result.textContent).toContain('אומדן גובה מ־GlobalBuildingAtlas (ML)');
+    expect(result.textContent).toContain('תקרת גובה מאושרת בתב״ע (לא מדידת גג בנוי)');
     act(()=>useAppStore.getState().setLang('en'));
     expect(result.textContent).toContain('Crowns on clear path');
     expect(result.querySelectorAll('i[data-in-frame=true]')).toHaveLength(3);
@@ -136,6 +138,9 @@ describe('balcony & inspector without a scene renderer', () => {
     expect(host.textContent).toContain('100 m spaceborne segments');
     const skyline=[...host.querySelectorAll('details')].find(el=>el.querySelector('summary')?.textContent?.startsWith('City skyline:'));
     expect(skyline?.textContent).toContain('ML trial only');
+    expect(skyline?.textContent).toContain('Approved statutory plot ceiling (not an as-built roof survey)');
+    expect(skyline?.querySelector('a[href*="3050181.pdf#page="]')).not.toBeNull();
+    expect(skyline?.textContent).toContain(`${meta.osm_city.statutory_towers!.applied} mapped standing buildings`);
     expect(skyline?.textContent).toContain('public city uses 0 Atlas heights');
     expect(skyline?.textContent).toContain(String(meta.osm_city.atlas_study!.experiment.reference_errors.mapped_levels_x_3_1m.rmse_m));
     expect(skyline?.textContent).toContain('Independently confirmed additions: 0');

@@ -288,6 +288,8 @@ def audit_sightline_blockers(out, terrain, crs, projects, boxes, complex_scene, 
         oid = r["osm_id"]
         row = dict(osm_id=oid, height_source=r["height_source"], height_m=r.get("height_m", r.get("h")),
                    blocked_rays=blocked[i], affected_apartments=affected[i])
+        if "xplan" in r:
+            row["xplan"] = r["xplan"]
         if isinstance(oid, int) or (str(oid).startswith("relation/") and str(oid)[9:].isdecimal()):
             row["osm_url"] = "https://www.openstreetmap.org/" + (f"way/{oid}" if isinstance(oid, int) else oid)
         top.append(row)

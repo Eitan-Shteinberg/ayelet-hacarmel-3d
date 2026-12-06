@@ -17,10 +17,11 @@ from datetime import datetime, timezone
 import numpy as np
 from shapely.geometry import LineString, Point, Polygon, shape
 import trimesh
-from building_truth import apply_building_truth, permit_fields, read_evidence, reconcile_rendered
+from building_truth import permit_fields, read_evidence, reconcile_rendered
 from city_sightline_audit import audit_sightline_blockers
 from city_glb import export_city
 from city_mesh import released_heights
+from statutory_towers import prepare_standing_city, statutory_summary, previous_release
 from gba_match import apply_gba, summarize_gba
 from gba_audit import VALIDATION as GBA_TOTALS
 from gba_sources import FOOTPRINTS as GBA_FOOTPRINTS
@@ -1171,17 +1172,14 @@ def main(*, private_gba=False, roof_manifest=None) -> int:
     cad_data = json.loads((WORK / "cad-footprints-local.json").read_text(encoding="utf-8"))
     osm_local = json.loads((WORK / "osm-context-local.json").read_text(encoding="utf-8"))
     building_evidence = read_evidence()
-    # Removing a construction footprint from the standing city must not free
-    # that footprint for planting. Keep vegetation's source obstacle inventory.
-    standing_city = osm_local.copy()
-    building_truth = apply_building_truth(standing_city, plan_data["crs"]["origin_itm"], building_evidence)
-    prior_heights = {b["id"]: b["height_m"] for b in standing_city["buildings"]}
+    terrain_meta = json.loads((WORK / "terrain-meta.json").read_text(encoding="utf-8"))
+    terrain = TerrainSampler(dict(np.load(WORK / "terrain-grids.npz")))
+    prior_heights = {b["id"]: b["height_m"] for b in osm_local["buildings"]}
+    standing_city, building_truth, parcels, parcel_audit, reviews, refresh_summary = prepare_standing_city(
+        osm_local, plan_data, building_evidence, terrain.existing)
     atlas_run = apply_gba(standing_city, plan_data["crs"]["origin_itm"], building_truth, noncommercial=private_gba)
     roof_study = annotate_roofs(standing_city["buildings"],plan_data["crs"]["origin_itm"],manifest_path=roof_manifest)
     west_study = audit_west_corridor(standing_city["buildings"],plan_data["crs"]["origin_itm"],plan_data["blueline_local"])
-    terrain_meta = json.loads((WORK / "terrain-meta.json").read_text(encoding="utf-8"))
-    grids = dict(np.load(WORK / "terrain-grids.npz"))
-    terrain = TerrainSampler(grids)
     cells = plan_data["cells"]
     cells_by_num = {c["num"]: c for c in cells}
     cad_plots = cad_data["plots"]
@@ -1227,6 +1225,12 @@ def main(*, private_gba=False, roof_manifest=None) -> int:
     # 4. Existing Tirat Carmel OSM buildings (instanced boxes + exact-polygon complex campuses) + Carmel trees
     osm_inst, osm_complex, city_stats = build_osm_instances(standing_city, plan_data["blueline_local"], terrain)
     city_stats["height_distribution"] = released_heights(osm_inst, osm_complex, prior_heights)
+    city_stats["height_distribution"]["before"] = previous_release()["heights"]
+    city_stats["statutory_towers"] = statutory_summary(osm_inst,osm_complex,parcels,parcel_audit)
+    city_stats["statutory_towers"]["reviewed_plans"] = [
+        {k:r[k] for k in ("plan","neighborhood","status","reason","takanon_url","pdf_sha256","edition")}
+        for r in reviews]
+    city_stats["statutory_towers"]["standing_refresh"] = refresh_summary
     city_stats["roof_evidence"] = roof_study
     city_stats["west_corridor"] = west_study
     atlas = summarize_gba(atlas_run, osm_inst, osm_complex, atl08=False)
@@ -1251,6 +1255,10 @@ def main(*, private_gba=False, roof_manifest=None) -> int:
         print(f"  Exported osm-complex.glb: {glb_sizes['osm-complex.glb']} KB ({city_stats['exact_footprints']} exact footprints)")
     city_stats.update(audit_sightline_blockers(OUT_DATA, terrain_meta, plan_data["crs"],
                       {"1960": p1960, "1961": p1961}, osm_inst, osm_complex, WORK.parent / "raw" / "water-mask.tif"))
+    baseline = previous_release()
+    city_stats["statutory_towers"]["sightline_comparison"] = {
+        "reference": baseline["revision"], "rays": baseline["total_rays"], "before": baseline["city_first"],
+        "after": {k:c["city_first"] for k,c in city_stats["top_sightline_blockers_scope"]["cohorts"].items()}}
     trees = build_carmel_trees(cells, cad_data["cad_trees"], terrain, osm_local, terrain_meta["coastline_local_en"], osm_inst)
     (OUT_DATA / "carmel-trees.json").write_text(json.dumps(trees, separators=(",", ":")), encoding="utf-8")
     print(f"[CONTEXT] Exported {len(osm_inst)} instanced city buildings + exact footprints & {len(trees)} Carmel trees")
@@ -1484,6 +1492,7 @@ def main(*, private_gba=False, roof_manifest=None) -> int:
                     f"Heights: {city_stats['rendered_height_sources'].get('osm_height', 0)} OSM height tags; "
                     f"{city_stats['rendered_height_sources'].get('osm_levels', 0)} OSM floor counts × 3.1 m; "
                     f"{city_stats['rendered_height_sources'].get('si5281_floors', 0)} matched SI 5281 floor-count estimates; "
+                    f"{city_stats['rendered_height_sources'].get('xplan_statutory_max',0)} approved statutory plot ceilings (not as-built roofs); "
                     f"{city_stats['rendered_height_sources'].get('gba_lod1_ml', 0)} GlobalBuildingAtlas ML estimates; "
                     f"{city_stats['rendered_height_sources'].get('overture_height', 0)} Overture heights, "
                     f"{city_stats['rendered_height_sources'].get('overture_floors', 0)} Overture floor estimates; "
@@ -1505,6 +1514,7 @@ def main(*, private_gba=False, roof_manifest=None) -> int:
                     f"גבהים: {city_stats['rendered_height_sources'].get('osm_height', 0)} לפי תג גובה ב־OSM; "
                     f"{city_stats['rendered_height_sources'].get('osm_levels', 0)} לפי מספר קומות ב־OSM כפול 3.1 מ׳; "
                     f"{city_stats['rendered_height_sources'].get('si5281_floors', 0)} אומדנים לפי מספר קומות מותאם מת״י 5281; "
+                    f"{city_stats['rendered_height_sources'].get('xplan_statutory_max',0)} תקרות גובה מתכניות מאושרות (לא גגות מדודים); "
                     f"{city_stats['rendered_height_sources'].get('gba_lod1_ml', 0)} אומדני ML מ־GlobalBuildingAtlas; "
                     f"{city_stats['rendered_height_sources'].get('overture_height', 0)} לפי גובה ב־Overture, "
                     f"{city_stats['rendered_height_sources'].get('overture_floors', 0)} לפי מספר קומות ב־Overture; "
@@ -1517,16 +1527,19 @@ def main(*, private_gba=False, roof_manifest=None) -> int:
 
     export_infrastructure(OUT_DATA, cells, terrain_meta["coastline_local_en"])
     export_wayfinding(OUT_DATA, scene_meta, cells)
-    scene_meta["approved_nearby"] = build_approved_nearby(OUT_DATA)
+    scene_meta["approved_nearby"] = build_approved_nearby(OUT_DATA,parcels,city_stats["statutory_towers"]["overlay_candidates"])
     scene_meta["provenance"].append({
-        "layer_en":"Nearby approved plan cell and Stage A registry point",
-        "layer_he":"תא שטח סמוך בתכנית מאושרת ונקודה ברישום שלב א׳",
-        "confidence":"registry_record", "source":"XPLAN 355-0898726, Table 5; SI 5281 project 9144",
+        "layer_en":"Nearby approved plan cells and Stage A registry point",
+        "layer_he":"תאי שטח סמוכים בתכניות מאושרות ונקודה ברישום שלב א׳",
+        "confidence":"registry_record", "source":"Israel Planning Administration — approved XPLAN cells and rights tables; SI 5281",
         "url":"https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051744.pdf#page=12",
-        "notes_en":"Giora cell 760: 35 m / 10 floors above the designated entrance, including a partial top floor. "
+        "notes_en":f"{scene_meta['approved_nearby']['statutory_cells']} approved lot indications in the opt-in layer, "
+                   "including empty or redevelopment parcels; not building footprints. "
+                   "Giora cell 760: 35 m / 10 floors above the designated entrance, including a partial top floor. "
                    "The lot outline is not a footprint. At Jabotinsky 59, a 17-floor Stage A point has no verified "
                    "footprint. Both are optional indications, not completed buildings, permits or baseline obstructions.",
-        "notes_he":"בתא 760 בגיורא מותרות 10 קומות ועד 35 מ׳ מעל הכניסה הקובעת, כולל קומה עליונה חלקית. גבול התא אינו תכסית בניין. "
+        "notes_he":f"בשכבה לבחירה {scene_meta['approved_nearby']['statutory_cells']} תאי שטח לפי תכניות מאושרות, כולל מגרשי התחדשות. "
+                   "בתא 760 בגיורא מותרות 10 קומות ועד 35 מ׳ מעל הכניסה הקובעת, כולל קומה עליונה חלקית. גבול התא אינו תכסית בניין. "
                    "בז׳בוטינסקי 59 רשומת שלב א׳ מדווחת על 17 קומות, ללא תכסית מאומתת. אלה סימונים לבחירה, לא מבנים גמורים, היתרים או חסימות בקווי הראייה."})
     # Vegetation and lamp placement need the original building envelopes
     # above. Fit the final garages against the fixtures actually shipped.

@@ -42,7 +42,7 @@ class ApprovedNearbyTests(unittest.TestCase):
         self.assertEqual((record["geometry"], record["building_id"]), ("registry_point", r["building_id"]))
         x, _, z = record["point_xyz"]
         self.assertLess(Point(ORIGIN[0]+x, ORIGIN[1]-z).distance(Point(r["X"], r["Y"])), .01)
-        cell, = data["statutory"]
+        cell, = [entry for entry in data["statutory"] if entry["plan"] == "355-0898726" and entry["cell"] == "760"]
         self.assertEqual(cell["geometry"], "land_use_cell")
         drawn = Polygon([(ORIGIN[0]+x, ORIGIN[1]-z) for x, _, z in cell["outline_xyz"]])
         source = Polygon(self.evidence["ring_itm"])

@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-06T03:21:07.046761+00:00",
+  "generated_utc": "2026-12-06T04:21:57.163441+00:00",
   "site": {
     "name_he": "איילת הכרמל, טירת כרמל",
     "name_en": "Ayelet HaCarmel, Tirat Carmel",
@@ -9253,7 +9253,7 @@
     "buildings-planned-other.glb": 2147.5,
     "buildings-public.glb": 98.4,
     "retaining-walls.glb": 214.0,
-    "osm-complex.glb": 480.7
+    "osm-complex.glb": 503.7
   },
   "permit_registry": [
     {
@@ -10838,14 +10838,15 @@
       }
     },
     "input_footprints": 2804,
-    "box_instances": 2362,
-    "exact_footprints": 439,
+    "box_instances": 2351,
+    "exact_footprints": 450,
     "rendered_height_sources": {
-      "class_prior": 2746,
+      "class_prior": 2674,
       "glo30_residual": 23,
       "osm_levels": 27,
       "osm_height": 3,
-      "si5281_floors": 2
+      "si5281_floors": 4,
+      "xplan_statutory_max": 70
     },
     "rendered_footprint_sources": {
       "osm": 1881,
@@ -10918,9 +10919,538 @@
         "tag_minus_floor_estimate_m": 5.6
       },
       {
+        "osm_id": 744282473,
+        "footprint_source": "osm",
+        "height_source": "xplan_statutory_max",
+        "xplan": [
+          "355-0194266",
+          "201"
+        ],
+        "height_m": 66,
+        "name": "",
+        "osm_tags": null,
+        "overture": null,
+        "osm_url": "https://www.openstreetmap.org/way/744282473",
+        "plan_rights": {
+          "plan": "355-0194266",
+          "cell": "201",
+          "neighborhood": "Gilboa",
+          "neighborhood_he": "גלבוע",
+          "use": "residential",
+          "height_m": 66,
+          "floors": 21,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3008791.pdf",
+          "page": 15,
+          "pdf_sha256": "792f523a8233ea705a564f7bb13a7d661b7b24e9da93288fab9292d896f6a86f",
+          "objectid": 12971,
+          "profile": "north_21_south_19",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)",
+          "asl_m": 91.12,
+          "drawing_url": "https://apps.land.gov.il/IturTabotData/nispachim/haifa/3008791/4.pdf",
+          "footprint_coverage": 1.0,
+          "standing_osm": [
+            "w744282473",
+            1
+          ],
+          "relative_bound_m": 66,
+          "max_roof_asl_m": 91.12,
+          "modeled_ground_m": 24.3829
+        }
+      },
+      {
+        "osm_id": 744303040,
+        "footprint_source": "osm",
+        "height_source": "xplan_statutory_max",
+        "xplan": [
+          "355-0326512",
+          "1"
+        ],
+        "height_m": 80.3,
+        "name": "",
+        "osm_tags": null,
+        "overture": null,
+        "osm_url": "https://www.openstreetmap.org/way/744303040",
+        "plan_rights": {
+          "plan": "355-0326512",
+          "cell": "1",
+          "neighborhood": "Galei Carmel",
+          "neighborhood_he": "גלי כרמל",
+          "use": "residential",
+          "height_m": 80.3,
+          "floors": 25,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050128.pdf",
+          "page": 12,
+          "pdf_sha256": "73de083c26372590ea8bd17a4e26f898f019f1f78d36bfe70efc6f253f174d57",
+          "objectid": 63449,
+          "profile": "single_high_entrance_tower",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)",
+          "footprint_coverage": 1.0,
+          "standing_osm": [
+            "w744303040",
+            1
+          ]
+        }
+      },
+      {
+        "osm_id": 1000904204,
+        "footprint_source": "osm",
+        "height_source": "xplan_statutory_max",
+        "xplan": [
+          "355-0440974",
+          "4002"
+        ],
+        "building_class": "apartments",
+        "class_source": "osm",
+        "height_m": 70.7,
+        "name": "",
+        "osm_tags": null,
+        "overture": null,
+        "osm_url": "https://www.openstreetmap.org/way/1000904204",
+        "plan_rights": {
+          "plan": "355-0440974",
+          "cell": "4002",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 70.7,
+          "floors": 21,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75551,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)",
+          "footprint_coverage": 1.0,
+          "standing_osm": [
+            "w1000904204",
+            2
+          ]
+        }
+      },
+      {
+        "osm_id": 1000904205,
+        "footprint_source": "osm",
+        "height_source": "xplan_statutory_max",
+        "xplan": [
+          "355-0440974",
+          "4003"
+        ],
+        "building_class": "apartments",
+        "class_source": "osm",
+        "height_m": 70.7,
+        "name": "",
+        "osm_tags": null,
+        "overture": null,
+        "osm_url": "https://www.openstreetmap.org/way/1000904205",
+        "plan_rights": {
+          "plan": "355-0440974",
+          "cell": "4003",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 70.7,
+          "floors": 21,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75547,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)",
+          "footprint_coverage": 1.0,
+          "standing_osm": [
+            "w1000904205",
+            2
+          ]
+        }
+      },
+      {
+        "osm_id": 1000904206,
+        "footprint_source": "osm",
+        "height_source": "xplan_statutory_max",
+        "xplan": [
+          "355-0440974",
+          "4004"
+        ],
+        "building_class": "apartments",
+        "class_source": "osm",
+        "height_m": 70.7,
+        "name": "",
+        "osm_tags": null,
+        "overture": null,
+        "osm_url": "https://www.openstreetmap.org/way/1000904206",
+        "plan_rights": {
+          "plan": "355-0440974",
+          "cell": "4004",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 70.7,
+          "floors": 21,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75546,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)",
+          "footprint_coverage": 1.0,
+          "standing_osm": [
+            "w1000904206",
+            3
+          ]
+        }
+      },
+      {
+        "osm_id": 1000904207,
+        "footprint_source": "osm",
+        "height_source": "xplan_statutory_max",
+        "xplan": [
+          "355-0440974",
+          "4005"
+        ],
+        "building_class": "apartments",
+        "class_source": "osm",
+        "height_m": 70.7,
+        "name": "",
+        "osm_tags": null,
+        "overture": null,
+        "osm_url": "https://www.openstreetmap.org/way/1000904207",
+        "plan_rights": {
+          "plan": "355-0440974",
+          "cell": "4005",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 70.7,
+          "floors": 21,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75550,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)",
+          "footprint_coverage": 1.0,
+          "standing_osm": [
+            "w1000904207",
+            5
+          ]
+        }
+      },
+      {
+        "osm_id": 1000904226,
+        "footprint_source": "osm",
+        "height_source": "xplan_statutory_max",
+        "xplan": [
+          "355-0440974",
+          "4011"
+        ],
+        "height_m": 70.7,
+        "name": "",
+        "osm_tags": null,
+        "overture": null,
+        "osm_url": "https://www.openstreetmap.org/way/1000904226",
+        "plan_rights": {
+          "plan": "355-0440974",
+          "cell": "4011",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 70.7,
+          "floors": 21,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75564,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)",
+          "footprint_coverage": 1.0,
+          "standing_osm": [
+            "w1000904226",
+            1
+          ]
+        }
+      },
+      {
+        "osm_id": 1000904230,
+        "footprint_source": "osm",
+        "height_source": "xplan_statutory_max",
+        "xplan": [
+          "355-0440974",
+          "4013"
+        ],
+        "height_m": 70.7,
+        "name": "",
+        "osm_tags": null,
+        "overture": null,
+        "osm_url": "https://www.openstreetmap.org/way/1000904230",
+        "plan_rights": {
+          "plan": "355-0440974",
+          "cell": "4013",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 70.7,
+          "floors": 21,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75565,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)",
+          "footprint_coverage": 1.0,
+          "standing_osm": [
+            "w1000904230",
+            1
+          ]
+        }
+      },
+      {
+        "osm_id": 1001011058,
+        "footprint_source": "osm",
+        "height_source": "xplan_statutory_max",
+        "xplan": [
+          "355-0440974",
+          "4007"
+        ],
+        "height_m": 76.7,
+        "name": "",
+        "osm_tags": null,
+        "overture": null,
+        "osm_url": "https://www.openstreetmap.org/way/1001011058",
+        "plan_rights": {
+          "plan": "355-0440974",
+          "cell": "4007",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 76.7,
+          "floors": 23,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75543,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)",
+          "footprint_coverage": 1.0,
+          "standing_osm": [
+            "w1001011058",
+            1
+          ]
+        }
+      },
+      {
+        "osm_id": 1001011059,
+        "footprint_source": "osm",
+        "height_source": "xplan_statutory_max",
+        "xplan": [
+          "355-0440974",
+          "4009"
+        ],
+        "height_m": 76.7,
+        "name": "",
+        "osm_tags": null,
+        "overture": null,
+        "osm_url": "https://www.openstreetmap.org/way/1001011059",
+        "plan_rights": {
+          "plan": "355-0440974",
+          "cell": "4009",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 76.7,
+          "floors": 23,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75549,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)",
+          "footprint_coverage": 1.0,
+          "standing_osm": [
+            "w1001011059",
+            1
+          ]
+        }
+      },
+      {
+        "osm_id": 1001011060,
+        "footprint_source": "osm",
+        "height_source": "xplan_statutory_max",
+        "xplan": [
+          "355-0440974",
+          "4010"
+        ],
+        "height_m": 76.7,
+        "name": "",
+        "osm_tags": null,
+        "overture": null,
+        "osm_url": "https://www.openstreetmap.org/way/1001011060",
+        "plan_rights": {
+          "plan": "355-0440974",
+          "cell": "4010",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 76.7,
+          "floors": 23,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75548,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)",
+          "footprint_coverage": 1.0,
+          "standing_osm": [
+            "w1001011060",
+            2
+          ]
+        }
+      },
+      {
+        "osm_id": 1001011061,
+        "footprint_source": "osm",
+        "height_source": "xplan_statutory_max",
+        "xplan": [
+          "355-0440974",
+          "4008"
+        ],
+        "height_m": 76.7,
+        "name": "",
+        "osm_tags": null,
+        "overture": null,
+        "osm_url": "https://www.openstreetmap.org/way/1001011061",
+        "plan_rights": {
+          "plan": "355-0440974",
+          "cell": "4008",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 76.7,
+          "floors": 23,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75542,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)",
+          "footprint_coverage": 1.0,
+          "standing_osm": [
+            "w1001011061",
+            1
+          ]
+        }
+      },
+      {
+        "osm_id": 1001011072,
+        "footprint_source": "osm",
+        "height_source": "xplan_statutory_max",
+        "xplan": [
+          "355-0440974",
+          "3002"
+        ],
+        "height_m": 70.7,
+        "name": "",
+        "osm_tags": null,
+        "overture": null,
+        "osm_url": "https://www.openstreetmap.org/way/1001011072",
+        "plan_rights": {
+          "plan": "355-0440974",
+          "cell": "3002",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 70.7,
+          "floors": 21,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75545,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)",
+          "footprint_coverage": 1.0,
+          "standing_osm": [
+            "w1001011072",
+            1
+          ]
+        }
+      },
+      {
+        "osm_id": 1001011073,
+        "footprint_source": "osm",
+        "height_source": "xplan_statutory_max",
+        "xplan": [
+          "355-0440974",
+          "3001"
+        ],
+        "height_m": 70.7,
+        "name": "",
+        "osm_tags": null,
+        "overture": null,
+        "osm_url": "https://www.openstreetmap.org/way/1001011073",
+        "plan_rights": {
+          "plan": "355-0440974",
+          "cell": "3001",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 70.7,
+          "floors": 21,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75544,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)",
+          "drawing_url": "https://apps.land.gov.il/IturTabotData/nispachim/haifa/3050117/4_1.pdf",
+          "footprint_coverage": 1.0,
+          "standing_osm": [
+            "w1001011073",
+            1
+          ]
+        }
+      },
+      {
+        "osm_id": 1001011074,
+        "footprint_source": "osm",
+        "height_source": "xplan_statutory_max",
+        "xplan": [
+          "355-0440974",
+          "3001"
+        ],
+        "height_m": 70.7,
+        "name": "",
+        "osm_tags": null,
+        "overture": null,
+        "osm_url": "https://www.openstreetmap.org/way/1001011074",
+        "plan_rights": {
+          "plan": "355-0440974",
+          "cell": "3001",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 70.7,
+          "floors": 21,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75544,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)",
+          "drawing_url": "https://apps.land.gov.il/IturTabotData/nispachim/haifa/3050117/4_1.pdf",
+          "footprint_coverage": 1.0,
+          "standing_osm": [
+            "w1001011074",
+            1
+          ]
+        }
+      },
+      {
         "osm_id": 1001011075,
         "footprint_source": "osm",
         "height_source": "osm_levels",
+        "xplan": [
+          "355-0824177",
+          "9004"
+        ],
         "building_class": "office",
         "class_source": "osm",
         "height_m": 37.2,
@@ -10946,6 +11476,26 @@
           ]
         },
         "osm_url": "https://www.openstreetmap.org/way/1001011075",
+        "plan_rights": {
+          "plan": "355-0824177",
+          "cell": "9004",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "employment",
+          "height_m": 49,
+          "floors": 12,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051597.pdf",
+          "page": 13,
+          "pdf_sha256": "c2613c8829c075b689cec5b4bd04eaa1b32f39637005c04ee24335a24b553590",
+          "objectid": 202733,
+          "profile": "office_with_technical_storey",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)",
+          "footprint_coverage": 0.9999,
+          "standing_osm": [
+            "w1001011075",
+            2
+          ]
+        },
         "floor_estimate_m_not_a_measurement": 37.2
       }
     ],
@@ -10959,8 +11509,8 @@
     "tower_geometry": {
       "threshold_m": 18,
       "max_box_area_ratio": 1.06,
-      "exact_footprints": 5,
-      "schematic_cores": 9,
+      "exact_footprints": 58,
+      "schematic_cores": 81,
       "core_top_above_eaves_m": 2.4,
       "limits": "Mechanical core shapes and positions are illustrative, not mapped access. They remain inside the footprint and do not add to the reported height."
     },
@@ -11011,15 +11561,894 @@
         "q75_m": 9.0,
         "p90_m": 9.0,
         "p95_m": 9.0,
-        "max_m": 80.0,
-        "mean_m": 7.999,
+        "max_m": 80.3,
+        "mean_m": 8.619,
         "at_least_m": {
-          "15": 10,
-          "25": 7,
-          "35": 3
+          "15": 82,
+          "25": 24,
+          "35": 18
         }
       },
       "added_footprints": 0
+    },
+    "statutory_towers": {
+      "applied": 70,
+      "by_neighborhood": {
+        "Gilboa": 5,
+        "Galei Carmel": 1,
+        "HaHotrim": 64
+      },
+      "by_plan": {
+        "355-0194266": 1,
+        "355-0326512": 1,
+        "355-0716795": 4,
+        "355-0440974": 64
+      },
+      "references": [
+        {
+          "plan": "355-0194266",
+          "cell": "201",
+          "neighborhood": "Gilboa",
+          "neighborhood_he": "גלבוע",
+          "use": "residential",
+          "height_m": 66,
+          "floors": 21,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3008791.pdf",
+          "page": 15,
+          "pdf_sha256": "792f523a8233ea705a564f7bb13a7d661b7b24e9da93288fab9292d896f6a86f",
+          "objectid": 12971,
+          "profile": "north_21_south_19",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)",
+          "asl_m": 91.12,
+          "drawing_url": "https://apps.land.gov.il/IturTabotData/nispachim/haifa/3008791/4.pdf"
+        },
+        {
+          "plan": "355-0326512",
+          "cell": "1",
+          "neighborhood": "Galei Carmel",
+          "neighborhood_he": "גלי כרמל",
+          "use": "residential",
+          "height_m": 80.3,
+          "floors": 25,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050128.pdf",
+          "page": 12,
+          "pdf_sha256": "73de083c26372590ea8bd17a4e26f898f019f1f78d36bfe70efc6f253f174d57",
+          "objectid": 63449,
+          "profile": "single_high_entrance_tower",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "2002",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 22.7,
+          "floors": 6,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75468,
+          "profile": "six_storey_block",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "2003",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 22.7,
+          "floors": 6,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75472,
+          "profile": "six_storey_block",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "2004",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 22.7,
+          "floors": 6,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75473,
+          "profile": "six_storey_block",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "2005",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 22.7,
+          "floors": 6,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75470,
+          "profile": "six_storey_block",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "2007",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 22.7,
+          "floors": 6,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75562,
+          "profile": "six_storey_block",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "2008",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 22.7,
+          "floors": 6,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75568,
+          "profile": "six_storey_block",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "2009",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 22.7,
+          "floors": 6,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75553,
+          "profile": "six_storey_block",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "2010",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 22.7,
+          "floors": 6,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75555,
+          "profile": "six_storey_block",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "2012",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 22.7,
+          "floors": 6,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75563,
+          "profile": "six_storey_block",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "2014",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 22.7,
+          "floors": 6,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75554,
+          "profile": "six_storey_block",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "2015",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 22.7,
+          "floors": 6,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75556,
+          "profile": "six_storey_block",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "2016",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 22.7,
+          "floors": 6,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75561,
+          "profile": "six_storey_block",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "2017",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 22.7,
+          "floors": 6,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75560,
+          "profile": "six_storey_block",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "2018",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 22.7,
+          "floors": 6,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75557,
+          "profile": "six_storey_block",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "2019",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 22.7,
+          "floors": 6,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75552,
+          "profile": "six_storey_block",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "2020",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 22.7,
+          "floors": 6,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75559,
+          "profile": "six_storey_block",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "2021",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 22.7,
+          "floors": 6,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75558,
+          "profile": "six_storey_block",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "3001",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 70.7,
+          "floors": 21,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75544,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)",
+          "drawing_url": "https://apps.land.gov.il/IturTabotData/nispachim/haifa/3050117/4_1.pdf"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "3002",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 70.7,
+          "floors": 21,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75545,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "4002",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 70.7,
+          "floors": 21,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75551,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "4003",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 70.7,
+          "floors": 21,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75547,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "4004",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 70.7,
+          "floors": 21,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75546,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "4005",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 70.7,
+          "floors": 21,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75550,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "4007",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 76.7,
+          "floors": 23,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75543,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "4008",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 76.7,
+          "floors": 23,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75542,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "4009",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 76.7,
+          "floors": 23,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75549,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "4010",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 76.7,
+          "floors": 23,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75548,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "4011",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 70.7,
+          "floors": 21,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75564,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0440974",
+          "cell": "4013",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "residential",
+          "height_m": 70.7,
+          "floors": 21,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "page": 35,
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "objectid": 75565,
+          "profile": "tower_with_roof_provision",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        },
+        {
+          "plan": "355-0716795",
+          "cell": "100",
+          "neighborhood": "Gilboa",
+          "neighborhood_he": "גלבוע",
+          "use": "residential",
+          "height_m": 20.5,
+          "floors": 6,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051076.pdf",
+          "page": 12,
+          "pdf_sha256": "21de401202441e98feb0543c1c436783693be00d87dc8f691e4af205a3d912a7",
+          "objectid": 154733,
+          "profile": "residential_above_shops",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)",
+          "drawing_url": "https://apps.land.gov.il/IturTabotData/nispachim/haifa/3051076/4.pdf"
+        },
+        {
+          "plan": "355-0824177",
+          "cell": "9004",
+          "neighborhood": "HaHotrim",
+          "neighborhood_he": "החותרים",
+          "use": "employment",
+          "height_m": 49,
+          "floors": 12,
+          "pdf_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051597.pdf",
+          "page": 13,
+          "pdf_sha256": "c2613c8829c075b689cec5b4bd04eaa1b32f39637005c04ee24335a24b553590",
+          "objectid": 202733,
+          "profile": "office_with_technical_storey",
+          "caveat": "Approved statutory plot ceiling (not an as-built roof survey)"
+        }
+      ],
+      "decisions": {
+        "crosses_cells_or_amendment": 1,
+        "inadequate_containment": 9,
+        "no_current_standing_identity": 3,
+        "not_a_standing_development_right": 9,
+        "secondary_footprint": 2,
+        "southern_19_floor_tower_no_distinct_statutory_metres": 1,
+        "stronger_height_retained": 1,
+        "used_statutory_ceiling": 70
+      },
+      "stage_b": [
+        {
+          "building_id": 1142,
+          "osm_id": 744280035,
+          "height_m": 34.1
+        },
+        {
+          "building_id": 1143,
+          "osm_id": 744280037,
+          "height_m": 34.1
+        },
+        {
+          "building_id": 1192,
+          "osm_id": 744303046,
+          "height_m": 27.9
+        },
+        {
+          "building_id": 1191,
+          "osm_id": 744303065,
+          "height_m": 27.9
+        }
+      ],
+      "overlay_candidates": [
+        {
+          "plan": "355-0440974",
+          "cell": "9003",
+          "reason": "no_standing_footprint_matched"
+        },
+        {
+          "plan": "355-0953000",
+          "cell": "1",
+          "reason": "no_standing_footprint_matched"
+        },
+        {
+          "plan": "355-0951137",
+          "cell": "98",
+          "reason": "redevelopment_or_unconfirmed_phase"
+        },
+        {
+          "plan": "355-0951137",
+          "cell": "99",
+          "reason": "redevelopment_or_unconfirmed_phase"
+        },
+        {
+          "plan": "355-0659342",
+          "cell": "101",
+          "reason": "redevelopment_or_unconfirmed_phase"
+        },
+        {
+          "plan": "355-0659342",
+          "cell": "102",
+          "reason": "redevelopment_or_unconfirmed_phase"
+        },
+        {
+          "plan": "355-0659342",
+          "cell": "103",
+          "reason": "redevelopment_or_unconfirmed_phase"
+        },
+        {
+          "plan": "355-0659342",
+          "cell": "104",
+          "reason": "redevelopment_or_unconfirmed_phase"
+        },
+        {
+          "plan": "355-0659342",
+          "cell": "301",
+          "reason": "redevelopment_or_unconfirmed_phase"
+        },
+        {
+          "plan": "355-0659342",
+          "cell": "201",
+          "reason": "redevelopment_or_unconfirmed_phase"
+        },
+        {
+          "plan": "355-0659342",
+          "cell": "202",
+          "reason": "redevelopment_or_unconfirmed_phase"
+        },
+        {
+          "plan": "355-1248947",
+          "cell": "100",
+          "reason": "redevelopment_or_unconfirmed_phase"
+        },
+        {
+          "plan": "355-1178193",
+          "cell": "100",
+          "reason": "redevelopment_or_unconfirmed_phase"
+        }
+      ],
+      "baseline_revision": "5afd167ab516c235cecf9e0bbcacea1f582aeeec",
+      "caveat": "Approved statutory plot ceiling (not an as-built roof survey)",
+      "method": "Original standing outline; ≥98% within exactly one reviewed development cell, compatible use, minimum floorplate and minimum width, no competing tower or renewal right. Tagged heights and completed/mapped floors take precedence. The entrance datum is not surveyed.",
+      "reviewed_plans": [
+        {
+          "plan": "355-0440974",
+          "neighborhood": "HaHotrim",
+          "status": "current_with_exclusions",
+          "reason": "Approved print 38, Table 5 Part A pp.35–38; Part B pp.39–40. Only enumerated residential and employment cells. 9001/9002/9004 have later site-specific plans; their parent rows are historical. No rights borrowed from schools, mixed civic 10023, sports, transport, engineering or public space.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050181.pdf",
+          "pdf_sha256": "60bdb524123c7acf358dbdcbc3f36e801281f6a75303a1d01073e644e51992f1",
+          "edition": 38
+        },
+        {
+          "plan": "355-0795831",
+          "neighborhood": "HaHotrim",
+          "status": "withhold",
+          "reason": "9001 only. Gazette 13737 and XPLAN confirm the amendment, regulation print 30, drawing 13. XPLAN's objective says the overall height is unchanged, but RMI's listed approved PDF returned HTTP 404. Do not resurrect the parent 6/33.2 row or infer a floor count.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3053276.pdf",
+          "pdf_sha256": null,
+          "edition": 30
+        },
+        {
+          "plan": "355-0824177",
+          "neighborhood": "HaHotrim",
+          "status": "current",
+          "reason": "Approved amendment to parent 9004 only. Hotel rooms are not dwellings.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051597.pdf",
+          "pdf_sha256": "c2613c8829c075b689cec5b4bd04eaa1b32f39637005c04ee24335a24b553590",
+          "edition": 26
+        },
+        {
+          "plan": "355-0953000",
+          "neighborhood": "HaHotrim",
+          "status": "current",
+          "reason": "Necessary successor outside the original list: former 9002 is now cell 1, not 9002.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3052708.pdf",
+          "pdf_sha256": "10f8667d5f966ac08f8ce6d78a5983b89bf04d6d517d02f05eef18b0b6aee0bc",
+          "edition": 33
+        },
+        {
+          "plan": "355-0070714",
+          "neighborhood": "Gilboa",
+          "status": "historical",
+          "reason": "Gilboa's actual approved PDF is 3006944, NOT 3008483. Historical northeastern A building in an A–D development (p.2); latest regulation adjustment is 355-0716795. Do not assign A rights separately to all four structures.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3006944.pdf",
+          "pdf_sha256": "9e04685c8ae94d1adb84fbd2c5856fc1567c8d169c74037b1ab637fa80bc43a3",
+          "edition": 12
+        },
+        {
+          "plan": "355-0716795",
+          "neighborhood": "Gilboa",
+          "status": "current",
+          "reason": "Regularisation of existing mixed frontage on cell 100, not the 19/21-storey parcel numbered 201. §1.6 p.5 retains the underlying 355-0070714 terms except as specified; use its updated Table 5 once.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051076.pdf",
+          "pdf_sha256": "21de401202441e98feb0543c1c436783693be00d87dc8f691e4af205a3d912a7",
+          "edition": 15
+        },
+        {
+          "plan": "355-0173633",
+          "neighborhood": "Gilboa",
+          "status": "historical",
+          "reason": "Archive 3008483 names 355-0173633 on the cover and Table 5 p.14, not 355-0070714. Parent lot 2016 is land-use cell 201. Plan 355-0194266 changed its use and housing count.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3008483.pdf",
+          "pdf_sha256": "76733eb4e2311e5c9db3a0f11a82b4d83daf5a98f272a734d28797e0e41481ca",
+          "edition": 9
+        },
+        {
+          "plan": "355-0194266",
+          "neighborhood": "Gilboa",
+          "status": "current_with_exclusions",
+          "reason": "Approved print 14 changes 355-0173633. Historic lot 2016 maps to new cell 201; do not confuse it with HaHotrim 2016 or public cell 203. It is not one uniform two-tower ceiling.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3008791.pdf",
+          "pdf_sha256": "792f523a8233ea705a564f7bb13a7d661b7b24e9da93288fab9292d896f6a86f",
+          "edition": 14
+        },
+        {
+          "plan": "355-0236117",
+          "neighborhood": "Galei Carmel",
+          "status": "withhold",
+          "reason": "The RMI approval file bears a gazette 7532 approval stamp (p.1), but is print 21; XPLAN says 22. Its pp.11/16 show 21 floors and 65 m on cells 1 and 2, not a license to place those rights on all old 61–66. Hold pending matched print 22 or formal confirmation that the rights did not change.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3009180.pdf",
+          "pdf_sha256": "594374fbdf223c3bdee7a82a1ae47a13ef805209698c31b2e71f5d34a19f3628",
+          "edition": 22
+        },
+        {
+          "plan": "355-0326512",
+          "neighborhood": "Galei Carmel",
+          "status": "current",
+          "reason": "Former plot 64 only is now cell 1; different from cell 1 of 355-0236117. No inference for unverified adjacent old parent plots 63, 65 or 66.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050128.pdf",
+          "pdf_sha256": "73de083c26372590ea8bd17a4e26f898f019f1f78d36bfe70efc6f253f174d57",
+          "edition": 28
+        },
+        {
+          "plan": "מכ/מק/518א",
+          "neighborhood": "Galei Carmel",
+          "status": "review_only",
+          "reason": "Official archive number מכ/מק/518א; text מכ/מק/518/א, supplied alias מכ/518/א. Signed local amendment to מכ/518, gazette 5952. Pages 3–5 adjust measured parcel areas, setbacks and balancing; p.5 special residential 61–66 is an AREA table, not building heights. No exact modern XPLAN/4 row or new floor/height pair; no polygon or tower imputed from the plan boundary.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3006175.pdf",
+          "pdf_sha256": "cf94a24b1b01857ae44170211c27b96224fdb6797197634c7d42c98ddf74e009",
+          "edition": null
+        },
+        {
+          "plan": "355-0951137",
+          "neighborhood": "Gan Nadir",
+          "status": "future_only",
+          "reason": "Demolish three existing low-rise buildings before new construction (pp.2,21). One tower above a lower street-front wing on each cell; these are not replacement heights for existing homes or schools.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3052402.pdf",
+          "pdf_sha256": "d29b88151d8193c759171d4622d1b2309db78e5200d727d8ca717994ed87bdb5",
+          "edition": 29
+        },
+        {
+          "plan": "355-0659342",
+          "neighborhood": "Autocars",
+          "status": "future_only",
+          "reason": "Industrial/workshop redevelopment, not the roofs of present warehouses. §7.1 p.32 phases actual construction; ultimate rights depend on transport improvements. A building plan/permit and footprint-specific use are required. Special housing, schools and civic-only cells are not ordinary apartment towers.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051493.pdf",
+          "pdf_sha256": "a457ce8d8b908c6e8a41a31f7fdb0f0b57ffc0a9b283f999df8aae3a04c78962",
+          "edition": 82
+        },
+        {
+          "plan": "355-1248947",
+          "neighborhood": "Sharett",
+          "status": "future_only",
+          "reason": "Demolition and rebuilding of Sharett 41–45; three old residential buildings plus commerce do not inherit new rights.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3053411.pdf",
+          "pdf_sha256": "46cc6cdcc71638fc5902aea3e85d51a77efc98f33486e7c7c510e817b3894baf",
+          "edition": 44
+        },
+        {
+          "plan": "355-0720417",
+          "neighborhood": "HaRav Kook",
+          "status": "historical",
+          "reason": "Site 501 is statutory cell 100; later plan 355-1178193 reprints Table 5. Both show the same above-entry ceiling.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051375.pdf",
+          "pdf_sha256": "5135ad53b7a1baac677a8960739c3fb22f261f851f048eb01a1edc60e242ddb7",
+          "edition": 31
+        },
+        {
+          "plan": "355-1178193",
+          "neighborhood": "HaRav Kook",
+          "status": "future_only",
+          "reason": "Approved amendment to 355-0720417; XPLAN publication stage but missing pl_date_8; RMI gazettes 12248/12265 confirm approval. Adds below-entrance service/partial commercial area, not height. Keep separate from any preexisting office/commercial building.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3052609.pdf",
+          "pdf_sha256": "2f3fdabf1f201f04b622689163be2f842e86772835ed074e55b26d6043a6dd52",
+          "edition": 19
+        },
+        {
+          "plan": "355-0579425",
+          "neighborhood": "Tirat Carmel",
+          "status": "review_only",
+          "reason": "Citywide comprehensive framework; PDF pp.3,26 says it cannot grant permits. §1.6 pp.27 preserves valid earlier plans and permits under them; new detailed plans may supersede on their own terms. No retroactive or forward blanket lot heights.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3052148.pdf",
+          "pdf_sha256": "b3b39d2003b1eddb37b0191dc54c1d3701431219be2e0f3ad2d0c60afa07ae29",
+          "edition": 53
+        }
+      ],
+      "standing_refresh": {
+        "checked_utc": "2026-12-06T03:52:02+00:00",
+        "bbox_wsen": [
+          34.938,
+          32.733,
+          34.99,
+          32.772
+        ],
+        "response_sha256": "926979ae917df861bc43f53d13d79a8c8c0b00dd3ab6ae67d47c3c8f62ea3526",
+        "http_date": "Sun, 06 Dec 2026 03:51:56 GMT",
+        "url": "https://api.openstreetmap.org/api/0.6/map.json?bbox=34.938,32.733,34.99,32.772",
+        "license": "ODbL-1.0",
+        "attribution": "© OpenStreetMap contributors",
+        "attribution_url": "https://www.openstreetmap.org/copyright",
+        "building_count": 2133,
+        "height_count": 3,
+        "levels_count": 32,
+        "roof_shape_count": 0,
+        "construction_areas": 9,
+        "entrance_tag_count": 0,
+        "original_city_source_utc": "2026-12-03T22:34:29.970778+00:00",
+        "original_unique_refs": 2137,
+        "overture_release": "2026-11-18.0",
+        "absent_original_refs": [
+          {
+            "ref": "w212307196",
+            "current_url": "https://api.openstreetmap.org/api/0.6/way/212307196.json",
+            "http_status": 410,
+            "checked_utc": "2026-12-06T03:57:28+00:00",
+            "version": 2,
+            "timestamp": "2026-11-20T01:12:51Z",
+            "visible": false,
+            "history_url": "https://api.openstreetmap.org/api/0.6/way/212307196/history.json"
+          },
+          {
+            "ref": "w212307205",
+            "current_url": "https://api.openstreetmap.org/api/0.6/way/212307205.json",
+            "http_status": 410,
+            "checked_utc": "2026-12-06T03:57:31+00:00",
+            "version": 2,
+            "timestamp": "2026-11-20T01:12:51Z",
+            "visible": false,
+            "history_url": "https://api.openstreetmap.org/api/0.6/way/212307205/history.json"
+          },
+          {
+            "ref": "w486429648",
+            "current_url": "https://api.openstreetmap.org/api/0.6/way/486429648.json",
+            "http_status": 410,
+            "checked_utc": "2026-12-06T03:57:34+00:00",
+            "version": 2,
+            "timestamp": "2026-11-20T01:07:51Z",
+            "visible": false,
+            "history_url": "https://api.openstreetmap.org/api/0.6/way/486429648/history.json"
+          },
+          {
+            "ref": "w486429649",
+            "current_url": "https://api.openstreetmap.org/api/0.6/way/486429649.json",
+            "http_status": 410,
+            "checked_utc": "2026-12-06T03:57:36+00:00",
+            "version": 2,
+            "timestamp": "2026-11-20T01:07:51Z",
+            "visible": false,
+            "history_url": "https://api.openstreetmap.org/api/0.6/way/486429649/history.json"
+          }
+        ],
+        "original_buildings": 2814,
+        "current_without_original_ref": 0,
+        "verified_original_footprint_sources": {
+          "overture": 251,
+          "osm": 1881
+        },
+        "decisions": {
+          "intersects_nonstanding_or_construction": 1,
+          "original_ref_and_polygon": 2132
+        },
+        "added_refs": [],
+        "verified_building_tags": {
+          "apartments": 8,
+          "commercial": 4,
+          "greenhouse": 9,
+          "hospital": 2,
+          "house": 2,
+          "kindergarten": 1,
+          "office": 1,
+          "school": 13,
+          "synagogue": 1,
+          "yes": 2091
+        },
+        "verified_residential_use": 10,
+        "interpretation": "Original source polygons, not render boxes. A current mapped residence is not proof of construction under a plan, completion date, floor count or roof height."
+      },
+      "sightline_comparison": {
+        "reference": "5afd167ab516c235cecf9e0bbcacea1f582aeeec",
+        "rays": 3829,
+        "before": {
+          "1960_base": 182,
+          "1961_base": 137,
+          "1960_alternate": 188,
+          "1961_alternate": 156
+        },
+        "after": {
+          "1960_base": 372,
+          "1961_base": 278,
+          "1960_alternate": 402,
+          "1961_alternate": 322
+        }
+      }
     },
     "roof_evidence": {
       "method": "native-rgb-eroded-v1",
@@ -11134,21 +12563,21 @@
         "source_sha256": "2e0e591f0f5be3cde0f3929235811a89439bd03ac2e290f77c699b24c766d5e2",
         "geometry_sha256": "2c43c0ec69d5fe499617501bec4fdfb6fd50ea1bc505a7bd3a3900daefa4cd79",
         "candidate_buildings": 2801,
-        "eligible_ml": 1104,
+        "eligible_ml": 1096,
         "research_distribution": {
           "n": 2801,
           "min_m": 2.51,
-          "q25_m": 5.16,
+          "q25_m": 5.17,
           "median_m": 6.8,
           "q75_m": 9.0,
           "p90_m": 9.0,
           "p95_m": 9.0,
-          "max_m": 80.0,
-          "mean_m": 6.831,
+          "max_m": 80.3,
+          "mean_m": 7.46,
           "at_least_m": {
-            "15": 13,
-            "25": 7,
-            "35": 3
+            "15": 85,
+            "25": 24,
+            "35": 18
           }
         },
         "reference_errors": {
@@ -11177,15 +12606,15 @@
             "within_5m": 0
           },
           "si5281_floors_x_3_1m": {
-            "available": 2,
-            "one_to_one_polygon": 0,
-            "n": 0,
-            "median_signed_m": null,
-            "mean_signed_m": null,
-            "mae_m": null,
-            "rmse_m": null,
+            "available": 4,
+            "one_to_one_polygon": 1,
+            "n": 1,
+            "median_signed_m": -24.24,
+            "mean_signed_m": -24.24,
+            "mae_m": 24.24,
+            "rmse_m": 24.24,
             "pearson_r": null,
-            "p90_abs_m": null,
+            "p90_abs_m": 24.24,
             "within_5m": 0
           }
         },
@@ -11215,15 +12644,15 @@
             "within_5m": 7
           },
           "si5281_floors_x_3_1m": {
-            "available": 2,
-            "one_to_one_polygon": 0,
-            "n": 0,
-            "median_signed_m": null,
-            "mean_signed_m": null,
-            "mae_m": null,
-            "rmse_m": null,
+            "available": 4,
+            "one_to_one_polygon": 1,
+            "n": 1,
+            "median_signed_m": -24.24,
+            "mean_signed_m": -24.24,
+            "mae_m": 24.24,
+            "rmse_m": 24.24,
             "pearson_r": null,
-            "p90_abs_m": null,
+            "p90_abs_m": 24.24,
             "within_5m": 0
           }
         },
@@ -11239,18 +12668,35 @@
           "segments_intersecting_at_least_35m": 0
         },
         "research_city_first": {
-          "1960_base": 182,
-          "1961_base": 137,
-          "1960_alternate": 188,
-          "1961_alternate": 156
+          "1960_base": 372,
+          "1961_base": 278,
+          "1960_alternate": 402,
+          "1961_alternate": 322
         }
       },
       "limits": "Noncommercial LoD1 research results, not the baseline heights. No cleared public redistribution of the joined ODbL/CC BY-NC feature database; the small independent checks also show substantial bias."
     },
     "building_truth": {
-      "acquired_utc": "2026-12-06T00:19:47+00:00",
+      "acquired_utc": "2026-12-06T03:52:02+00:00",
       "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22municipality_name%22%3A%22%D7%98%D7%99%D7%A8%D7%AA%20%D7%9B%D7%A8%D7%9E%D7%9C%22%7D",
       "address_layer_url": "https://services9.arcgis.com/YHLZihrmjYRMHnll/arcgis/rest/services/כתובות/FeatureServer/0",
+      "govmap_url": "https://www.govmap.gov.il/api/search-service/autocomplete",
+      "parcel_layer_url": "https://services8.arcgis.com/JcXY3lLZni6BK4El/arcgis/rest/services/חלקות/FeatureServer/0",
+      "identity_gates": {
+        "maximum_edge_gap_m": 2,
+        "gross_per_floor_to_footprint": [
+          0.6,
+          1.4
+        ],
+        "parcel_fallback": {
+          "minimum_registry_inset_m": 1.0,
+          "minimum_runner_up_gap_m": 10,
+          "minimum_parcel_fraction": 0.95,
+          "maximum_named_street_m": 40,
+          "minimum_other_street_margin_m": 10,
+          "requires": "matching cadastral identity and distinct certified project points bijective with all plausible parcel floorplates; no contradictory label"
+        }
+      },
       "row_count": 34,
       "stage_counts": {
         "שלב ב": 6,
@@ -11264,55 +12710,338 @@
           "project_id": 1307,
           "building_id": 1142,
           "floors": 11,
+          "street": "הלח\"י",
+          "number": "15",
+          "certificate_date": "25/10/2017",
           "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22building_id%22%3A1142%7D",
-          "decision": "no_exact_address"
+          "candidates_within_2m": 1,
+          "other_registry_ids_within_1m": [],
+          "next_edge_distance_m": 23.27,
+          "gross_area_m2": 7500,
+          "expected_plate_m2": 681.82,
+          "nearest_candidate_id": 744280035,
+          "edge_distance_m": 0.0,
+          "registry_inset_m": 8.54,
+          "footprint_m2": 729.96,
+          "floor_area_ratio": 0.934,
+          "exact_osm_address": false,
+          "exact_government_labels": 0,
+          "osm_ref": "w744280035",
+          "osm_version": 1,
+          "osm_timestamp": "2019-11-11T09:37:09Z",
+          "osm_url": "https://www.openstreetmap.org/way/744280035",
+          "registry_parcel": "12724/20",
+          "observed_parcel": "12724/20",
+          "parcel_objectid": 652769,
+          "parcel_matches_registry": true,
+          "parcel_footprint_fraction": 1.0,
+          "parcel_plausible_footprints": 2,
+          "parcel_area_m2": 7054.3,
+          "nearest_named_streets": [
+            {
+              "name": "לח\"י",
+              "distance_m": 27.75,
+              "ref": "w226737993",
+              "version": 12,
+              "timestamp": "2026-05-27T15:58:50Z"
+            },
+            {
+              "name": "דולפין",
+              "distance_m": 53.06,
+              "ref": "w349644732",
+              "version": 4,
+              "timestamp": "2026-04-13T12:54:21Z"
+            }
+          ],
+          "certified_project_points_in_distinct_footprints": 2,
+          "reported_project_buildings": 2,
+          "named_street_agrees": true,
+          "identity_basis": "registry_points_parcel_and_street",
+          "osm_id": 744280035,
+          "decision": "fitted_floors"
         },
         {
           "project_id": 1307,
           "building_id": 1143,
           "floors": 11,
+          "street": "הלח\"י",
+          "number": "13",
+          "certificate_date": "25/10/2017",
           "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22building_id%22%3A1143%7D",
-          "decision": "no_exact_address"
+          "candidates_within_2m": 1,
+          "other_registry_ids_within_1m": [],
+          "next_edge_distance_m": 23.69,
+          "gross_area_m2": 7500,
+          "expected_plate_m2": 681.82,
+          "nearest_candidate_id": 744280037,
+          "edge_distance_m": 0.0,
+          "registry_inset_m": 1.43,
+          "footprint_m2": 721.28,
+          "floor_area_ratio": 0.9453,
+          "exact_osm_address": false,
+          "exact_government_labels": 0,
+          "osm_ref": "w744280037",
+          "osm_version": 1,
+          "osm_timestamp": "2019-11-11T09:37:09Z",
+          "osm_url": "https://www.openstreetmap.org/way/744280037",
+          "registry_parcel": "12724/20",
+          "observed_parcel": "12724/20",
+          "parcel_objectid": 652769,
+          "parcel_matches_registry": true,
+          "parcel_footprint_fraction": 1.0,
+          "parcel_plausible_footprints": 2,
+          "parcel_area_m2": 7054.3,
+          "nearest_named_streets": [
+            {
+              "name": "לח\"י",
+              "distance_m": 30.98,
+              "ref": "w226737993",
+              "version": 12,
+              "timestamp": "2026-05-27T15:58:50Z"
+            },
+            {
+              "name": "דולפין",
+              "distance_m": 65.7,
+              "ref": "w349644732",
+              "version": 4,
+              "timestamp": "2026-04-13T12:54:21Z"
+            }
+          ],
+          "certified_project_points_in_distinct_footprints": 2,
+          "reported_project_buildings": 2,
+          "named_street_agrees": true,
+          "identity_basis": "registry_points_parcel_and_street",
+          "osm_id": 744280037,
+          "decision": "fitted_floors"
         },
         {
           "project_id": 1341,
           "building_id": 1191,
           "floors": 9,
+          "street": "אלמוג",
+          "number": "4",
+          "certificate_date": "18/05/2016",
           "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22building_id%22%3A1191%7D",
-          "edge_distance_m": 1.0,
-          "floor_area_ratio": 0.62,
+          "candidates_within_2m": 1,
+          "other_registry_ids_within_1m": [],
+          "next_edge_distance_m": 22.19,
+          "gross_area_m2": 3668,
+          "expected_plate_m2": 407.56,
+          "nearest_candidate_id": 744303065,
+          "edge_distance_m": 1.01,
+          "registry_inset_m": 0,
+          "footprint_m2": 653.13,
+          "floor_area_ratio": 0.624,
+          "exact_osm_address": true,
+          "exact_government_labels": 2,
+          "osm_ref": "w744303065",
+          "osm_version": 2,
+          "osm_timestamp": "2020-05-12T13:50:11Z",
           "osm_url": "https://www.openstreetmap.org/way/744303065",
           "address_objectid": 705129,
+          "govmap_address_id": "address|ADDR|72690722",
+          "registry_parcel": "12724/19",
+          "observed_parcel": "12724/19",
+          "parcel_objectid": 653573,
+          "parcel_matches_registry": true,
+          "parcel_footprint_fraction": 1.0,
+          "parcel_plausible_footprints": 3,
+          "parcel_area_m2": 7932.6,
+          "nearest_named_streets": [
+            {
+              "name": "אלמוג",
+              "distance_m": 39.18,
+              "ref": "w333947423",
+              "version": 12,
+              "timestamp": "2024-01-07T07:56:50Z"
+            },
+            {
+              "name": "יצחק שמיר",
+              "distance_m": 92.14,
+              "ref": "w744277598",
+              "version": 5,
+              "timestamp": "2023-10-14T00:53:14Z"
+            }
+          ],
+          "certified_project_points_in_distinct_footprints": 0,
+          "reported_project_buildings": 1,
+          "named_street_agrees": true,
+          "identity_basis": "exact_address",
           "osm_id": 744303065,
           "mapped_levels": "9",
+          "mapped_levels_agree_with_registry": true,
           "decision": "corroborated_floors"
         },
         {
           "project_id": 1342,
           "building_id": 1192,
           "floors": 9,
+          "street": "אלמוג",
+          "number": "2",
+          "certificate_date": "18/05/2016",
           "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22building_id%22%3A1192%7D",
-          "edge_distance_m": 1.0,
-          "floor_area_ratio": 0.64,
+          "candidates_within_2m": 1,
+          "other_registry_ids_within_1m": [],
+          "next_edge_distance_m": 15.65,
+          "gross_area_m2": 3668,
+          "expected_plate_m2": 407.56,
+          "nearest_candidate_id": 744303046,
+          "edge_distance_m": 0.97,
+          "registry_inset_m": 0,
+          "footprint_m2": 640.5,
+          "floor_area_ratio": 0.6363,
+          "exact_osm_address": true,
+          "exact_government_labels": 2,
+          "osm_ref": "w744303046",
+          "osm_version": 2,
+          "osm_timestamp": "2020-05-12T13:50:11Z",
           "osm_url": "https://www.openstreetmap.org/way/744303046",
           "address_objectid": 705128,
+          "govmap_address_id": "address|ADDR|72690721",
+          "registry_parcel": "12724/19",
+          "observed_parcel": "12724/19",
+          "parcel_objectid": 653573,
+          "parcel_matches_registry": true,
+          "parcel_footprint_fraction": 1.0,
+          "parcel_plausible_footprints": 3,
+          "parcel_area_m2": 7932.6,
+          "nearest_named_streets": [
+            {
+              "name": "אלמוג",
+              "distance_m": 29.54,
+              "ref": "w333947423",
+              "version": 12,
+              "timestamp": "2024-01-07T07:56:50Z"
+            },
+            {
+              "name": "העוגן",
+              "distance_m": 73.41,
+              "ref": "w802978189",
+              "version": 4,
+              "timestamp": "2023-10-14T00:49:31Z"
+            }
+          ],
+          "certified_project_points_in_distinct_footprints": 0,
+          "reported_project_buildings": 1,
+          "named_street_agrees": true,
+          "identity_basis": "exact_address",
           "osm_id": 744303046,
           "mapped_levels": "9",
+          "mapped_levels_agree_with_registry": true,
           "decision": "corroborated_floors"
         },
         {
           "project_id": 1343,
           "building_id": 1193,
           "floors": 9,
+          "street": "עוגן",
+          "number": "3",
+          "certificate_date": "18/05/2016",
           "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22building_id%22%3A1193%7D",
-          "decision": "no_exact_address"
+          "candidates_within_2m": 1,
+          "other_registry_ids_within_1m": [],
+          "next_edge_distance_m": 15.98,
+          "gross_area_m2": 3272,
+          "expected_plate_m2": 363.56,
+          "nearest_candidate_id": 744303068,
+          "edge_distance_m": 0.0,
+          "registry_inset_m": 1.72,
+          "footprint_m2": 643.14,
+          "floor_area_ratio": 0.5653,
+          "exact_osm_address": false,
+          "exact_government_labels": 0,
+          "osm_ref": "w744303068",
+          "osm_version": 2,
+          "osm_timestamp": "2020-05-12T13:50:11Z",
+          "osm_url": "https://www.openstreetmap.org/way/744303068",
+          "registry_parcel": "12824/19",
+          "observed_parcel": "12724/19",
+          "parcel_objectid": 653573,
+          "parcel_matches_registry": false,
+          "parcel_footprint_fraction": 1.0,
+          "parcel_plausible_footprints": 0,
+          "parcel_area_m2": 7932.6,
+          "nearest_named_streets": [
+            {
+              "name": "העוגן",
+              "distance_m": 30.47,
+              "ref": "w802978189",
+              "version": 4,
+              "timestamp": "2023-10-14T00:49:31Z"
+            },
+            {
+              "name": "אלמוג",
+              "distance_m": 50.82,
+              "ref": "w333947423",
+              "version": 12,
+              "timestamp": "2024-01-07T07:56:50Z"
+            }
+          ],
+          "certified_project_points_in_distinct_footprints": 1,
+          "reported_project_buildings": 1,
+          "named_street_agrees": true,
+          "decision": "registry_parcel_conflict",
+          "failed_gates": [
+            "registry_parcel_conflict",
+            "no_exact_address",
+            "floor_area_inconsistent"
+          ]
         },
         {
           "project_id": 2746,
           "building_id": 3277,
           "floors": 14,
+          "street": "הרדוף",
+          "number": "2",
+          "certificate_date": "29/09/2024",
           "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22building_id%22%3A3277%7D",
-          "decision": "outside_footprint_tolerance"
+          "candidates_within_2m": 0,
+          "other_registry_ids_within_1m": [],
+          "next_edge_distance_m": 16.59,
+          "gross_area_m2": 9420,
+          "expected_plate_m2": 672.86,
+          "nearest_candidate_id": 1237717648,
+          "edge_distance_m": 6.11,
+          "registry_inset_m": 0,
+          "footprint_m2": 612.34,
+          "floor_area_ratio": 1.0988,
+          "exact_osm_address": false,
+          "exact_government_labels": 0,
+          "osm_ref": "w1237717648",
+          "osm_version": 1,
+          "osm_timestamp": "2024-01-07T07:56:50Z",
+          "osm_url": "https://www.openstreetmap.org/way/1237717648",
+          "registry_parcel": "10686/29",
+          "observed_parcel": "10686/29",
+          "parcel_objectid": 476023,
+          "parcel_matches_registry": true,
+          "parcel_footprint_fraction": 0.8467,
+          "parcel_plausible_footprints": 2,
+          "parcel_area_m2": 4972.9,
+          "nearest_named_streets": [
+            {
+              "name": "הרב זרביב",
+              "distance_m": 60.31,
+              "ref": "w56017424",
+              "version": 9,
+              "timestamp": "2023-10-14T01:00:35Z"
+            },
+            {
+              "name": "הרדוף",
+              "distance_m": 78.58,
+              "ref": "w226737975",
+              "version": 7,
+              "timestamp": "2026-05-27T15:58:50Z"
+            }
+          ],
+          "certified_project_points_in_distinct_footprints": 0,
+          "reported_project_buildings": 1,
+          "named_street_agrees": false,
+          "decision": "outside_footprint_tolerance",
+          "failed_gates": [
+            "outside_footprint_tolerance",
+            "no_exact_address"
+          ]
         }
       ],
       "m_per_floor": 3.1,
@@ -11337,7 +13066,15 @@
         }
       ],
       "osm": {
-        "checked_utc": "2026-12-06T00:20:01+00:00",
+        "checked_utc": "2026-12-06T03:52:02+00:00",
+        "bbox_wsen": [
+          34.938,
+          32.733,
+          34.99,
+          32.772
+        ],
+        "response_sha256": "926979ae917df861bc43f53d13d79a8c8c0b00dd3ab6ae67d47c3c8f62ea3526",
+        "http_date": "Sun, 06 Dec 2026 03:51:56 GMT",
         "url": "https://api.openstreetmap.org/api/0.6/map.json?bbox=34.938,32.733,34.99,32.772",
         "license": "ODbL-1.0",
         "attribution": "© OpenStreetMap contributors",
@@ -11356,7 +13093,8 @@
         },
         "numeric_comparison_before_si5281": {
           "confirmed": 32
-        }
+        },
+        "numeric_conflicts": []
       },
       "plan": {
         "url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050783.pdf",
@@ -11372,82 +13110,124 @@
     },
     "top_sightline_blockers": [
       {
-        "osm_id": 1421137765,
-        "height_source": "class_prior",
-        "height_m": 9.0,
-        "blocked_rays": 53,
-        "affected_apartments": 53,
-        "osm_url": "https://www.openstreetmap.org/way/1421137765"
+        "osm_id": 1001011074,
+        "height_source": "xplan_statutory_max",
+        "height_m": 70.7,
+        "blocked_rays": 162,
+        "affected_apartments": 162,
+        "xplan": [
+          "355-0440974",
+          "3001"
+        ],
+        "osm_url": "https://www.openstreetmap.org/way/1001011074"
       },
       {
-        "osm_id": 1421181293,
-        "height_source": "class_prior",
-        "height_m": 9.0,
-        "blocked_rays": 39,
-        "affected_apartments": 39,
-        "osm_url": "https://www.openstreetmap.org/way/1421181293"
+        "osm_id": 1001011061,
+        "height_source": "xplan_statutory_max",
+        "height_m": 76.7,
+        "blocked_rays": 146,
+        "affected_apartments": 146,
+        "xplan": [
+          "355-0440974",
+          "4008"
+        ],
+        "osm_url": "https://www.openstreetmap.org/way/1001011061"
       },
       {
-        "osm_id": 1001011075,
-        "height_source": "osm_levels",
-        "height_m": 37.2,
-        "blocked_rays": 34,
-        "affected_apartments": 34,
-        "osm_url": "https://www.openstreetmap.org/way/1001011075"
+        "osm_id": 1001011073,
+        "height_source": "xplan_statutory_max",
+        "height_m": 70.7,
+        "blocked_rays": 146,
+        "affected_apartments": 146,
+        "xplan": [
+          "355-0440974",
+          "3001"
+        ],
+        "osm_url": "https://www.openstreetmap.org/way/1001011073"
       },
       {
-        "osm_id": 1421181294,
-        "height_source": "class_prior",
-        "height_m": 9.0,
-        "blocked_rays": 32,
-        "affected_apartments": 32,
-        "osm_url": "https://www.openstreetmap.org/way/1421181294"
+        "osm_id": 1000904205,
+        "height_source": "xplan_statutory_max",
+        "height_m": 70.7,
+        "blocked_rays": 141,
+        "affected_apartments": 141,
+        "xplan": [
+          "355-0440974",
+          "4003"
+        ],
+        "osm_url": "https://www.openstreetmap.org/way/1000904205"
       },
       {
-        "osm_id": "overture/a1254459-2d57-4ac0-b830-fa5350f3c9aa",
-        "height_source": "class_prior",
-        "height_m": 6.8,
-        "blocked_rays": 30,
-        "affected_apartments": 30
+        "osm_id": 1001011060,
+        "height_source": "xplan_statutory_max",
+        "height_m": 76.7,
+        "blocked_rays": 106,
+        "affected_apartments": 106,
+        "xplan": [
+          "355-0440974",
+          "4010"
+        ],
+        "osm_url": "https://www.openstreetmap.org/way/1001011060"
       },
       {
-        "osm_id": "overture/d9263a57-c0b8-48ec-8bdd-7307a7deaa58",
-        "height_source": "class_prior",
-        "height_m": 9.0,
-        "blocked_rays": 30,
-        "affected_apartments": 30
+        "osm_id": 1000904230,
+        "height_source": "xplan_statutory_max",
+        "height_m": 70.7,
+        "blocked_rays": 71,
+        "affected_apartments": 71,
+        "xplan": [
+          "355-0440974",
+          "4013"
+        ],
+        "osm_url": "https://www.openstreetmap.org/way/1000904230"
       },
       {
-        "osm_id": 1038763927,
-        "height_source": "class_prior",
-        "height_m": 9.0,
-        "blocked_rays": 26,
-        "affected_apartments": 26,
-        "osm_url": "https://www.openstreetmap.org/way/1038763927"
+        "osm_id": 1000904204,
+        "height_source": "xplan_statutory_max",
+        "height_m": 70.7,
+        "blocked_rays": 59,
+        "affected_apartments": 59,
+        "xplan": [
+          "355-0440974",
+          "4002"
+        ],
+        "osm_url": "https://www.openstreetmap.org/way/1000904204"
       },
       {
-        "osm_id": 1421181288,
-        "height_source": "class_prior",
-        "height_m": 9.0,
-        "blocked_rays": 26,
-        "affected_apartments": 26,
-        "osm_url": "https://www.openstreetmap.org/way/1421181288"
+        "osm_id": 1000904206,
+        "height_source": "xplan_statutory_max",
+        "height_m": 70.7,
+        "blocked_rays": 59,
+        "affected_apartments": 59,
+        "xplan": [
+          "355-0440974",
+          "4004"
+        ],
+        "osm_url": "https://www.openstreetmap.org/way/1000904206"
       },
       {
-        "osm_id": 1421195685,
-        "height_source": "class_prior",
-        "height_m": 9.0,
-        "blocked_rays": 26,
-        "affected_apartments": 26,
-        "osm_url": "https://www.openstreetmap.org/way/1421195685"
+        "osm_id": 1001011058,
+        "height_source": "xplan_statutory_max",
+        "height_m": 76.7,
+        "blocked_rays": 52,
+        "affected_apartments": 52,
+        "xplan": [
+          "355-0440974",
+          "4007"
+        ],
+        "osm_url": "https://www.openstreetmap.org/way/1001011058"
       },
       {
-        "osm_id": 1038763928,
-        "height_source": "class_prior",
-        "height_m": 9.0,
-        "blocked_rays": 21,
-        "affected_apartments": 21,
-        "osm_url": "https://www.openstreetmap.org/way/1038763928"
+        "osm_id": 1001011059,
+        "height_source": "xplan_statutory_max",
+        "height_m": 76.7,
+        "blocked_rays": 45,
+        "affected_apartments": 45,
+        "xplan": [
+          "355-0440974",
+          "4009"
+        ],
+        "osm_url": "https://www.openstreetmap.org/way/1001011059"
       }
     ],
     "top_sightline_blockers_scope": {
@@ -11455,7 +13235,7 @@
       "occluders": "Nearest two-sided triangle intersection between ray endpoints (1 cm margin), across proposed site/regional terrain, roundabouts, retaining walls, civic/other planned GLBs, both projects' foundations, parking masses, cores, dwelling shells, deck slabs, cornices and vaults, and compiled city instance bodies/caps plus exact-footprint walls/roofs. Coplanar ties prefer non-city.",
       "ranking": "Top 10 city footprints across all four cohorts by first-hit rays, then affected slots, then lexical footprint ID. Affected apartments counts modeled slots once per footprint per project/variant; alternatives overlap, so the sum is not a count of distinct real dwellings.",
       "limitations": "Nearshore water samples, not the horizon or an entire panorama. A first-hit count ranks modeled obstructions, not the visibility change from adjusting their heights. Coverage is limited to compiled footprints and approximate terrain, heights, balcony positions and roofs. No foliage, unmapped buildings, fine project facade/railing/garage details, atmospheric visibility, alternative layer toggles or survey verification; no modeled hit is not a confirmed sea view.",
-      "city_footprints_with_first_hits": 56,
+      "city_footprints_with_first_hits": 54,
       "cohorts": {
         "1960_base": {
           "slots": 160,
@@ -11464,12 +13244,13 @@
           "outside_region": 0,
           "not_mask_ocean": 0,
           "incomplete_fans": 0,
-          "city_first": 182,
-          "terrain_first": 609,
+          "city_first": 372,
+          "terrain_first": 446,
           "planned_first": 171,
-          "no_modeled_hit": 158,
+          "no_modeled_hit": 131,
           "city_first_by_height_source": {
-            "class_prior": 182
+            "class_prior": 68,
+            "xplan_statutory_max": 304
           }
         },
         "1961_base": {
@@ -11479,13 +13260,14 @@
           "outside_region": 0,
           "not_mask_ocean": 0,
           "incomplete_fans": 0,
-          "city_first": 137,
-          "terrain_first": 408,
+          "city_first": 278,
+          "terrain_first": 272,
           "planned_first": 45,
-          "no_modeled_hit": 40,
+          "no_modeled_hit": 35,
           "city_first_by_height_source": {
-            "class_prior": 120,
-            "osm_levels": 17
+            "class_prior": 64,
+            "osm_levels": 17,
+            "xplan_statutory_max": 197
           }
         },
         "1960_alternate": {
@@ -11495,12 +13277,13 @@
           "outside_region": 0,
           "not_mask_ocean": 0,
           "incomplete_fans": 0,
-          "city_first": 188,
-          "terrain_first": 651,
+          "city_first": 402,
+          "terrain_first": 471,
           "planned_first": 304,
-          "no_modeled_hit": 187,
+          "no_modeled_hit": 153,
           "city_first_by_height_source": {
-            "class_prior": 188
+            "class_prior": 67,
+            "xplan_statutory_max": 335
           }
         },
         "1961_alternate": {
@@ -11510,13 +13293,14 @@
           "outside_region": 0,
           "not_mask_ocean": 0,
           "incomplete_fans": 0,
-          "city_first": 156,
-          "terrain_first": 479,
+          "city_first": 322,
+          "terrain_first": 320,
           "planned_first": 62,
-          "no_modeled_hit": 52,
+          "no_modeled_hit": 45,
           "city_first_by_height_source": {
-            "class_prior": 139,
-            "osm_levels": 17
+            "class_prior": 73,
+            "osm_levels": 17,
+            "xplan_statutory_max": 232
           }
         }
       }
@@ -13625,17 +15409,17 @@
       "confidence": "scenario_estimate",
       "source": "© OpenStreetMap contributors; Overture Maps Foundation, Buildings 2026-11-18.0, including Microsoft Global ML Building Footprints (ODbL 1.0); Copernicus DEM GLO-30",
       "url": "https://docs.overturemaps.org/attribution/#buildings",
-      "notes_en": "2362 rectangular + 439 exact footprints. Overture ROI: 2856 features, 3 with a height and 32 with a floor count (can overlap). Building classes: 44; roof shapes: 0. Building parts in ROI: 0. Full-ROI OSM: 32 tagged records share their OSM version with Overture; these are not independent measurements. Heights: 3 OSM height tags; 27 OSM floor counts × 3.1 m; 2 matched SI 5281 floor-count estimates; 0 GlobalBuildingAtlas ML estimates; 0 Overture heights, 0 Overture floor estimates; 23 low-slope GLO-30 roof-to-nearby-ground estimates (not surveyed ground); 2746 type/area defaults. Façades, parapets and rooftop cores are illustrative; none add to the reported height. Missing evidence does not imply a pitched roof or solar collectors.",
-      "notes_he": "2362 מעטפות מלבניות ועוד 439 תכסיות בצורתן הממופה. בחלון Overture התקבלו 2856 מבנים, ל־3 ערך גובה ול־32 מספר קומות (ייתכן ששניהם זמינים). סוג מבנה צוין ב־44 רשומות; מספר צורות הגג שצוינו: 0. מספר חלקי המבנים בחלון: 0. בחלון OSM המלא, 32 רשומות מתויגות הן אותה גרסת OSM שמופיעה ב־Overture, ולא מדידות בלתי תלויות. גבהים: 3 לפי תג גובה ב־OSM; 27 לפי מספר קומות ב־OSM כפול 3.1 מ׳; 2 אומדנים לפי מספר קומות מותאם מת״י 5281; 0 אומדני ML מ־GlobalBuildingAtlas; 0 לפי גובה ב־Overture, 0 לפי מספר קומות ב־Overture; 23 לפי הפרש גובה ב־GLO-30 ביחס לקרקע סמוכה בשיפוע נמוך (לא מדידה); 2746 לפי סוג וגודל המבנה בלבד. החזיתות, המעקות והמבנים שעל הגג להמחשה ואינם מוסיפים לגובה המדווח. ללא מקור אין להניח גג רעפים או קולטי שמש."
+      "notes_en": "2351 rectangular + 450 exact footprints. Overture ROI: 2856 features, 3 with a height and 32 with a floor count (can overlap). Building classes: 44; roof shapes: 0. Building parts in ROI: 0. Full-ROI OSM: 32 tagged records share their OSM version with Overture; these are not independent measurements. Heights: 3 OSM height tags; 27 OSM floor counts × 3.1 m; 4 matched SI 5281 floor-count estimates; 70 approved statutory plot ceilings (not as-built roofs); 0 GlobalBuildingAtlas ML estimates; 0 Overture heights, 0 Overture floor estimates; 23 low-slope GLO-30 roof-to-nearby-ground estimates (not surveyed ground); 2674 type/area defaults. Façades, parapets and rooftop cores are illustrative; none add to the reported height. Missing evidence does not imply a pitched roof or solar collectors.",
+      "notes_he": "2351 מעטפות מלבניות ועוד 450 תכסיות בצורתן הממופה. בחלון Overture התקבלו 2856 מבנים, ל־3 ערך גובה ול־32 מספר קומות (ייתכן ששניהם זמינים). סוג מבנה צוין ב־44 רשומות; מספר צורות הגג שצוינו: 0. מספר חלקי המבנים בחלון: 0. בחלון OSM המלא, 32 רשומות מתויגות הן אותה גרסת OSM שמופיעה ב־Overture, ולא מדידות בלתי תלויות. גבהים: 3 לפי תג גובה ב־OSM; 27 לפי מספר קומות ב־OSM כפול 3.1 מ׳; 4 אומדנים לפי מספר קומות מותאם מת״י 5281; 70 תקרות גובה מתכניות מאושרות (לא גגות מדודים); 0 אומדני ML מ־GlobalBuildingAtlas; 0 לפי גובה ב־Overture, 0 לפי מספר קומות ב־Overture; 23 לפי הפרש גובה ב־GLO-30 ביחס לקרקע סמוכה בשיפוע נמוך (לא מדידה); 2674 לפי סוג וגודל המבנה בלבד. החזיתות, המעקות והמבנים שעל הגג להמחשה ואינם מוסיפים לגובה המדווח. ללא מקור אין להניח גג רעפים או קולטי שמש."
     },
     {
-      "layer_en": "Nearby approved plan cell and Stage A registry point",
-      "layer_he": "תא שטח סמוך בתכנית מאושרת ונקודה ברישום שלב א׳",
+      "layer_en": "Nearby approved plan cells and Stage A registry point",
+      "layer_he": "תאי שטח סמוכים בתכניות מאושרות ונקודה ברישום שלב א׳",
       "confidence": "registry_record",
-      "source": "XPLAN 355-0898726, Table 5; SI 5281 project 9144",
+      "source": "Israel Planning Administration — approved XPLAN cells and rights tables; SI 5281",
       "url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051744.pdf#page=12",
-      "notes_en": "Giora cell 760: 35 m / 10 floors above the designated entrance, including a partial top floor. The lot outline is not a footprint. At Jabotinsky 59, a 17-floor Stage A point has no verified footprint. Both are optional indications, not completed buildings, permits or baseline obstructions.",
-      "notes_he": "בתא 760 בגיורא מותרות 10 קומות ועד 35 מ׳ מעל הכניסה הקובעת, כולל קומה עליונה חלקית. גבול התא אינו תכסית בניין. בז׳בוטינסקי 59 רשומת שלב א׳ מדווחת על 17 קומות, ללא תכסית מאומתת. אלה סימונים לבחירה, לא מבנים גמורים, היתרים או חסימות בקווי הראייה."
+      "notes_en": "14 approved lot indications in the opt-in layer, including empty or redevelopment parcels; not building footprints. Giora cell 760: 35 m / 10 floors above the designated entrance, including a partial top floor. The lot outline is not a footprint. At Jabotinsky 59, a 17-floor Stage A point has no verified footprint. Both are optional indications, not completed buildings, permits or baseline obstructions.",
+      "notes_he": "בשכבה לבחירה 14 תאי שטח לפי תכניות מאושרות, כולל מגרשי התחדשות. בתא 760 בגיורא מותרות 10 קומות ועד 35 מ׳ מעל הכניסה הקובעת, כולל קומה עליונה חלקית. גבול התא אינו תכסית בניין. בז׳בוטינסקי 59 רשומת שלב א׳ מדווחת על 17 קומות, ללא תכסית מאומתת. אלה סימונים לבחירה, לא מבנים גמורים, היתרים או חסימות בקווי הראייה."
     },
     {
       "layer_en": "Proposed streetlights and pedestrian stairs (illustrative)",
@@ -13649,8 +15433,8 @@
   ],
   "approved_nearby": {
     "asset": "approved-nearby.json",
-    "statutory_cells": 1,
+    "statutory_cells": 14,
     "stage_a_sites": 1,
-    "gzip_bytes": 1664
+    "gzip_bytes": 5768
   }
 }

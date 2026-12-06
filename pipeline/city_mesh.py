@@ -163,6 +163,8 @@ def roof_treatment(building, boxable):
         return "terracotta", True, True
     if shape:
         return "flat", boxable, False  # Plain massing, not a random decorative substitute for an unsupported shape.
+    if building.get("plan_roof_finish") == "flat_light_aggregate":
+        return "flat", boxable, False  # Plan specification, not a surveyed shape or observed colour.
     # An observed colour supports only a schematic treatment, not pitch or cladding.
     clay = building["height_m"] <= 11.5 and building.get("orthophoto_roof_color") == "terracotta"
     return ("terracotta" if clay else "flat", boxable, False)
@@ -218,6 +220,9 @@ def build_city(osm, blueline, terrain):
             identity["gba"] = [building["gba_id"], building["gba_var"]]
         if "si5281_building_id" in building:
             identity["si5281_building_id"] = building["si5281_building_id"]
+        rights = building.get("plan_rights")
+        if rights is not None:
+            identity["xplan"] = [rights["plan"], rights["cell"]]
         if building.get("class_source"):
             identity.update(building_class=building["btype"], class_source=building["class_source"])
         if building.get("roof_shape"):
@@ -234,6 +239,8 @@ def build_city(osm, blueline, terrain):
                 audit["osm_url"] = f"https://www.openstreetmap.org/{typ}/{building['osm_ref'][1:]}"
             if source == "gba_lod1_ml":
                 audit.update(gba_id=building["gba_id"], gba_var=building["gba_var"])
+            if rights is not None:
+                audit["plan_rights"] = rights
             tags = audit["osm_tags"] or {}
             try:
                 floor_estimate = round(float(tags["building:levels"]) * 3.1, 2)
@@ -250,7 +257,8 @@ def build_city(osm, blueline, terrain):
             boxes.append({
                 **identity,
                 **({"core": core[1]} if core else {}),
-                **({"light_roof": True} if style == "flat" and building.get("orthophoto_roof_color") == "light_flat" else {}),
+                **({"light_roof": True} if style == "flat" and (building.get("orthophoto_roof_color") == "light_flat"
+                    or building.get("plan_roof_finish") == "flat_light_aggregate") else {}),
                 "roof_style": style, "roof_rise": rise,
                 "pos": [round(center.x, 1), round((foundation + deck) / 2, 1), round(-center.y, 1)],
                 "size": [round(width, 1), round(deck - foundation, 1), round(depth, 1)],
@@ -263,7 +271,8 @@ def build_city(osm, blueline, terrain):
         shade = (231 + seed % 20) if h >= 18 else (221 + seed % 33)
         tint = (shade, shade - (seed % 5), shade - seed % (7 if h >= 18 else 15), 255)
         facades.walls(poly, foundation, deck, tint=tint)
-        gravel = (193, 190, 180, 255) if building.get("orthophoto_roof_color") == "light_flat" else (175, 170, 159, 255)
+        light = building.get("orthophoto_roof_color") == "light_flat" or building.get("plan_roof_finish") == "flat_light_aggregate"
+        gravel = (193, 190, 180, 255) if light else (175, 170, 159, 255)
         coping = (213, 203, 184, 255)
         if style == "terracotta":
             clay_roof(roofs, poly, rect, deck, top, (177 + seed % 16, 105 + seed % 12, 72, 255),

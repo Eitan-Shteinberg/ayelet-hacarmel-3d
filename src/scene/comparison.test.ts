@@ -114,7 +114,8 @@ it('requests and draws the separate annotation geometry only after opt-in, outsi
     expect(parcel.querySelectorAll('lineLoop')).toHaveLength(2);
     expect(parcel.querySelector('meshBasicMaterial')?.getAttribute('opacity')).toBe('0.075');
     expect(host.querySelector('lineSegments')?.getAttribute('name')).toContain('stage-a-9144-241291');
-    expect(host.querySelectorAll('[name="nearby-planning-annotations"] mesh')).toHaveLength(1);
+    const ringCount=raw.statutory.reduce((sum:number,c:{other_rings_xyz?:unknown[]})=>sum+1+(c.other_rings_xyz?.length??0),0);
+    expect(host.querySelectorAll('[name="nearby-planning-annotations"] mesh')).toHaveLength(ringCount);
     await draw(true,true); expect(host.querySelector('[name="nearby-planning-annotations"]')).toBeNull();
     await draw(); approvedNearby=false; await draw();
     expect(host.querySelector('[name="nearby-planning-annotations"]')).toBeNull();

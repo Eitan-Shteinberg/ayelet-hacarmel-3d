@@ -169,7 +169,7 @@ it.each(['en','he'] as const)('keeps the optional record legend in the planning 
     expect(group.textContent).toContain('3.1');
     expect(group.textContent).toContain('355-0898726');
     expect(group.textContent).toContain(lang === 'he' ? 'לא גובה גג מדוד' : 'Not a measured roof');
-    expect(group.querySelectorAll('a')).toHaveLength(2);
+    expect(group.querySelectorAll('a')).toHaveLength(records.statutory.length+records.stage_a.length);
   } finally {act(() => usePlanningRecords.setState({data:null}));}
 });
 

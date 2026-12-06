@@ -22,9 +22,14 @@ export function ApprovedNearbyControl() {
     {selected && available && (data ? <ul className="mt-2 space-y-2 text-[11px] leading-snug text-slate-200">
       {data.statutory.map(p => <li key={`${p.plan}/${p.cell}`}>
         <strong>{p.name[lang]}</strong> · {he ? 'תכנית' : 'Plan'} <bdi>{p.plan}</bdi>, {he ? 'תא' : 'cell'} <bdi>{p.cell}</bdi>.
-        {' '}{he ? `עד ${p.height_m_above_designated_entrance} מ׳ ו־${p.floors_above_designated_entrance} קומות מעל הכניסה הקובעת`
-          : `Up to ${p.height_m_above_designated_entrance} m and ${p.floors_above_designated_entrance} floors above the designated entrance`}
+        {' '}{he ? `עד ${p.floors_above_designated_entrance} קומות מעל הכניסה הקובעת`
+          : `Up to ${p.floors_above_designated_entrance} floors above the designated entrance`}
+        {p.height_m_above_designated_entrance!=null && <> · <bdi>{p.height_m_above_designated_entrance} m</bdi> {he?'מעל המפלס הקובע':'above the reference level'}</>}
+        {p.max_asl_m!=null&&<> · <bdi>{p.max_asl_m} m</bdi> {he?'מעל פני הים':'ASL'}</>}
         {p.partial_top_floor && (he ? ', כולל קומה עליונה חלקית' : ', including a partial top floor')}.
+        {p.reason&&<>{' · '}{p.reason==='no_standing_footprint_matched'
+          ?(he?'לא אותרה תכסית קיימת תואמת':'No matching standing footprint')
+          :(he?'התחדשות או שלב ביצוע לא מאומת':'Redevelopment or unconfirmed build phase')}</>}
         {' '}<a href={p.rights_url} target="_blank" rel="noreferrer" className="underline">{he ? 'טבלת זכויות' : 'Rights table'} {p.table}</a>
       </li>)}
       {data.stage_a.map(r => <li key={r.building_id}>

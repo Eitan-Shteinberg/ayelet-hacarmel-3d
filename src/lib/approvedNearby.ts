@@ -7,8 +7,9 @@ type Name = Record<Language, string>;
 export interface PlanningRecords {
   schema: 1;
   marker: {radius_m: number; metres_per_floor: number};
-  statutory: {geometry: 'land_use_cell'; name: Name; plan: string; cell: string; outline_xyz: XYZ[];
-    height_m_above_designated_entrance: number; floors_above_designated_entrance: number; partial_top_floor: boolean;
+  statutory: {geometry: 'land_use_cell'; name: Name; plan: string; cell: string; outline_xyz: XYZ[]; other_rings_xyz?:XYZ[][];
+    height_m_above_designated_entrance: number|null; max_asl_m?:number; floors_above_designated_entrance: number; partial_top_floor?: boolean;
+    reason?:'redevelopment_or_unconfirmed_phase'|'no_standing_footprint_matched';
     table: number; rights_url: string}[];
   stage_a: {geometry: 'registry_point'; name: Name; project_id: number; building_id: number; point_xyz: XYZ;
     floors_above_ground: number; source_url: string}[];
@@ -19,13 +20,16 @@ const xyz = (v: unknown): v is XYZ => Array.isArray(v) && v.length === 3 && v.ev
 const name = (v: unknown) => object(v) && typeof v.en === 'string' && typeof v.he === 'string';
 const positive = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0;
 const link = (v: unknown, host: string) => typeof v === 'string' && v.startsWith(`https://${host}/`);
+const ring = (v:unknown) => Array.isArray(v) && v.length>=3 && v.every(xyz);
 
 export function validPlanningRecords(d: unknown): d is PlanningRecords {
   return object(d) && d.schema === 1 && object(d.marker) && positive(d.marker.radius_m) && positive(d.marker.metres_per_floor) &&
     Array.isArray(d.statutory) && d.statutory.every(p => object(p) && name(p.name) && p.geometry === 'land_use_cell' &&
-      Array.isArray(p.outline_xyz) && p.outline_xyz.length >= 3 && p.outline_xyz.every(xyz) &&
-      typeof p.plan === 'string' && typeof p.cell === 'string' && positive(p.height_m_above_designated_entrance) &&
-      positive(p.floors_above_designated_entrance) && typeof p.partial_top_floor === 'boolean' &&
+      ring(p.outline_xyz) && (p.other_rings_xyz===undefined || Array.isArray(p.other_rings_xyz) && p.other_rings_xyz.every(ring)) &&
+      typeof p.plan === 'string' && typeof p.cell === 'string' &&
+      (positive(p.height_m_above_designated_entrance) || p.height_m_above_designated_entrance===null && positive(p.max_asl_m)) &&
+      (p.max_asl_m===undefined || positive(p.max_asl_m)) &&
+      positive(p.floors_above_designated_entrance) && (p.partial_top_floor===undefined || typeof p.partial_top_floor === 'boolean') &&
       positive(p.table) && link(p.rights_url,'apps.land.gov.il')) &&
     Array.isArray(d.stage_a) && d.stage_a.every(r => object(r) && name(r.name) && r.geometry === 'registry_point' &&
       xyz(r.point_xyz) && Number.isInteger(r.project_id) && Number.isInteger(r.building_id) &&

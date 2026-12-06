@@ -1,4 +1,5 @@
 import type { CityHeightDistribution, SceneMetadata } from '../types';
+import { t } from '../i18n/translations';
 
 export function CitySkylineEvidence({city,he}:{city:SceneMetadata['osm_city'];he:boolean}) {
   const heights=city.height_distribution;
@@ -21,6 +22,27 @@ export function CitySkylineEvidence({city,he}:{city:SceneMetadata['osm_city'];he
         {[heights.before,heights.after,...(experiment?[experiment.research_distribution]:[])].map((v,i)=>
           <td key={i} className="text-center"><bdi>{get(v).toLocaleString(he?'he':'en')}</bdi></td>)}</tr>)}</tbody>
     </table>
+    {city.statutory_towers&&<div className="space-y-2">
+      <strong>{t(he?'he':'en','statutoryCeiling')}</strong>
+      <p>{he?`ב־${city.statutory_towers.applied} מבנים נעשה שימוש בתקרת גובה מתכנית מאושרת על תכסית קיימת ממופה. הבדיקה בוחרת מבנים עיקריים, לא מבני שירות. גובה הגג בפועל עשוי להיות נמוך יותר, ומפלס הכניסה הקובעת אינו מדוד במודל.`:
+        `${city.statutory_towers.applied} mapped standing buildings use a plan ceiling as their modeled height. The match is to a main building, not to every structure in the parcel. The roof can be lower, and the legal entrance datum is not surveyed here.`}</p>
+      {Object.entries(city.statutory_towers.by_plan).map(([plan,count])=>{
+        const ref=city.statutory_towers!.references.find(r=>r.plan===plan);
+        return ref&&<p key={plan}><a className="underline" href={`${ref.pdf_url}#page=${ref.page}`} target="_blank" rel="noreferrer">
+          <bdi>{plan}</bdi> · {he ? ref.neighborhood_he||ref.neighborhood : ref.neighborhood}</a>: {count} {he?'מבנים':'buildings'}</p>;
+      })}
+      <p>{he?'מבנה עיר היה החסימה הראשונה בקרני הראייה לים (לפני ← כעת):':'City buildings as the first obstruction on nearshore rays (before → now):'}{' '}
+        <bdi dir="ltr">{Object.values(city.statutory_towers.sightline_comparison.before).reduce((s,n)=>s+n,0)} → {Object.values(city.statutory_towers.sightline_comparison.after).reduce((s,n)=>s+n,0)} / {city.statutory_towers.sightline_comparison.rays}</bdi>.
+        {' '}{he?'תקרת תכנון יכולה להסתיר מים שייראו מתחת לגג נמוך יותר בפועל.':'A plan ceiling can obscure modeled water that a lower actual roof would leave visible.'}</p>
+      {city.statutory_towers.reviewed_plans&&<details>
+        <summary>{he?'תכניות שנבדקו, לרבות זכויות שלא הוחלו':'Plans reviewed, including rights not applied'}</summary>
+        <ul>{city.statutory_towers.reviewed_plans.map(p=><li key={p.plan}>
+          {p.pdf_sha256 ? <a href={p.takanon_url} target="_blank" rel="noreferrer" className="underline"><bdi>{p.plan}</bdi></a> : <bdi>{p.plan}</bdi>}
+          {' · '}{he?({current:'בתוקף',current_with_exclusions:'בתוקף, עם הסתייגויות',future_only:'תכנון עתידי בלבד',historical:'תכנית קודמת',
+            withhold:'לא הוחל',review_only:'לבדיקה בלבד'}[p.status]??p.status):p.status.replaceAll('_',' ')}
+          {!he&&<p>{p.reason}</p>}</li>)}</ul>
+      </details>}
+    </div>}
     <p><a href="https://huggingface.co/datasets/zhu-xlab/GBA.LoD1" target="_blank" rel="noreferrer" className="underline">
       Zhu et al., GlobalBuildingAtlas (ESSD 2025)</a>{' · '}
       <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noreferrer" className="underline">CC BY-NC 4.0</a>.

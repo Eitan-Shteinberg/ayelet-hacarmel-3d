@@ -60,6 +60,9 @@ it('labels the actual nearest city height source; a crown on a clear ray never b
   registerCityInstances(city,[{height_source:'gba_lod1_ml'},{height_source:'osm_height'}]);
   expect(analyzeSightline(eye,coast,new Map([['osm-instances',root]]),['osm-instances'])!.result.rays[3])
     .toMatchObject({heightSource:'gba_lod1_ml',estimatedHeight:true});
+  registerCityInstances(city,[{height_source:'xplan_statutory_max'},{height_source:'osm_height'}]);
+  expect(analyzeSightline(eye,coast,new Map([['osm-instances',root]]),['osm-instances'])!.result.rays[3])
+    .toMatchObject({heightSource:'xplan_statutory_max',estimatedHeight:true});
 });
 
 it('maps roof and façade triangle IDs through their separate merged ranges', () => {
