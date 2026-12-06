@@ -1,11 +1,10 @@
 .balcony-hud {
-  font-family: "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif;
-  color: var(--cp-text);
+  color: var(--coast-text);
 }
 .balcony-hud :is(.glass-panel,.balcony-status-strip,.balcony-dock,.balcony-hint,.balcony-gyro-note) {
-  border: 1px solid var(--cp-border-strong);
-  background: var(--cp-panel-strong);
-  color: var(--cp-text);
+  border: 1px solid var(--coast-border);
+  background: var(--coast-panel);
+  color: var(--coast-text);
   backdrop-filter: none;
   box-shadow: none;
   border-radius: 10px;
@@ -32,18 +31,20 @@
 .balcony-dock .ab-bar { gap: 0; padding: 0; }
 .balcony-dock .ab-balcony { background: none; border: 0; border-radius: 0; }
 .balcony-dock .ab-split-toggle { display: inline-flex; align-items: center; gap: 4px; }
-.balcony-hud :is(.balcony-step,.balcony-eye,.balcony-mode,.lighting-trigger) { color: var(--cp-text); }
-.balcony-hud :is(.balcony-rays,.balcony-aspects) { color: var(--cp-text); background: var(--cp-surface-soft); }
-.balcony-hud button[aria-pressed=true] { color: var(--cp-accent-fg); background: var(--cp-accent); }
+.balcony-hud :is(.balcony-step,.balcony-eye) { color: var(--coast-muted); }
+.balcony-hud .balcony-mode { color: var(--coast-sky); }
+.balcony-hud .lighting-trigger { color: var(--coast-amber); }
+.balcony-hud :is(.balcony-rays,.balcony-aspects) { color: var(--coast-text); background: var(--coast-surface); }
+.balcony-hud button[aria-pressed=true] { color: var(--coast-text); background: var(--coast-blue); }
 .balcony-hud button:is(:disabled,[aria-disabled=true]) { opacity: .6; cursor: default; }
 .balcony-hud :is(button,summary,input,[role=slider]):focus-visible {
-  outline: 2px solid var(--cp-accent); outline-offset: -3px; box-shadow: none;
+  outline: 2px solid var(--coast-sky); outline-offset: -3px; box-shadow: none;
 }
 .balcony-hud .sea-readout { font-size: .8125rem; }
 .balcony-hud .sea-readout small, .balcony-hud .balcony-rays { font-size: .75rem; }
-.balcony-hud .sea-caveat { color: var(--cp-text-muted); }
-.balcony-hud .sea-bars i { background: var(--cp-text-muted); }
-.balcony-hud .sea-bars i[data-clear=true] { background: var(--cp-success); }
+.balcony-hud .sea-caveat { color: var(--coast-amber); }
+.balcony-hud .sea-bars i { background: var(--coast-border-strong); }
+.balcony-hud .sea-bars i[data-clear=true] { background: var(--coast-clear); }
 .balcony-hud .balcony-hint { max-width: 100%; white-space: normal; }
 .balcony-hud[data-mobile=true] .balcony-status-wrap {
   /* Equal rails keep the chip centered independently of the single exit and paired actions. */
@@ -79,11 +80,11 @@
   top: 0; bottom: 0; left: var(--balcony-wipe); transform: translateX(-50%); width: 32px;
   display: grid; place-items: center; }
 .balcony-wipe::before { content: ''; position: absolute; inset-block: 0; left: 50%; width: 2px;
-  background: var(--cp-surface); outline: 1px solid var(--cp-border-strong); }
+  background: var(--coast-text); outline: 1px solid var(--coast-base); }
 .balcony-wipe span { position: relative; display: grid; place-items: center; height: 44px; width: 28px; border-radius: 10px;
-  color: var(--cp-text); background: var(--cp-surface); border: 1px solid var(--cp-border-strong); }
+  color: var(--coast-text); background: var(--coast-surface); border: 1px solid var(--coast-border-strong); }
 .balcony-hud .balcony-wipe:focus-visible { outline: none; }
-.balcony-wipe:focus-visible span { outline: 3px solid var(--cp-accent); }
+.balcony-wipe:focus-visible span { outline: 3px solid var(--coast-sky); }
 @media (max-width: 359px) {
   .balcony-hud[data-mobile=true] .balcony-dock :is(button,.lighting-trigger,.balcony-navigation button) { min-width: 40px; }
   .balcony-hud[data-mobile=true] .balcony-gyro button { width: 40px; }

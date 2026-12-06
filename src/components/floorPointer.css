@@ -3,7 +3,7 @@
 .floor-pointer-tip {
   position: fixed; z-index: 12; pointer-events: none; user-select: none;
   max-width: calc(50vw - 16px); padding: .35rem .65rem; border-radius: .55rem;
-  border: 1px solid var(--cp-border-strong); color: var(--cp-text); background: var(--cp-bg-elevated);
-  box-shadow: var(--cp-shadow);
+  border: 1px solid var(--coast-border-strong); color: var(--coast-text); background: var(--coast-panel);
+  box-shadow: var(--coast-shadow);
   font-size: .8rem; font-weight: 650; line-height: 1.35;
 }

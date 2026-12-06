@@ -19,7 +19,7 @@ export function PlotPicker({p1961,p1960,isMobile}:{p1961:Project1961Data;p1960:P
     <h2>{he?'בחרו מגרש':'Choose a plot'}</h2><p>{he?'בחרו מגרש כדי לעיין בקומות ולצאת למרפסת.':'Choose a plot to explore its floors and balcony views.'}</p>
     {[p1961,p1960].filter(p=>scope==='both'||String(p.lottery_id)===scope).map(p=><section key={p.lottery_id}>
       <h3>{he?'פרויקט':'Project'} <bdi>{p.lottery_id}</bdi></h3>
-      <div role="group" className="plot-grid" aria-label={`${he?'מגרשי הגרלה':'Plots in project'} ${p.lottery_id}`}>
+      <div role="group" className="plot-grid" data-project={p.lottery_id} aria-label={`${he?'מגרשי הגרלה':'Plots in project'} ${p.lottery_id}`}>
         {p.plots.map(plot=><button type="button" key={plot.plot} aria-label={`${he?'מגרש':'Plot'} ${plot.plot} · ${p.lottery_id}`}
           onClick={()=>select(plot.plot)}><strong>{plot.plot}</strong><small>{expanded?'≈':''}{plot.apartments.length} {he?'יח״ד':'units'}</small></button>)}
       </div>
