@@ -5,7 +5,8 @@ import { useAppStore } from '../store/useAppStore';
 import { usePlanningRecords } from '../lib/approvedNearby';
 
 type Order='sea'|'elevation'|'winter'|'plot';
-interface Filters {sea:'all'|'clear'|'partial';low:boolean;floor:number;order:Order}
+const seaThresholds={all:0,any:1,partial:2,clear:5} as const;
+interface Filters {sea:keyof typeof seaThresholds;low:boolean;floor:number;order:Order}
 type Candidate={project:string;apt:ApartmentSlot;view:DeckView};
 const contextLabels:Record<string,[string,string]>={
   'terrain-site-proposed':['proposed ground','קרקע מוצעת'], 'terrain-regional':['regional ground','קרקע אזורית'],
@@ -26,7 +27,7 @@ export function rankSlots(projects:Project1961Data[],scope:ProjectScope,plan:Pla
     const group=deckGroup(index,p.lottery_id,plan);
     for(const plot of p.plots)for(const apt of plot.apartments){
       const v=group?.get(apt.id);
-      if(!v||seaClass(v)==='unknown'||apt.floor<filter.floor||v.clear<({all:0,clear:5,partial:2}[filter.sea])
+      if(!v||seaClass(v)==='unknown'||apt.floor<filter.floor||v.clear<seaThresholds[filter.sea]
         ||(filter.low&&(!v.clear||v.futureHits!==0)))continue;
       rows.push({project:p.lottery_id,apt,view:v});
     }
@@ -43,8 +44,10 @@ export default function ApartmentShortlist({p1961,p1960,onChoose}:{p1961:Project
   const records=usePlanningRecords(s=>risk?s.data:null);
   const [sea,setSea]=useState<Filters['sea']>('all'),[order,setOrder]=useState<Order>('sea'),[floor,setFloor]=useState(''),
     [low,setLow]=useState(false),[limit,setLimit]=useState(24);
-  const rows=useMemo(()=>index?rankSlots([p1961,p1960],scope,plan,index,{sea,order,floor:Number(floor)||0,low:risk&&low}):[],
-    [index,p1961,p1960,scope,plan,sea,order,floor,low,risk]);
+  const candidates=useMemo(()=>index?rankSlots([p1961,p1960],scope,plan,index,{sea:'all',order,floor:Number(floor)||0,low:risk&&low}):[],
+    [index,p1961,p1960,scope,plan,order,floor,low,risk]);
+  const matching=(key:Filters['sea'])=>candidates.filter(r=>r.view.clear>=seaThresholds[key]);
+  const rows=matching(sea), count=(key:Filters['sea'])=>index?` (${matching(key).length})`:'';
   function choose(apt:ApartmentSlot,balcony:boolean){
     onChoose();s().selectPlot(apt.plot,apt.id);s().selectBuildingCode(apt.building);
     if(balcony){s().setTerrainMode('proposed');s().selectApt(apt.id,true);}
@@ -56,8 +59,10 @@ export default function ApartmentShortlist({p1961,p1960,onChoose}:{p1961:Project
       'Compare modeled decks in the active scenario with all building layers. Seven nearshore samples are not a guaranteed view or a final permit.'}</p>
     <div className="shortlist-filters">
       <label>{he?'מבט לים':'Sea view'}<select value={sea} onChange={e=>{setSea(e.target.value as Filters['sea']);setLimit(24);}}>
-        <option value="all">{he?'הכול':'All'}</option><option value="clear">{he?'פתוח':'Clear'} · 5–7/7</option>
-        <option value="partial">{he?'חלקי ומעלה':'Partial or better'} · 2–7/7</option>
+        <option value="all">{he?'הכול':'All'}{count('all')}</option>
+        <option value="any">{he?'כל מבט לים':'Any sea view'} · 1–7/7{count('any')}</option>
+        <option value="partial">{he?'חלקי ומעלה':'Partial or better'} · 2–7/7{count('partial')}</option>
+        <option value="clear">{he?'פתוח':'Clear'} · 5–7/7{count('clear')}</option>
       </select></label>
       <label>{he?'קומה מינימלית':'Minimum floor'}<input type="number" min="0" step="1" inputMode="numeric" placeholder="0" value={floor}
         onChange={e=>{setFloor(e.target.value===''?'':String(Math.max(0,Math.ceil(e.target.valueAsNumber||0))));setLimit(24);}}/></label>

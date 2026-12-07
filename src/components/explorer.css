@@ -16,6 +16,11 @@
 .explore-header>button, .explore-header .lighting-trigger {display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:36px;}
 .explore-header .brand-mark {color:var(--coast-sky);}
 .explore-header .top-search {margin-inline-end:auto;}
+.project-legend {position:absolute;inset-block-start:calc(100% + 4px);inset-inline-start:max(8px,env(safe-area-inset-left));border-radius:12px;box-shadow:var(--coast-shadow);}
+.project-legend .segmented {border:0;}
+.project-legend button {min-inline-size:44px;min-block-size:44px;display:inline-flex;align-items:center;justify-content:center;gap:4px;}
+.project-legend [data-scope="1961"]::before,.project-legend [data-scope="1960"]::before {content:"";width:8px;height:8px;border-radius:50%;background:var(--coast-blue);border:1px solid currentColor;}
+.project-legend [data-scope="1960"]::before {background:var(--coast-amber);}
 .explore-header .lighting-pill {border:0;background:none;box-shadow:none;color:inherit;}
 .explore-header .lighting-trigger {color:var(--coast-amber);}
 .explore-header .scene-share-feedback {top:calc(100% + 4px);background:var(--coast-base);color:var(--coast-text);}
@@ -36,6 +41,9 @@
 .explore-panes .inspector-details,.explore-panes .nearby-scroll {overflow:visible;padding-inline:0;}
 .explore-panes .inspector-header {padding:0;}
 .explore-panes .inspector-summary {flex-wrap:wrap;white-space:normal;}
+.plot-stepper {display:flex;margin-inline-start:auto;flex:none;}
+.plot-stepper button {min-width:36px;min-height:44px;display:grid;place-items:center;border-radius:8px;}
+.plot-stepper button:hover {background:var(--coast-hover);}
 .explore-panes .nearby-heading {padding:0;}
 .panel-heading:has(#tools-tab-nearby[aria-selected=true]) > .panel-close {display:none;}
 .explore-panes .nearby-heading h2,.plot-picker h2,.plot-picker h3 {font-weight:650;}
@@ -98,6 +106,15 @@
 .sheet-header {flex:none;touch-action:none;user-select:none;}
 .sheet-handle {display:grid;place-items:center;min-height:22px;width:100%;}
 .sheet-handle span {width:40px;height:4px;background:var(--coast-muted);border-radius:4px;}
+.explore-sheet[data-plot-peek=true] {height:max(min(calc(212px + env(safe-area-inset-bottom)),44dvh),var(--sheet-height));}
+.explore-sheet[data-plot-peek=true] .sheet-header {display:flex;border-bottom:1px solid var(--coast-border);}
+.explore-sheet[data-plot-peek=true] .panel-heading {border:0;}
+.explore-sheet[data-plot-peek=true] .sheet-handle {display:flex;align-items:center;justify-content:center;gap:4px;min-height:40px;color:var(--coast-sky);font-weight:600;}
+.explore-sheet[data-plot-peek=true] [role=tabpanel] {padding:0 10px 4px;}
+.explore-sheet[data-plot-peek=true] .inspector-entry {padding:0;}
+.explore-sheet[data-plot-peek=true] .peek-sea-score {grid-row:1;margin:0;}
+.explore-sheet[data-plot-peek=true] .inspector-entry button {min-height:44px;}
+.explore-sheet .plot-stepper button {min-width:44px;}
 .explore-sheet[data-dragging=true] {transition:none;}
 @media (min-width:1024px) and (max-width:1130px) {
   .explore-header .brand-mark span {display:none;}
@@ -110,6 +127,7 @@
   .explore-tip {bottom:calc(60px + env(safe-area-inset-bottom));}
   .timeline-launch {display:none;}
   .sheet-header .explore-tabs button,.sheet-header .panel-close {min-height:44px;}
+  .navigation-hud>.glass-panel>button {min-width:44px;min-height:44px;}
 }
 @media (max-width:365px) {
   .explore-header .lighting-trigger span {display:none;}

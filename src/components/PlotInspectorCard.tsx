@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, type RefObject } from 'react';
-import { ChevronDown, Eye, Sunset, X } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useRef, type RefObject } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight, Eye, Sunset, X } from 'lucide-react';
 import { SeaViewReadout } from './SeaViewReadout';
 import { BalconyComparison } from './BalconyComparison';
 import type { Plot1961, Project1961Data } from '../types';
@@ -33,7 +33,7 @@ export function PlotInspectorCard({ p1961, p1960, isMobile }: PlotInspectorCardP
   const plot1960 = p1960.plots.find((p) => p.plot === selectedPlot);
   const plot = plot1960 ?? p1961.plots.find((p) => p.plot === selectedPlot);
   if (!plot || !plot.buildings.length) return null;
-  return <Inspector key={`${plot.plot}:${isMobile}`} plots={plots} plot={plot} projectData={plot1960 ? p1960 : p1961}
+  return <Inspector plots={plots} plot={plot} projectData={plot1960 ? p1960 : p1961}
     fromBalcony={fromBalcony.current}
     is1960={Boolean(plot1960)} isMobile={isMobile} returnTo={returnTo} />;
 }
@@ -53,6 +53,10 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
   const {index}=useDeckStudy(),views=deckGroup(index,projectData.lottery_id,planMode);
   const setPlanMode = useAppStore((s) => s.setPlanMode);
   const selectPlot = useAppStore((s) => s.selectPlot);
+  const scope=useAppStore(s=>s.activeProject), snap=useAppStore(s=>s.sheetSnap);
+  const inScope=scope==='both'?plots:projectData.plots;
+  const position=inScope.findIndex(p=>p.plot===plot.plot);
+  const peek=isMobile&&snap==='peek';
   const selectBuildingCode = useAppStore((s) => s.selectBuildingCode);
   const selectApt = useAppStore((s) => s.selectApt);
   const setHoveredApt = useAppStore((s) => s.setHoveredApt);
@@ -79,6 +83,7 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
   const selectedApt = chosen?.building === activeBldg.code ? chosen : null;
   const entrySlot = balconyEntrySlot(plot.apartments, activeBldg.code, selectedAptId);
   const sunSlot=selectedApt??entrySlot;
+  const entryView=entrySlot&&views?.get(entrySlot.id);
   const approach = activeBldg.volumes.find(v => v.garage)?.garage;
   const isSheves = planMode === 'sheves_2026';
   const bonusDelta = plot.apartments.length - plot.statutory.units;
@@ -102,6 +107,15 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
       className="plot-inspector" data-mobile={isMobile}>
       <div className="inspector-header">
         <div className="inspector-summary">{summary}</div>
+        <nav className="plot-stepper" aria-label={lang==='he'?'מעבר בין מגרשים':'Browse plots'}>
+          {([-1,1] as const).map(step=>{
+            const name=lang==='he'?(step<0?'מגרש קודם':'מגרש הבא'):(step<0?'Previous plot':'Next plot');
+            const target=inScope[(position+step+inScope.length)%inScope.length];
+            const Arrow=(step<0)===(lang==='en')?ChevronLeft:ChevronRight;
+            return <button type="button" key={step} disabled={inScope.length<2} aria-label={name} title={`${name}: ${target.plot}`}
+              onClick={()=>selectPlot(target.plot,null,snap)}><Arrow size={18} aria-hidden="true"/></button>;
+          })}
+        </nav>
         <button type="button" className="inspector-close" onClick={() => selectPlot(null)} aria-label={lang==='he'?'חזרה לכל המגרשים':'Back to all plots'}>
           <X aria-hidden="true" />
         </button>
@@ -114,12 +128,15 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
         <button ref={sunsetRef} type="button" disabled={!entrySlot} onClick={() => enter(true)} className="inspector-sunset">
           <Sunset aria-hidden="true" />{proposed ? copy.sunsetView : copy.proposedSunset}
         </button>
-        <p>{entrySlot ? <>{proposed ? copy.modeledView : copy.switchToBuildout} · {plot.buildings.length > 1 && <>{t(lang, 'buildingWord')} <bdi dir="ltr">{activeBldg.code}</bdi> · </>}
-          {t(lang, 'floorWord')} <bdi dir="ltr">{entrySlot.floor}</bdi></> : copy.noWest}</p>
+        {peek&&entrySlot?<p className="peek-sea-score">{t(lang,'floorWord')} {entrySlot.floor} · {lang==='he'?'מבט ממודל לים':'Modeled sea view'}:{' '}
+          {entryView&&seaClass(entryView)!=='unknown'?<><i className="view-dot" data-verdict={seaClass(entryView)}/> <bdi>{entryView.clear}/7</bdi></>:
+          (lang==='he'?'לא זמין':'Unavailable')}</p>:<p>{entrySlot ? <>{proposed ? copy.modeledView : copy.switchToBuildout} · {plot.buildings.length > 1 && <>{t(lang, 'buildingWord')} <bdi dir="ltr">{activeBldg.code}</bdi> · </>}
+          {t(lang, 'floorWord')} <bdi dir="ltr">{entrySlot.floor}</bdi></> : copy.noWest}</p>}
       </div>
 
-      <BalconyComparison apt={entrySlot} plots={plots} />
-      <div className="inspector-details p-3 space-y-2.5">
+      <Fragment key={plot.plot}>
+      {!peek&&<BalconyComparison apt={entrySlot} plots={plots} />}
+      <div hidden={peek} className="inspector-details p-3 space-y-2.5">
         {nearbyAllowed && <button type="button" id="nearby-open-plot" aria-haspopup="dialog" className="scene-control min-h-11 border border-slate-700"
           onClick={() => openNearby('plot')}>{lang === 'he' ? 'בסביבה ומרחקים' : 'Nearby & distances'}</button>}
         {projectData.sheves_scenario && (
@@ -326,6 +343,7 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
           </div>
         </details>
       </div>
+      </Fragment>
     </aside>
   );
 }

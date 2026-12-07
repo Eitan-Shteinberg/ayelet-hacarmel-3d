@@ -7,6 +7,7 @@ import { sameModeledFloor, useFloorPointer } from '../components/FloorPointerSur
 import { useArchTextures, type ArchTextures } from './useArchTextures';
 import { useOccluder } from './Occluders';
 import { bayFinishes, boxParts, commonAreaFinishes, facadeDetails, garageAprons, greenRoofDetails, prototypeFamily } from './buildingGeometry';
+import { buildingPickOwners } from './buildingPickOwners';
 
 interface Project1961BuildingsProps {
   data: Project1961Data;
@@ -20,11 +21,12 @@ interface BoxInstance {
   scale: [number, number, number];
   rotY: number;
   tint?: string;
-  slot?: string;
+  owner?: ApartmentSlot;
 }
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 type SlotHandlers = Pick<ThreeElements['mesh'], 'onPointerDown' | 'onClick' | 'onPointerMove' | 'onPointerOut'>;
+type HitOwner = (hit: ThreeEvent<MouseEvent>) => ApartmentSlot | undefined;
 
 // BoxGeometry UVs span 0..1 even after the mesh/instance is scaled. Pass face
 // dimensions in metres to both maps without cloning textures per facade.
@@ -133,7 +135,7 @@ function InstancedBoxes({
     const mesh = ref.current;
     if (!mesh || !highlighted) return;
     const accent = new THREE.Color('#38bdf8'), base = new THREE.Color('white');
-    for (let i = 0; i < items.length; i++) mesh.setColorAt(i, highlighted.has(items[i].slot ?? '') ? accent : base);
+    for (let i = 0; i < items.length; i++) mesh.setColorAt(i, highlighted.has(items[i].owner?.id ?? '') ? accent : base);
     mesh.instanceColor!.needsUpdate = true;
   }, [items, highlighted]);
 
@@ -181,12 +183,14 @@ function VaultRoofMesh({
   cn,
   angleRad,
   material,
+  handlers,
 }: {
   vol: BuildingVolume;
   cx: number;
   cn: number;
   angleRad: number;
   material: THREE.Material;
+  handlers?: SlotHandlers;
 }) {
   const du = vol.u1 - vol.u0;
   const dv = vol.v1 - vol.v0;
@@ -210,6 +214,7 @@ function VaultRoofMesh({
       material={material}
       castShadow
       receiveShadow
+      {...handlers}
     />
   );
 }
@@ -217,12 +222,14 @@ function VaultRoofMesh({
 interface InteractiveSlab {
   plotId: string;
   slotId: string;
+  owner?: ApartmentSlot;
   isZoneG: boolean;
   boxes: BoxInstance[];
 }
 
 interface RoofItem {
   key: string;
+  owner?: ApartmentSlot;
   vol: BuildingVolume;
   cx: number;
   cn: number;
@@ -249,6 +256,8 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
   const visualStyle = useAppStore((s) => s.visualStyle);
   const floorPointer = useFloorPointer();
   const slots = useMemo(() => new Map(data.plots.flatMap(p => p.apartments.map(apt => [apt.id, apt] as const))), [data]);
+  const pickOwners = useMemo(() => new Map(data.plots.flatMap(plot => plot.buildings.map(b =>
+    [b, buildingPickOwners(plot, b)] as const))), [data]);
   const hoveredFloor = hoveredAptId && floorPointer?.hover?.id === hoveredAptId ? slots.get(hoveredAptId) : undefined;
   const highlighted = useMemo(() => new Set([...slots.values()].filter(apt => sameModeledFloor(hoveredFloor, apt))
     .map(apt => apt.id)), [slots, hoveredFloor]);
@@ -364,16 +373,18 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
         const [cx, cn] = bldg.center_local;
         const ang = bldg.angle_rad;
         const family = prototypeFamily(bldg.prototype);
-        const detail = ([u, y, v, du, dy, dv, tint]: ReturnType<typeof facadeDetails>[number]) =>
-          details.push({ ...toWorldBox(cx, cn, ang, u, y, v, du, dy, dv), tint });
+        const owners = pickOwners.get(bldg)!;
         bldg.volumes.forEach((vol, idx) => {
+          const owner = owners.forVolume(vol);
+          const detail = ([u, y, v, du, dy, dv, tint]: ReturnType<typeof facadeDetails>[number]) =>
+            details.push({ ...toWorldBox(cx, cn, ang, u, y, v, du, dy, dv), tint, owner });
           const push = (
             arr: BoxInstance[],
             uc: number, yc: number, vc: number,
             du: number, dy: number, dv: number
           ) => {
             const box = toWorldBox(cx, cn, ang, uc, yc, vc, du, dy, dv);
-            if (vol.slot_id && (arr === deck || arr === cornice || arr === balconyGlass)) box.slot = vol.slot_id;
+            box.owner = owner;
             arr.push(box);
           };
           if (!isZoning) commonAreaFinishes(family, vol, bldg).forEach(detail);
@@ -384,6 +395,7 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
           if (vol.kind === 'vault_roof') {
             roofs.push({
               key: `${plot.plot}-${bldg.code}-r${idx}`,
+              owner,
               vol,
               cx,
               cn,
@@ -428,7 +440,7 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
           const boxes = boxParts({ ...vol, y0: vol.y0+.03, y1: y1-.03 }, vol.garage_recess)
             .map(p => toWorldBox(cx, cn, ang, (p.u0+p.u1)/2, (p.y0+p.y1)/2, (p.v0+p.v1)/2,
               p.u1-p.u0, p.y1-p.y0, p.v1-p.v0));
-          slabs.push({ plotId: plot.plot, slotId, isZoneG, boxes });
+          slabs.push({ plotId: plot.plot, slotId, owner, isZoneG, boxes });
           boxParts({ u0: vol.u0-.1, u1: vol.u1+.1, v0: vol.v0-.1, v1: vol.v1+.1,
             y0: vol.y0+.02, y1: vol.y0+.26 }, vol.garage_recess).forEach(p =>
               push(cornice, (p.u0+p.u1)/2, (p.y0+p.y1)/2, (p.v0+p.v1)/2, p.u1-p.u0, p.y1-p.y0, p.v1-p.v0));
@@ -499,16 +511,22 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
       slabs,
       roofs,
     };
-  }, [data, isZoning]);
-  const approach = useMemo(() => garageAprons(data.plots.flatMap(p => p.buildings)), [data]);
-  useEffect(() => () => approach.dispose(), [approach]);
+  }, [data, isZoning, pickOwners]);
+  const approach = useMemo(() => {
+    const ranges: { end: number; owner?: ApartmentSlot }[] = [];
+    const geometry = garageAprons([...pickOwners.keys()], (building, end) =>
+      ranges.push({ end, owner: pickOwners.get(building)!.entry }));
+    const owner: HitOwner = ({ faceIndex }) => faceIndex == null ? undefined : ranges.find(r => faceIndex < r.end)?.owner;
+    return { geometry, owner };
+  }, [pickOwners]);
+  useEffect(() => () => approach.geometry.dispose(), [approach]);
 
   const visibleHit = (e: ThreeEvent<MouseEvent>) => !clippingPlanes.some(p => p.distanceToPoint(e.point) < 0);
-  // A protruding terrace can sit in front of another storey. Its existing
-  // deck, cornice and balustrade instances have the same owner as its slab.
-  function slotHandlers(slot: ApartmentSlot | BoxInstance[] | undefined): SlotHandlers | undefined {
+  // Resolve the frontmost visible surface itself; a slab behind it may be a different dwelling.
+  function slotHandlers(slot: ApartmentSlot | BoxInstance[] | HitOwner | undefined): SlotHandlers | undefined {
     if (!slot || !floorPointer) return;
-    const owner = (e: ThreeEvent<MouseEvent>) => Array.isArray(slot) ? slots.get(slot[e.instanceId ?? -1]?.slot ?? '') : slot;
+    const owner: HitOwner = typeof slot === 'function' ? slot :
+      Array.isArray(slot) ? e => slot[e.instanceId ?? -1]?.owner : () => slot;
     return {
       onPointerMove: e => {
         const apt = owner(e);
@@ -535,22 +553,26 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
 
   return (
     <group ref={occluder} name={`project-${variant}-buildings`}>
-      <InstancedBoxes name={`p${variant}-stone`} items={compiled.stone} material={mats.stone} castShadow receiveShadow />
+      <InstancedBoxes name={`p${variant}-stone`} items={compiled.stone} material={mats.stone}
+        handlers={slotHandlers(compiled.stone)} castShadow receiveShadow />
       <InstancedBoxes name={`p${variant}-cornice`} items={compiled.cornice} material={mats.cornice}
         highlighted={highlighted} handlers={slotHandlers(compiled.cornice)} receiveShadow />
       <InstancedBoxes name={`p${variant}-deck`} items={compiled.deck} material={mats.deck}
         highlighted={highlighted} handlers={slotHandlers(compiled.deck)} castShadow receiveShadow />
-      <InstancedBoxes name={`p${variant}-alcove`} items={compiled.alcove} material={glazing.alcove} />
-      <InstancedBoxes name={`p${variant}-glass`} items={compiled.windowGlass} material={glazing.window} />
+      <InstancedBoxes name={`p${variant}-alcove`} items={compiled.alcove} material={glazing.alcove}
+        highlighted={highlighted} handlers={slotHandlers(compiled.alcove)} />
+      <InstancedBoxes name={`p${variant}-glass`} items={compiled.windowGlass} material={glazing.window}
+        highlighted={highlighted} handlers={slotHandlers(compiled.windowGlass)} />
       <InstancedBoxes name={`p${variant}-balcony-glass`} items={compiled.balconyGlass} material={mats.balconyGlass}
         highlighted={highlighted} handlers={slotHandlers(compiled.balconyGlass)} />
-      <InstancedBoxes name={`p${variant}-frames`} items={compiled.frame} material={mats.frame} castShadow />
-      <InstancedBoxes name={`p${variant}-garage`} items={compiled.garageDark} material={mats.garageDark} />
-      <mesh name={`p${variant}-forecourts`} geometry={approach} material={mats.forecourt} receiveShadow />
+      <InstancedBoxes name={`p${variant}-frames`} items={compiled.frame} material={mats.frame}
+        highlighted={highlighted} handlers={slotHandlers(compiled.frame)} castShadow />
+      <InstancedBoxes name={`p${variant}-garage`} items={compiled.garageDark} material={mats.garageDark} handlers={slotHandlers(compiled.garageDark)} />
+      <mesh name={`p${variant}-forecourts`} geometry={approach.geometry} material={mats.forecourt} receiveShadow {...slotHandlers(approach.owner)} />
       <InstancedBoxes name={`p${variant}-prototype-finishes`} items={compiled.details} material={mats.detail}
-        decorative castShadow receiveShadow />
-      <InstancedBoxes name={`p${variant}-planter`} items={compiled.planter} material={mats.planter} receiveShadow />
-      <InstancedBoxes name={`p${variant}-shrub`} items={compiled.shrub} material={mats.shrub} />
+        decorative castShadow receiveShadow handlers={slotHandlers(compiled.details)} />
+      <InstancedBoxes name={`p${variant}-planter`} items={compiled.planter} material={mats.planter} handlers={slotHandlers(compiled.planter)} receiveShadow />
+      <InstancedBoxes name={`p${variant}-shrub`} items={compiled.shrub} material={mats.shrub} handlers={slotHandlers(compiled.shrub)} />
 
       {compiled.roofs.map((r) => (
         <VaultRoofMesh
@@ -560,11 +582,12 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
           cn={r.cn}
           angleRad={r.angleRad}
           material={mats.roof}
+          handlers={slotHandlers(r.owner)}
         />
       ))}
 
       {compiled.slabs.map((s) => {
-        const apt = slots.get(s.slotId);
+        const apt = s.owner;
         const isSel = s.slotId === selectedAptId;
         const isHov = s.slotId === hoveredAptId || sameModeledFloor(hoveredFloor, apt);
         const mat = isHov

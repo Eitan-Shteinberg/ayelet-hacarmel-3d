@@ -120,6 +120,8 @@ it('opens one desktop pane at a time and collapses without changing the plot or 
   const visible=()=>[...host.querySelectorAll<HTMLElement>('[role=tabpanel]')].filter(x=>!x.closest('[hidden]')).map(x=>x.id);
   expect(visible()).toEqual([]); expect(host.querySelector('dialog[open]')).toBeNull();
   expect(host.querySelector('[aria-label="Exploring tip"]')).not.toBeNull();
+  expect(host.querySelector('[aria-label="Exploring tip"]')?.textContent).toContain('scroll to zoom');
+  expect(host.querySelector('#scene-tools-toggle')?.textContent).toBe('Plots & Views');
   await click(host.querySelector<HTMLButtonElement>('#scene-tools-toggle')!);
   await click(byText(host,'Plot 16 · 1961'));
   expect(visible()).toEqual(['tools-panel-plots']);expect(host.querySelector('[aria-label="Exploring tip"]')).toBeNull();
@@ -132,6 +134,44 @@ it('opens one desktop pane at a time and collapses without changing the plot or 
   await click(byText(host,'Close panel'));expect(visible()).toEqual([]);
   expect(document.activeElement?.id).toBe('scene-tools-toggle');
   await click(byText(host,'Street 5'));await click(byText(host,'Nearby'));expect(visible()).toEqual(['tools-panel-nearby']);
+});
+
+it.each(['en','he'] as const)('opens a tapped plot as a compact peek, keeps its stepper in scope, and expands from the dock in %s',async(lang)=>{
+  const he=lang==='he';vi.stubGlobal('innerHeight',800);
+  await mount(390,lang);
+  const sheet=host.querySelector<HTMLElement>('#explore-panel')!;
+  const legend=()=>host.querySelector<HTMLElement>('.project-legend');
+  const pickBadge=async(id:string)=>{
+    const b=[...host.querySelectorAll<HTMLButtonElement>('.plot-hit')].find(el=>el.querySelector('strong')?.textContent===id)!;
+    await click(b);await act(async()=>{await vi.dynamicImportSettled();});
+  };
+  expect(host.querySelector('.explore-tip')?.textContent).toContain(he?'צבטו לזום':'pinch to zoom');
+  await click(legend()!.querySelector<HTMLButtonElement>('[data-scope="1961"]')!);
+  expect(get().activeProject).toBe('1961');
+  await pickBadge('16');
+  expect(legend()).toBeNull();
+  expect(sheet.dataset.detent).toBe('peek');
+  expect(sheet.style.getPropertyValue('--sheet-height')).toBe('240px');
+  expect(sheet.querySelector('.peek-sea-score')?.textContent).toMatch(/\d\/7/);
+  expect(sheet.querySelectorAll('.inspector-entry button')).toHaveLength(2);
+  const next=byText(sheet,he?'מגרש הבא':'Next plot'), prev=byText(sheet,he?'מגרש קודם':'Previous plot');
+  expect(next.querySelector(he?'.lucide-chevron-left':'.lucide-chevron-right')).not.toBeNull();
+  await click(next);expect(get().selectedPlot).toBe('1');expect(document.activeElement).toBe(next);
+  await click(prev);expect(get().selectedPlot).toBe('16');expect(sheet.dataset.detent).toBe('peek');
+  await click(byText(sheet,he?'קומות ופרטים':'Floors & details'));expect(sheet.dataset.detent).toBe('half');
+  expect(sheet.querySelector('.inspector-details[hidden]')).toBeNull();
+  await click(byText(sheet,he?'סגירת חלונית':'Close panel'));
+  await click(legend()!.querySelector<HTMLButtonElement>('[data-scope="both"]')!);
+  await pickBadge('16');await click(byText(sheet,he?'מגרש הבא':'Next plot'));
+  expect(get()).toMatchObject({activeProject:'both',selectedPlot:'29'});
+  await click(host.querySelector<HTMLButtonElement>('#scene-tools-toggle')!);
+  expect(sheet.hidden).toBe(false);expect(sheet.dataset.detent).toBe('half');
+  await pickBadge('31');await click(host.querySelector<HTMLButtonElement>('#dock-layers')!);
+  expect(sheet.dataset.detent).toBe('half');expect(get().toolsTab).toBe('layers');
+  await click(byText(sheet,he?'סגירת חלונית':'Close panel'));
+  await click(legend()!.querySelector<HTMLButtonElement>('[data-scope="1960"]')!);
+  await pickBadge('29');await click(byText(sheet,he?'מגרש קודם':'Previous plot'));
+  expect(get()).toMatchObject({activeProject:'1960',selectedPlot:'37'});
 });
 
 it('offers all six mobile shortcuts, hides the inset during search, and permits an explicit map override',async()=>{
@@ -182,6 +222,7 @@ it.each([[390,'en'],[390,'he'],[1280,'en'],[1280,'he']] as const)('browses Plot 
   const initialLabels = labels();
   expect(initialLabels.length).toBeGreaterThan(10);
   await click(trigger);
+  await act(async()=>{await vi.dynamicImportSettled();});
   expect(requestCount()).toBe(1);
   expect(calls.filter(n => n === 'local-wayfinding-geometry.json')).toHaveLength(1);
   expect(calls).not.toContain('local-wayfinding-routes.json');

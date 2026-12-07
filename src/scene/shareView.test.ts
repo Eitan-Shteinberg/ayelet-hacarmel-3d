@@ -189,7 +189,8 @@ it('guards an underground eye at the receiver’s FOV/aspect, ignores an unknown
 it('copies the real balcony gaze through the discreet action even when clipboard access fails; the receiver stays on the modeled deck', async () => {
   const project = files.get('project1961-architecture.json') as Project1961Data;
   const apt = project.plots[0].apartments[0];
-  await boot(`/?project=1961&plot=1&apt=${apt.id}&view=balcony_east&lang=en&plan=base`,.6); tick();
+  const sender = await boot(`/?project=1961&plot=1&apt=${apt.id}&view=balcony_east&lang=en&plan=base`,.6); tick();
+  act(() => sender.getState().setBalconyFov(34));
   ctrl.setAzimuthalAngle(.91); tick(4);
   camera.rotateZ(.71);
   const gaze = camera.getWorldDirection(new Vector3());
@@ -203,11 +204,13 @@ it('copies the real balcony gaze through the discreet action even when clipboard
   expect(url.searchParams.get('apt')).toBe(apt.id);
   const fields = url.searchParams.get('pose')!.split(',').map(Number);
   expect(fields).toHaveLength(10);
+  expect(fields[6]).toBe(34);
   // A modified share may change gaze, but must never teleport a balcony eye into a building.
   fields[0] += 150; fields[3] += 150;
-  url.searchParams.set('pose',fields.join(',')); url.searchParams.set('pin','city-hall'); url.searchParams.set('guide','1');
+  url.searchParams.set('pose',fields.join(',')); url.searchParams.delete('plot'); url.searchParams.set('pin','city-hall'); url.searchParams.set('guide','1');
   const receiver = await boot(url.search,1.9); tick(3);
   expect(camera.position.toArray()).toEqual(apt.balcony_world_3js);
+  expect(camera.fov).toBe(34);
   expect(camera.getWorldDirection(new Vector3()).angleTo(gaze)).toBeLessThan(.004);
   expect(camera.quaternion.angleTo(orientation)).toBeLessThan(.004);
   expect(receiver.getState()).toMatchObject({selectedPlaceId:null,pendingSharedPin:null, nearbyPanelOpen:false, cameraPreset:'balcony_east', planMode:'base_2019'});
@@ -215,6 +218,11 @@ it('copies the real balcony gaze through the discreet action even when clipboard
   act(() => receiver.getState().selectApt(next.id,false)); tick(4);
   expect(camera.position.toArray()).toEqual(next.balcony_world_3js);
   expect(camera.quaternion.angleTo(orientation)).toBeLessThan(.004);
-  act(() => receiver.getState().setCameraPreset('west_uphill')); tick();
+  expect(camera.fov).toBe(34);
+  act(() => byLabel('Exit Balcony View').click()); tick(8);
+  expect(receiver.getState()).toMatchObject({cameraPreset:'focus_1961', selectedPlot:next.plot,selectedAptId:next.id,
+    selectedBuildingCode:next.building, toolsOpen:true,toolsTab:'plots',balconyFov:46});
+  expect(camera.fov).toBe(46);
+  expect(camera.position.distanceTo(new Vector3(...next.balcony_world_3js))).toBeGreaterThan(50);
   expect(camera.up.toArray()).toEqual([0,1,0]);
 });

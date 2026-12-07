@@ -164,8 +164,8 @@ export function greenRoofDetails(roof: BuildingVolume, slabs: BuildingVolume[]):
   return out;
 }
 
-/** All apron paving, stone cheeks and exposed fill in one indexed batch per project. */
-export function garageAprons(buildings: Building1961[]) {
+/** Keep one indexed apron batch; report each building's exclusive end triangle for picking. */
+export function garageAprons(buildings: Building1961[], onBuildingFaces?: (building: Building1961, endFace: number) => void) {
   const position: number[] = [], color: number[] = [], indices: number[] = [];
   const paving = new THREE.Color('#a9a49a'), ashlar = new THREE.Color('#c6b59b'), fill = new THREE.Color('#a69883');
   for (const b of buildings) {
@@ -210,6 +210,7 @@ export function garageAprons(buildings: Building1961[]) {
         quad(toe(j),toe(j+1),at(last,j+1),at(last,j),fill);
       }
     }
+    onBuildingFaces?.(b, indices.length / 3);
   }
   const geom = new THREE.BufferGeometry();
   geom.setAttribute('position', new THREE.Float32BufferAttribute(position,3));

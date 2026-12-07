@@ -48,6 +48,7 @@ function pointer(button: HTMLElement, type: string, id = 1, x = 0) {
 
 it.each([false, true])('exposes eight physically ordered, tappable controls (mobile=%s)', isMobile => {
   vi.useFakeTimers();
+  if(isMobile)useAppStore.setState({cameraPreset:'street3_eye'});
   drawHud(isMobile);
   expect(padToggle().getAttribute('aria-expanded')).toBe('false');
   act(() => padToggle().click());
@@ -83,6 +84,8 @@ it.each(['en','he'] as const)('shows altitude, floor and help shortcuts in the %
   const help = host.querySelector<HTMLButtonElement>('[aria-keyshortcuts="Shift+/ H"]')!;
   act(() => help.click());
   const rows = host.querySelector('#navigation-guide dl')!;
+  expect(host.querySelector('#navigation-guide')!.textContent).toContain(lang==='en'?'Drag the map to pan':'גרירה מזיזה את המפה');
+  expect(host.querySelector('#navigation-guide')!.textContent).toContain(lang==='en'?'optical zoom':'הזום האופטי');
   expect(rows.textContent).toContain(lang === 'en' ? 'Altitude up / down' : 'הגבהה / הנמכה');
   expect(rows.textContent).toContain(lang === 'en' ? 'floors with a plot selected' : 'קומות כשנבחר מגרש');
   for (const keys of ['R / F','Space / C','PageUp / PageDown','Home / 0','? / H']) expect(rows.textContent).toContain(keys);
@@ -116,6 +119,7 @@ it.each(['en','he'] as const)('handles tool tabs, grouping and focus restoration
 });
 
 it.each([true,false])('switches walking and flying from the navigation rail (mobile=%s)', isMobile => {
+  if(isMobile)useAppStore.setState({cameraPreset:'street5_eye'});
   drawHud(isMobile);
   const pace = host.querySelector<HTMLButtonElement>('[aria-label="Walk / fly pace"]')!;
   expect(pace.textContent).toBe('Fly');
@@ -223,6 +227,7 @@ it('releases each thumb independently, including cancellations, focus loss and H
 });
 
 it('keeps the mobile pad out of the inspector, drawers, dialogs and both balcony views', () => {
+  useAppStore.setState({cameraPreset:'street5_eye'});
   drawHud(true);
   act(() => padToggle().click());
   const saved = useAppStore.getState();
@@ -235,16 +240,16 @@ it('keeps the mobile pad out of the inspector, drawers, dialogs and both balcony
   }
 });
 
-it.each(['en', 'he'] as const)('exposes all three mobile views and traverses all 17 plot buttons in %s', (lang) => {
+it.each(['en', 'he'] as const)('offers both unselected street viewpoints and traverses all 17 plot buttons in %s', (lang) => {
   useAppStore.setState({ lang, activeProject: 'both', toolsOpen:true,toolsTab:'plots' });
   vi.stubGlobal('innerWidth', 390);
   act(() => root.render(h(Fragment, null,
     h(TopBar, { isMobile: true }), h(MobileDock), h(PlotPicker, { isMobile: true, p1961, p1960 }))));
   expect(host.querySelectorAll('header nav button')).toHaveLength(0);
-  for (const [index, preset] of ['west_uphill', 'overview', 'street3_eye'].entries()) {
+  for (const [index, preset] of ['west_uphill', 'overview', 'street3_eye','street5_eye'].entries()) {
     act(()=>host.querySelector<HTMLButtonElement>('#dock-views')!.click());
     const views=host.querySelectorAll<HTMLButtonElement>('#dock-camera-views nav button');
-    expect(views).toHaveLength(3);
+    expect(views).toHaveLength(4);
     act(() => views[index].click());
     expect(useAppStore.getState().cameraPreset).toBe(preset);
     expect(host.querySelector('#dock-camera-views')).toBeNull();
@@ -260,6 +265,34 @@ it.each(['en', 'he'] as const)('exposes all three mobile views and traverses all
   expect(document.activeElement).toBe(plots[16]);
   act(() => plots[16].click());
   expect(useAppStore.getState().selectedPlot).toBe(p1960.plots.at(-1)?.plot);
+  act(()=>host.querySelector<HTMLButtonElement>('#dock-views')!.click());
+  const views=host.querySelectorAll<HTMLButtonElement>('#dock-camera-views nav button');
+  expect(views).toHaveLength(3);
+  expect(views[2].getAttribute('aria-label')).toBe(lang==='en'?'Street 3':'רחוב 3');
+});
+
+it.each([false,true])('switches the drag gesture with one button, and reflects Top Map’s effective pan (mobile=%s)',isMobile=>{
+  drawHud(isMobile);
+  const toggle=host.querySelector<HTMLButtonElement>('[aria-label="Orbit / Pan"]')!;
+  expect(toggle.getAttribute('aria-pressed')).toBe('false');
+  expect(!!padToggle()).toBe(!isMobile);
+  expect(!!host.querySelector('[aria-label="Walk / fly pace"]')).toBe(!isMobile);
+  act(()=>toggle.click());expect(useAppStore.getState().dragMode).toBe('pan');
+  expect(toggle.getAttribute('aria-pressed')).toBe('true');
+  act(()=>toggle.click());act(()=>useAppStore.getState().setCameraPreset('overview'));
+  expect(toggle.getAttribute('aria-pressed')).toBe('true');
+  act(()=>toggle.click());
+  expect(useAppStore.getState()).toMatchObject({dragMode:'orbit',cameraPreset:'west_uphill'});
+});
+
+it('switches unselected desktop street stations but offers only the matched frontage for a selected plot',()=>{
+  const get=useAppStore.getState;
+  act(()=>root.render(h(TopBar,{isMobile:false})));
+  const street=(n:number)=>host.querySelector<HTMLButtonElement>(`header nav button[aria-label="Street ${n}"]`);
+  act(()=>street(3)!.click());
+  act(()=>street(5)!.click());expect(get().cameraPreset).toBe('street5_eye');
+  act(()=>get().selectPlot('29'));
+  expect(street(5)).toBeNull();act(()=>street(3)!.click());expect(get().cameraPreset).toBe('street3_eye');
 });
 
 it('keeps global navigation out of both balcony perspectives, even on desktop', () => {

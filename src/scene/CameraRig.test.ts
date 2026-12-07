@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, createElement, Fragment, forwardRef, useImperativeHandle, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { Box3, Line3, Mesh, MOUSE, Object3D, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
+import { Box3, Line3, Mesh, MOUSE, Object3D, PerspectiveCamera, PlaneGeometry, TOUCH, Vector3 } from 'three';
 import { OrbitControls } from 'three-stdlib';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -24,12 +24,16 @@ vi.mock('@react-three/fiber', () => ({
 vi.mock('./Occluders', () => ({ useOccluderRoots: () => published }));
 vi.mock('@react-three/drei', () => ({
   OrbitControls: forwardRef<OrbitControls, Pick<OrbitControls, 'minPolarAngle' | 'maxPolarAngle' |
-    'minDistance' | 'maxDistance' | 'enableDamping' | 'dampingFactor' | 'rotateSpeed'>>((props, ref) => {
+    'minDistance' | 'maxDistance' | 'enableDamping' | 'dampingFactor' | 'rotateSpeed' | 'mouseButtons' | 'touches' |
+    'enablePan' | 'enableZoom' | 'zoomToCursor' | 'screenSpacePanning'>>((props, ref) => {
     useImperativeHandle(ref, () => controls);
-    const { minPolarAngle, maxPolarAngle, minDistance, maxDistance, enableDamping, dampingFactor, rotateSpeed } = props;
+    const { minPolarAngle, maxPolarAngle, minDistance, maxDistance, enableDamping, dampingFactor, rotateSpeed,
+      mouseButtons, touches, enablePan, enableZoom, zoomToCursor, screenSpacePanning } = props;
     useLayoutEffect(() => {
-      Object.assign(controls, { minPolarAngle, maxPolarAngle, minDistance, maxDistance, enableDamping, dampingFactor, rotateSpeed });
-    }, [minPolarAngle, maxPolarAngle, minDistance, maxDistance, enableDamping, dampingFactor, rotateSpeed]);
+      Object.assign(controls, { minPolarAngle, maxPolarAngle, minDistance, maxDistance, enableDamping, dampingFactor, rotateSpeed,
+        mouseButtons,touches,enablePan,enableZoom,zoomToCursor,screenSpacePanning });
+    }, [minPolarAngle, maxPolarAngle, minDistance, maxDistance, enableDamping, dampingFactor, rotateSpeed,
+      mouseButtons,touches,enablePan,enableZoom,zoomToCursor,screenSpacePanning]);
     return null;
   }),
 }));
@@ -90,6 +94,7 @@ beforeEach(() => {
   published = roots;
   useAppStore.setState({ ...useAppStore.getInitialState(), chooserOpen: false, cameraPreset: 'overview' });
   host = document.body.appendChild(document.createElement('div'));
+  controls.connect(host);
   root = createRoot(host);
   act(() => root.render(createElement(CameraRig, { meta: fixture, p1961: project })));
 });
@@ -212,12 +217,119 @@ function connectPointerControls() {
   Object.defineProperties(host, { clientHeight: {value:600}, clientWidth: {value:800}, releasePointerCapture: {value:vi.fn()} });
   controls.connect(host);
   camera.position.set(0,500,0); controls.target.set(0,490,-25); controls.update();
-  return (type: string, clientX: number, pointerType = 'mouse') => act(() => {
-    host.dispatchEvent(new Pointer(type, { pointerType, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX, bubbles:true }));
+  return (type: string, clientX: number, pointerType = 'mouse', pointerId = 1) => act(() => {
+    host.dispatchEvent(new Pointer(type, { pointerType, pointerId, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX, bubbles:true }));
   });
 }
 
+it('pans with primary mouse or one finger and rotates/dollies with two in Top Map and explicit Pan, without changing the saved orbit default', () => {
+  const ptr = connectPointerControls(), s = useAppStore.getState();
+  const setView = (preset: 'overview'|'west_uphill') => { act(() => s.setCameraPreset(preset)); tick(100); };
+  const pan = (device: string) => {
+    const eye = camera.position.clone(), pivot = controls.target.clone();
+    ptr('pointerdown',100,device); ptr('pointermove',140,device); ptr('pointerup',140,device); tick(120);
+    const shift = controls.target.clone().sub(pivot);
+    expect(shift.length()).toBeGreaterThan(1);
+    expect(camera.position.clone().sub(eye).distanceTo(shift)).toBeLessThan(1e-6);
+  };
+  expect(s.dragMode).toBe('orbit');
+  for (const view of ['overview','west_uphill'] as const) {
+    setView(view);
+    if (view === 'west_uphill') {
+      expect(controls.mouseButtons.LEFT).toBe(MOUSE.ROTATE);
+      expect(controls.touches).toEqual({ONE:TOUCH.ROTATE,TWO:TOUCH.DOLLY_PAN});
+      act(() => s.setDragMode('pan'));
+    }
+    // Keep floor guards out of this gesture measurement.
+    camera.position.set(0,600,0); controls.target.set(0,550,-100); controls.update();
+    expect(controls.mouseButtons.LEFT).toBe(MOUSE.PAN);
+    expect(controls.touches).toEqual({ONE:TOUCH.PAN,TWO:TOUCH.DOLLY_ROTATE});
+    pan('mouse'); pan('touch');
+    const gaze = camera.getWorldDirection(new Vector3()), radius = controls.getDistance();
+    ptr('pointerdown',100,'touch',1); ptr('pointerdown',200,'touch',2);
+    ptr('pointermove',260,'touch',2); ptr('pointerup',100,'touch',1); ptr('pointerup',260,'touch',2); tick(120);
+    expect(controls.getDistance()).toBeLessThan(radius*.9);
+    expect(camera.getWorldDirection(new Vector3()).angleTo(gaze)).toBeGreaterThan(.1);
+  }
+  act(() => s.setDragMode('orbit')); expect(controls.mouseButtons.LEFT).toBe(MOUSE.ROTATE);
+});
+
+function wheel(deltaY: number, extra: WheelEventInit = {}) {
+  const e = new WheelEvent('wheel',{deltaY,clientX:660,clientY:345,bubbles:true,cancelable:true,...extra});
+  act(() => { host.dispatchEvent(e); });
+  return e;
+}
+
+it('smooths free wheel packets proportionally, bounds bursts per frame and in total, and stays on the cursor ray', () => {
+  vi.spyOn(host,'getBoundingClientRect').mockReturnValue({left:0,top:0,width:800,height:600} as DOMRect);
+  camera.position.set(0,600,300); controls.target.set(0,550,100); controls.update(); camera.updateMatrixWorld();
+  const start = controls.getDistance();
+  const cursorPoint = new Vector3(.65,-.15,.5).unproject(camera).sub(camera.position).setLength(400).add(camera.position);
+  expect(controls.zoomToCursor).toBe(true);
+  expect(wheel(-1).defaultPrevented).toBe(true); expect(controls.getDistance()).toBe(start);
+  tick(60);
+  const fine = controls.getDistance();
+  expect(fine).toBeGreaterThan(start*.997); expect(fine).toBeLessThan(start);
+  for (let i=0;i<150;i++) wheel(-100000,{deltaMode:i%3});
+  let prev = fine;
+  tick(100,() => {
+    const distance = controls.getDistance();
+    expect(distance).toBeGreaterThan(prev*.97); expect(distance).toBeLessThanOrEqual(prev+1e-6);
+    prev = distance;
+  });
+  expect(prev).toBeGreaterThan(fine*.75); expect(prev).toBeLessThan(fine*.9);
+  expect(camera.position.x).toBeGreaterThan(1);
+  const projected = cursorPoint.project(camera);
+  expect(projected.x).toBeCloseTo(.65,7); expect(projected.y).toBeCloseTo(-.15,7);
+  wheel(1e6,{deltaMode:2}); tick(80); expect(controls.getDistance()).toBeGreaterThan(prev);
+});
+
+it('changes only the balcony lens on wheel, pinch and keyboard, keeps it on a floor step, and resets it on turning to the other aspect', () => {
+  const ptr = connectPointerControls(), s = useAppStore.getState(), plot = project.plots[0], apt = plot.apartments[0];
+  act(() => { s.selectPlot(apt.plot,apt.id); s.setDragMode('pan'); s.selectApt(apt.id,true); });
+  expect(controls.mouseButtons.LEFT).toBe(MOUSE.ROTATE); expect(controls.enableZoom).toBe(false);
+  const gaze = camera.quaternion.clone();
+  ptr('pointerdown',140,'touch',1); ptr('pointerdown',240,'touch',2);
+  ptr('pointermove',340,'touch',2);
+  expect(camera.fov).toBe(28); expect(camera.position.toArray()).toEqual(apt.balcony_world_3js);
+  ptr('pointermove',150,'touch',2); expect(camera.fov).toBe(56);
+  expect(camera.quaternion.angleTo(gaze)).toBeLessThan(1e-7);
+  ptr('pointerup',140,'touch',1); ptr('pointerup',150,'touch',2);
+  wheel(-50,{ctrlKey:true}); expect(camera.fov).toBeLessThan(56);
+  key('keydown','Digit0'); expect(camera.fov).toBe(46);
+  key('keydown','Equal'); expect(camera.fov).toBeLessThan(46);
+  const zoomed = camera.fov;
+  key('keydown','PageUp'); tick(2);
+  const next = plot.apartments.find(a => a.id === useAppStore.getState().selectedAptId)!;
+  expect(camera.fov).toBe(zoomed); expect(camera.position.toArray()).toEqual(next.balcony_world_3js);
+  // OrbitControls can update between frames; even an immediate share must have the modeled eye.
+  controls.setAzimuthalAngle(controls.getAzimuthalAngle()+.3);
+  expect(camera.position.toArray()).toEqual(next.balcony_world_3js);
+  act(() => s.setCameraPreset('balcony_east')); expect(camera.fov).toBe(46);
+  expect(camera.position.toArray()).toEqual(next.balcony_world_3js);
+});
+
+it('Escape returns to the actual pre-balcony pose, lens and preset, keeping the newly viewed floor and Inspector', () => {
+  const s = useAppStore.getState(), apt = project.plots[0].apartments[0];
+  act(() => s.selectPlot(apt.plot,apt.id)); tick(160);
+  act(() => s.setCameraPreset('overview')); tick(160);
+  camera.position.set(19,600,70); controls.target.set(-31,572,-40);
+  camera.up.set(.1,1,0).normalize(); camera.fov=52; camera.updateProjectionMatrix(); controls.update();
+  const before = camera.position.clone(), pivot = controls.target.clone(), orientation = camera.quaternion.clone();
+  act(() => { s.setTravelPace('walk'); s.selectApt(apt.id,true); });
+  expect(camera.fov).toBe(46);
+  key('keydown','PageUp'); key('keydown','Minus'); tick();
+  const floor = useAppStore.getState().selectedAptId;
+  expect(floor).not.toBe(apt.id); expect(camera.fov).not.toBe(46);
+  expect(key('keydown','Escape').defaultPrevented).toBe(true); tick(60);
+  expect(useAppStore.getState()).toMatchObject({cameraPreset:'overview',balconyFov:46,travelPace:'walk',
+    selectedPlot:apt.plot,selectedAptId:floor,toolsTab:'plots',toolsOpen:true,sheetSnap:'half'});
+  expect(camera.position.distanceTo(before)).toBeLessThan(1e-7); expect(controls.target.distanceTo(pivot)).toBeLessThan(1e-7);
+  expect(camera.quaternion.angleTo(orientation)).toBeLessThan(1e-7); expect(camera.fov).toBe(52);
+});
+
 it('uses native OrbitControls pan for Space + primary drag without orbit or altitude, then restores left orbit', () => {
+  act(() => useAppStore.getState().setCameraPreset('west_uphill')); tick(120);
   const ptr = connectPointerControls();
   const start = camera.position.clone(), pivot = controls.target.clone();
   key('keydown','Space'); ptr('pointerdown',0); ptr('pointermove',60); tick(28);
@@ -237,6 +349,7 @@ it('uses native OrbitControls pan for Space + primary drag without orbit or alti
 });
 
 it.each(['keyup','blur','focus','modal','pointercancel','lostpointercapture'] as const)('terminates a latched Space pan on %s even with the mouse still down', reason => {
+  act(() => useAppStore.getState().setCameraPreset('west_uphill')); tick(120);
   const ptr = connectPointerControls();
   key('keydown','Space'); ptr('pointerdown',10); ptr('pointermove',70);
   if (reason === 'keyup') key('keyup','Space');
@@ -252,6 +365,7 @@ it.each(['keyup','blur','focus','modal','pointercancel','lostpointercapture'] as
 });
 
 it('leaves mobile primary drag and touch controls alone even with a hardware Space key', () => {
+  act(() => useAppStore.getState().setCameraPreset('west_uphill')); tick(120);
   const ptr = connectPointerControls();
   act(() => root.render(createElement(CameraRig, { meta:fixture, p1961:project, isMobile:true })));
   for (const device of ['mouse','touch']) {
@@ -424,6 +538,7 @@ it.each([
 });
 
 it('allows a damped uphill mouse tilt from street level without penetration or rebound', () => {
+  act(() => useAppStore.getState().setCameraPreset('west_uphill')); tick(120);
   controls.connect(host);
   Object.defineProperty(host, 'clientHeight', { value: 600 });
   host.releasePointerCapture = () => {};

@@ -16,7 +16,7 @@ export function PlotBadgesOverlay({ badges, elMapRef }: PlotBadgesOverlayProps) 
   const cameraPreset = useAppStore((s) => s.cameraPreset);
   const planMode = useAppStore((s) => s.planMode);
   const showPlots = useAppStore(s => availableLayer('plotBadges', s.terrainMode, s.visualStyle));
-  const selectPlot = useAppStore((s) => s.selectPlot);
+  const selectPlot = useAppStore((s) => s.selectPlotFromScene);
 
   if (!showPlots || !layers.plotBadges || chooserOpen || cameraPreset.startsWith('balcony')) {
     return null;

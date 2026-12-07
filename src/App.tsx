@@ -248,7 +248,7 @@ export function App() {
       {nearby && <NearbyLabelsOverlay directory={nearby} labelRefs={nearbyLabels}/>}
 
       <WelcomeChooser />
-      <OnboardingTip/>
+      <OnboardingTip isMobile={isMobile}/>
 
       {/* Minimal Floating Top Bar */}
       <TopBar isMobile={isMobile} />

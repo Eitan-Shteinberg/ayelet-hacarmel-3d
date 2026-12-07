@@ -68,6 +68,34 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('offers a direction-aware Back, real optical stops and a compact mobile summary that never reports missing evidence as zero', async () => {
+  get().selectPlot(a.plot,a.id); get().setCameraPreset('east_to_sea'); get().selectApt(a.id,true);
+  await act(async () => {root.render(h(Fragment,null,h(CameraRig,{meta,p1961:project}),h(BalconyHud,{p1961:project,isMobile:true})));});
+  await act(async () => {await vi.dynamicImportSettled();});
+  const summary = host.querySelector<HTMLElement>('.balcony-mobile-status summary')!;
+  expect(summary.querySelector('.lucide-chevron-down')).not.toBeNull();
+  expect(summary.textContent).toContain('No estimate'); expect(summary.textContent).not.toContain('0/7');
+  expect(button('Back · Exit Balcony View').querySelector('.lucide-arrow-left')).not.toBeNull();
+  for (let i=0;i<8;i++) tap('Zoom in');
+  expect(button('Zoom in').disabled).toBe(true); expect(camera.fov).toBe(28);
+  for (let i=0;i<12;i++) tap('Zoom out');
+  expect(button('Zoom out').disabled).toBe(true); expect(camera.fov).toBe(56);
+  tap('Reset zoom to 1×'); expect(camera.fov).toBe(46);
+  expect(camera.position.toArray()).toEqual(a.balcony_world_3js);
+  act(() => get().setSightline({aptId:a.id,clearRays:0,totalRays:7,verdict:'blocked',rays:[],treesChecked:false,
+    treesInClearRays:0,nearestBlockerDistM:null,blockerSummary:null,coastDistanceKm:2}));
+  expect(summary.textContent).toContain('0/7'); expect(summary.querySelector('i')?.dataset.verdict).toBe('blocked');
+  act(() => get().setSightline({...get().sightline!,clearRays:5,verdict:'partial'}));
+  expect(summary.getAttribute('aria-label')).toContain('5/7 open to sea');
+  act(() => summary.click()); expect(summary.closest('details')?.open).toBe(true);
+  act(() => { get().setTerrainMode('existing'); get().setLang('he'); });
+  expect(summary.querySelector('i')?.dataset.verdict).toBe('unavailable');
+  const back = button('חזרה · יציאה ממבט המרפסת');
+  expect(back.querySelector('.lucide-arrow-right')).not.toBeNull(); expect(back.textContent).toBe('חזרה');
+  act(() => back.click());
+  expect(get()).toMatchObject({cameraPreset:'east_to_sea',selectedPlot:a.plot,selectedAptId:a.id,toolsOpen:true});
+});
+
 it('chooses real floors through the mobile picker and carries the live rolled gaze through browsing and repeated cross-project switches', () => {
   act(() => root.render(h(Fragment, null,
     h(CameraRig, { meta, p1961: project }), h(BalconyHud, { p1961: project, isMobile: true }),
@@ -76,7 +104,8 @@ it('chooses real floors through the mobile picker and carries the live rolled ga
   tap(`Save A: ${a.label_en}`); tap('Balcony View'); tap('Carmel · look east from this balcony');
   camera.rotation.set(.21, -1.32, .13, 'YXZ');
   controls.target.set(0,0,-.45).applyQuaternion(camera.quaternion).add(camera.position);
-  camera.fov = 58; camera.zoom = 1.12; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  tap('Zoom in'); expect(camera.fov).toBeLessThan(46);
+  camera.updateMatrixWorld();
   const original = camera.quaternion.clone();
   act(() => { get().setSunHour(16.375); get().setVisibilityMode('hazy'); });
   tap('Manage balcony comparison'); tap('Choose plot / floor · both projects');
@@ -93,11 +122,11 @@ it('chooses real floors through the mobile picker and carries the live rolled ga
     expect(get().activeProject).toBe('1961');
     tap(`View B: ${b.label_en}`); tick(); expectPose(live, b.balcony_world_3js);
   }
-  expect(camera.fov).toBe(58); expect(camera.zoom).toBe(1.12);
+  expect(camera.fov).toBe(46); expect(camera.zoom).toBe(1);
   expect(get()).toMatchObject({ activeProject:'1960', selectedPlot:b.plot, selectedBuildingCode:b.building,
     selectedAptId:b.id, cameraPreset:'balcony_east', sunHour:16.375, visibilityMode:'hazy' });
   expect(button(`View B: ${b.label_en}`).getAttribute('aria-pressed')).toBe('true');
-  tap('Exit Balcony View');
+  tap('Back · Exit Balcony View');
   expect(host.querySelector('.balcony-hud')).toBeNull();
   expect(get().selectedAptId).toBe(b.id);
   expect(document.activeElement).toBe(button('Balcony View'));

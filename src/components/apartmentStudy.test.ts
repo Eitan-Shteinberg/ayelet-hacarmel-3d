@@ -50,6 +50,18 @@ it.each(['en','he'] as const)('displays real plot counts, filters slots and ente
     await act(async()=>{rootEl.querySelectorAll<HTMLButtonElement>('.apt-views-switch button')[1].click();});
     await act(async()=>{await vi.dynamicImportSettled();});
     const filters=rootEl.querySelectorAll<HTMLSelectElement>('select'), results=()=>rootEl.querySelectorAll<HTMLButtonElement>('.shortlist-pov');
+    const options=filters[0].options,counts=(scope:'both'|'1961')=>{
+      const eligible=rankSlots(projects,scope,'base_2019',index,base);
+      for(const [key,min] of [['all',0],['any',1],['partial',2],['clear',5]] as const){
+        expect([...options].find(o=>o.value===key)?.textContent).toContain(`(${eligible.filter(r=>r.view.clear>=min).length})`);
+      }
+    };
+    counts('both');act(()=>useAppStore.getState().setActiveProject('1961'));counts('1961');
+    act(()=>{filters[0].value='any';filters[0].dispatchEvent(new Event('change',{bubbles:true}));});
+    const any=rankSlots(projects,'1961','base_2019',index,{...base,sea:'any'});
+    expect(results().length).toBe(Math.min(24,any.length));expect(any.some(r=>r.view.clear===1)).toBe(true);
+    expect(rootEl.querySelector('.apt-shortlist [role=status]')?.textContent).toContain(String(any.length));
+    act(()=>useAppStore.getState().setActiveProject('both'));
     act(()=>{filters[0].value='clear';filters[0].dispatchEvent(new Event('change',{bubbles:true}));});
     const expected=rankSlots(projects,'both','base_2019',index,{...base,sea:'clear'});
     expect(results().length).toBe(Math.min(expected.length,24));
@@ -64,5 +76,11 @@ it.each(['en','he'] as const)('displays real plot counts, filters slots and ente
     act(()=>timeline.querySelectorAll('button')[1].click());
     expect(timeline.querySelector('b')!.textContent).toContain(String(top.view.summerQuarters/4));
     expect(rootEl.querySelectorAll('.slot-score').length).toBeGreaterThan(0);
+    act(()=>{useAppStore.getState().selectPlotFromScene(top.apt.plot);});
+    if(lang==='he')act(()=>useAppStore.getState().setSheetSnap('half'));
+    await act(async()=>rootEl.querySelectorAll<HTMLButtonElement>('.apt-views-switch button')[1].click());
+    expect(rootEl.querySelector('.apt-shortlist')).not.toBeNull();
+    act(()=>useAppStore.getState().selectPlotFromScene(top.apt.plot)); // same badge, already selected
+    expect(rootEl.querySelector('.plot-inspector')).not.toBeNull();
   }finally{act(()=>root.unmount());rootEl.remove();}
 });

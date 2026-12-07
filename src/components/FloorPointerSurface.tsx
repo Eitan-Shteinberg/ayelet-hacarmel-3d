@@ -35,7 +35,7 @@ class FloorPointer {
   }
   private moved(p: Point) {
     const down = this.press?.down;
-    return down && Math.hypot(p.clientX-down.clientX, p.clientY-down.clientY) > (down.pointerType === 'touch' ? 8 : 3);
+    return down && Math.hypot(p.clientX-down.clientX, p.clientY-down.clientY) > (down.pointerType === 'touch' ? 12 : 6);
   }
   readonly move = (e: PointerEvent) => {
     if (this.press?.down.pointerId === e.pointerId && this.moved(e)) this.press = null;
@@ -45,7 +45,7 @@ class FloorPointer {
     this.reset();
     if (!pick) return;
     const s = useAppStore.getState();
-    s.selectPlot(apt.plot, apt.id);
+    s.selectPlotFromScene(apt.plot, apt.id);
     s.selectBuildingCode(apt.building);
   }
   readonly reset = () => { this.press = null; this.out(); };
@@ -78,6 +78,7 @@ export function FloorPointerSurface({ children }: { children: ReactNode }) {
     // Track maximum excursion even outside a mesh (or when a drag returns to its start).
     window.addEventListener('pointerdown', input.reset, true);
     window.addEventListener('pointermove', input.move, true);
+    window.addEventListener('pointerup', input.move, true);
     window.addEventListener('pointercancel', input.reset, true);
     window.addEventListener('wheel', input.reset, { capture: true, passive: true });
     window.addEventListener('blur', input.reset);
@@ -88,6 +89,7 @@ export function FloorPointerSurface({ children }: { children: ReactNode }) {
       unsubscribe();
       window.removeEventListener('pointerdown', input.reset, true);
       window.removeEventListener('pointermove', input.move, true);
+      window.removeEventListener('pointerup', input.move, true);
       window.removeEventListener('pointercancel', input.reset, true);
       window.removeEventListener('wheel', input.reset, true);
       window.removeEventListener('blur', input.reset);

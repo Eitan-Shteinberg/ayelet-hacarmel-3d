@@ -1,10 +1,11 @@
 import { lazy,Suspense,useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
-import { ArrowDown, ArrowUp, Eye, Hand, Mountain, Waves, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, Eye, Hand, Minus, Mountain, Plus, Waves, X } from 'lucide-react';
 import type { ApartmentSlot, Language, Plot1961, Project1961Data } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { t } from '../i18n/translations';
 import { balconyCopy } from '../i18n/balcony';
 import { adjacentBalconySlot, balconyLocation } from '../lib/balcony';
+import { BALCONY_LENS, magnifyBalcony } from '../lib/balconyLens';
 import { LightingPill } from './LightingPill';
 import { SeaViewReadout } from './SeaViewReadout';
 import { BalconyComparison } from './BalconyComparison';
@@ -42,6 +43,9 @@ function BalconyControls({ plots, plot, apt, west, hintSeen, mobile }: {
   const copy = balconyCopy[lang];
   const selectApt = useAppStore((s) => s.selectApt);
   const setCameraPreset = useAppStore((s) => s.setCameraPreset);
+  const exitBalcony = useAppStore(s => s.exitBalcony);
+  const fov = useAppStore(s => s.balconyFov);
+  const setFov = useAppStore(s => s.setBalconyFov);
   const sightline = useAppStore((s) => s.sightline);
   const frame = useAppStore(s => s.sightlineFrame);
   const proposed = useAppStore(s => s.terrainMode === 'proposed');
@@ -90,19 +94,27 @@ function BalconyControls({ plots, plot, apt, west, hintSeen, mobile }: {
     <bdi dir="ltr">{eye}</bdi> {t(lang, 'aslShort')}</span>;
   const sea = rays && proposed ? <SeaViewReadout lang={lang} result={rays} frame={frame}/> :
     <span className="balcony-rays">{proposed ? copy.noEstimate : t(lang,'seaExisting')}</span>;
+  const estimate = proposed && rays && rays.totalRays > 0 ? rays : null;
+  const ratio = estimate ? `${estimate.clearRays}/${estimate.totalRays}` : null;
+  const seaLabel = ratio ? `${ratio} ${t(lang,'seaSector')}` : copy.noEstimate;
+  const ExitIcon = !mobile ? X : lang === 'he' ? ArrowRight : ArrowLeft;
+  const exitLabel = mobile ? copy.backFromBalcony : t(lang,'exitBalcony');
 
   return <div className="balcony-hud" data-mobile={mobile} dir={lang === 'he' ? 'rtl' : 'ltr'}>
       {decks && <Suspense fallback={null}><BalconySplitOverlay decks={decks} lang={lang}/></Suspense>}
       <div className="balcony-status-wrap">
-        <button type="button" ref={exitRef} className="balcony-exit glass-panel" onClick={() => setCameraPreset('west_uphill')}
-          title={t(lang, 'exitBalcony')} aria-label={t(lang, 'exitBalcony')} aria-keyshortcuts="Escape">
-          <X aria-hidden="true" /><span>{copy.exit}</span>
+        <button type="button" ref={exitRef} className="balcony-exit glass-panel" onClick={() => exitBalcony(apt)}
+          title={exitLabel} aria-label={exitLabel} aria-keyshortcuts="Escape">
+          <ExitIcon aria-hidden="true" /><span>{mobile ? copy.back : copy.exit}</span>
         </button>
         {mobile ? <details className="balcony-mobile-status glass-panel">
-          <summary aria-label={`${copy.balcony} · ${lang === 'he' ? apt.label_he : apt.label_en} · ${eyeLabel}`}>
-            <span>{location}</span>{elevation}
+          <summary aria-label={`${copy.balcony} · ${lang === 'he' ? apt.label_he : apt.label_en} · ${eyeLabel} · ${seaLabel}`}>
+            <span>{location}</span>
+            <span className="balcony-sea-summary" title={seaLabel}><i aria-hidden="true" data-verdict={estimate?.verdict ?? 'unavailable'}/>
+              {ratio ? <bdi dir="ltr">{ratio}</bdi> : copy.noEstimate}</span>
+            <ChevronDown aria-hidden="true"/>
           </summary>
-          <div className="balcony-mobile-evidence glass-panel">{sea}</div>
+          <div className="balcony-mobile-evidence glass-panel">{elevation}{sea}</div>
         </details> : <div className="balcony-status-strip">
           <div className="balcony-status-info" role="status" aria-live="polite" aria-atomic="true">
             <span className="balcony-mode">{decks ? (lang === 'he' ? 'המבט לשיתוף ולחזרה' : 'Share / return view') : copy.balcony}</span>
@@ -114,6 +126,13 @@ function BalconyControls({ plots, plot, apt, west, hintSeen, mobile }: {
         </div>
       </div>
       {mobile && <div className="balcony-elevator balcony-navigation glass-panel" role="group" aria-label={t(lang, 'floorWord')}>{floorButtons}</div>}
+      <div className="balcony-optics balcony-navigation glass-panel" role="group" aria-label={copy.zoom}>
+        <button type="button" aria-label={copy.zoomIn} title={copy.zoomIn} disabled={fov <= BALCONY_LENS.min}
+          onClick={() => setFov(magnifyBalcony(fov,1.15))}><Plus aria-hidden="true"/></button>
+        <button type="button" aria-label={copy.resetZoom} title={copy.resetZoom} onClick={() => setFov(BALCONY_LENS.normal)}><bdi dir="ltr">1×</bdi></button>
+        <button type="button" aria-label={copy.zoomOut} title={copy.zoomOut} disabled={fov >= BALCONY_LENS.max}
+          onClick={() => setFov(magnifyBalcony(fov,1/1.15))}><Minus aria-hidden="true"/></button>
+      </div>
       <div className="balcony-dock-wrap ab-dock-stack">
         <BalconyHint seen={hintSeen} lang={lang} />
         <div className="balcony-dock">

@@ -1,5 +1,6 @@
-import { Quaternion, Vector3, type Camera } from 'three';
+import { Quaternion, Vector3, type Camera, type PerspectiveCamera } from 'three';
 import type { OrbitControls } from 'three-stdlib';
+import type { CameraPose } from '../lib/cameraPose';
 
 interface BalconyLook { rotation: Quaternion; up: Vector3; distance: number }
 export const BALCONY_ORBIT = { minDistance: .2, maxDistance: .65, minPolarAngle: .28*Math.PI, maxPolarAngle: .72*Math.PI };
@@ -31,6 +32,33 @@ export function flushOrbitDamping(ctrl: OrbitControls) {
   ctrl.enableDamping = false;
   ctrl.update();
   ctrl.enableDamping = damping;
+}
+
+const travel = new Vector3();
+export function anchorBalconyEye(camera: Camera, ctrl: OrbitControls, eye: Vector3) {
+  ctrl.target.add(travel.subVectors(eye, camera.position));
+  camera.position.copy(eye);
+  camera.updateMatrixWorld();
+}
+
+export function setOpticalLens(camera: PerspectiveCamera, fov: number) {
+  if (camera.zoom !== 1 || camera.fov !== fov) {
+    camera.zoom = 1; camera.fov = fov; camera.updateProjectionMatrix();
+  }
+}
+
+/** Install the same gaze and screen basis for a shared pose or a local return. */
+export function restoreOrbitPose(camera: PerspectiveCamera, ctrl: OrbitControls, pose: CameraPose,
+  fov: number, deck: Vector3 | null, freeMinDistance: number) {
+  flushOrbitDamping(ctrl);
+  setOpticalLens(camera, fov);
+  camera.position.fromArray(pose.eye); ctrl.target.fromArray(pose.target);
+  if (pose.up) camera.up.fromArray(pose.up).projectOnPlane(travel.subVectors(ctrl.target,camera.position).normalize()).normalize();
+  else camera.up.set(0,1,0);
+  if (deck) anchorBalconyEye(camera, ctrl, deck);
+  else ctrl.minDistance = Math.min(freeMinDistance, ctrl.getDistance());
+  ctrl.update();
+  if (deck) anchorBalconyEye(camera, ctrl, deck);
 }
 
 export function moveBalconyEye(camera: Camera, ctrl: OrbitControls, eye: [number, number, number], look: BalconyLook) {

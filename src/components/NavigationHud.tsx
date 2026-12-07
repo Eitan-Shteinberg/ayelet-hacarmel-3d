@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
-import { ArrowDown, ArrowDownFromLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpFromLine, Compass, Footprints, Gamepad2, HelpCircle, Minus, Plane, Plus, RotateCcw, RotateCw, X, type LucideIcon } from 'lucide-react';
-import { useAppStore } from '../store/useAppStore';
+import { ArrowDown, ArrowDownFromLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpFromLine, Compass, Footprints, Gamepad2, Hand, HelpCircle, Home, Minus, Orbit, Plane, Plus, RotateCcw, RotateCw, X, type LucideIcon } from 'lucide-react';
+import { presetForProject, useAppStore } from '../store/useAppStore';
 import type { Language, NavigationAction } from '../types';
-import { NAV_BINDINGS, NAV_HOLD_MS } from '../lib/navigation';
+import { isStreetPreset, NAV_BINDINGS, NAV_HOLD_MS } from '../lib/navigation';
 
 const PAD: ReadonlyArray<[NavigationAction, LucideIcon, string, string]> = [
   ['rotateLeft', RotateCcw, 'Rotate left', 'סיבוב שמאלה'],
@@ -125,7 +125,12 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
   }, [helpOpen]);
   const setHelpOpen = useAppStore((s) => s.setHelpOpen);
   const chooserOpen = useAppStore((s) => s.chooserOpen);
-  const balcony = useAppStore((s) => s.cameraPreset.startsWith('balcony'));
+  const preset = useAppStore(s => s.cameraPreset), dragMode=useAppStore(s=>s.dragMode);
+  const balcony=preset.startsWith('balcony'), map=preset==='overview', pan=map||dragMode==='pan';
+  const he=lang==='he', panLabel=he?'סיבוב / הזזה':'Orbit / Pan';
+  const dragTitle=map?(he?'המפה נגררת להזזה. מעבר לסיבוב בתלת־ממד':'Map drags to pan. Switch to 3D orbit'):
+    pan?(he?'מעבר לגרירה לסיבוב':'Switch to drag to orbit'):(he?'מעבר לגרירה להזזה':'Switch to drag to pan');
+  const showTravel=!isMobile||isStreetPreset(preset);
   const toolsOpen = useAppStore((s) => s.toolsOpen);
   const nearbyOpen = useAppStore(s => s.nearbyPanelOpen);
   const provenanceOpen = useAppStore(s => s.provenanceOpen);
@@ -137,7 +142,7 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
   const device = isMobile ? 'mobile' : 'desktop';
   const padLabel = lang === 'he' ? 'לוח ניווט' : 'Navigation pad';
   const sheetOpen = isMobile && (toolsOpen || nearbyOpen);
-  const padOpen = openByDevice[device] && !helpOpen && !sheetOpen;
+  const padOpen = showTravel && openByDevice[device] && !helpOpen && !sheetOpen;
 
   // Hide while first-visit chooser is open, or on mobile while an inspector/tools sheet occupies the lower half
   if (chooserOpen || provenanceOpen || balcony || sheetOpen) {
@@ -175,6 +180,17 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
 
           <div className="w-5 h-px bg-slate-700/80 my-0.5" />
 
+          <button type="button" className="scene-control size-10 flex-col !gap-0 rounded-xl"
+            aria-label={panLabel} aria-pressed={pan} title={dragTitle} aria-description={dragTitle}
+            onClick={()=>{
+              const s=useAppStore.getState();
+              s.setDragMode(pan?'orbit':'pan');
+              if(map)s.setCameraPreset(presetForProject(s.activeProject));
+            }}>
+            {pan?<Hand aria-hidden="true" size={16}/>:<Orbit aria-hidden="true" size={16}/>}
+            <span className="text-[9px]">{he?(pan?'הזזה':'סיבוב'):(pan?'Pan':'Orbit')}</span>
+          </button>
+
           {/* Zoom In / Zoom Out */}
           <button
             type="button"
@@ -197,13 +213,13 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
 
           <div className="w-5 h-px bg-slate-700/80 my-0.5" />
 
-          <button type="button" className="scene-control size-10 flex-col !gap-0 rounded-xl"
+          {showTravel&&<button type="button" className="scene-control size-10 flex-col !gap-0 rounded-xl"
             title={paceTitle} aria-label={paceTitle} aria-pressed={pace === 'walk'}
             onClick={() => setPace(pace === 'walk' ? 'fly' : 'walk')}>
             {pace === 'walk' ? <Footprints aria-hidden="true" size={15}/> : <Plane aria-hidden="true" size={15}/>}
             <span className="text-[9px]">{lang === 'he' ? (pace === 'walk' ? 'הליכה' : 'טיסה') : (pace === 'walk' ? 'Walk' : 'Fly')}</span>
-          </button>
-          {!sheetOpen && <button type="button" aria-label={padLabel} title={padLabel} aria-expanded={padOpen}
+          </button>}
+          {showTravel&&<button type="button" aria-label={padLabel} title={padLabel} aria-expanded={padOpen}
             aria-controls={padOpen ? 'camera-navigation-pad' : undefined}
             className="scene-control size-10 rounded-xl"
             onClick={() => {
@@ -219,7 +235,7 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
             title={lang === 'he' ? 'איפוס מבט (Home)' : 'Reset 3D View (Home)'}
             className="w-9 h-9 rounded-xl hover:bg-slate-700/70 flex items-center justify-center text-slate-200 transition-colors cursor-pointer"
           >
-            <RotateCcw aria-hidden="true" className="w-3.5 h-3.5" />
+            <Home aria-hidden="true" className="w-4 h-4" />
           </button>
 
           {/* Toggle Controls Guide */}
@@ -261,60 +277,16 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
             </button>
           </div>
 
-          {!isMobile ? (
-            <div className="space-y-2 text-[11px]">
-              <div className="space-y-1">
-                <div className="font-semibold text-sky-300">
-                  {lang === 'he' ? 'עכבר' : 'Mouse'}
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-slate-400">{lang === 'he' ? 'גרירה שמאלית' : 'Left-drag'}</span>
-                  <span>{lang === 'he' ? 'סיבוב והטיה' : 'Rotate & tilt'}</span>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-slate-400">{lang === 'he' ? 'גרירה ימנית / Shift' : 'Right-drag / Shift'}</span>
-                  <span>{lang === 'he' ? 'הזזה על הקרקע' : 'Glide / pan'}</span>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-slate-400">{lang === 'he' ? 'גלגלת' : 'Scroll wheel'}</span>
-                  <span>{lang === 'he' ? 'זום לכיוון הסמן' : 'Zoom to cursor'}</span>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-slate-400">{lang === 'he' ? 'לחיצה כפולה' : 'Double-click'}</span>
-                  <span>{lang === 'he' ? 'טיסה לנקודה' : 'Fly to spot'}</span>
-                </div>
-              </div>
-
-              <div className="space-y-1 pt-1.5 border-t border-slate-700/60">
-                <div className="font-semibold text-sky-300">
-                  {lang === 'he' ? 'מקלדת (פועל גם בעברית)' : 'Keyboard'}
-                </div>
-                <ShortcutList lang={lang} />
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-1.5 text-[11px]">
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-400">{lang === 'he' ? 'אצבע אחת' : '1 finger'}</span>
-                <span>{lang === 'he' ? 'סיבוב / מבט במרפסת' : 'Orbit / look around'}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-400">{lang === 'he' ? 'שתי אצבעות' : '2 fingers'}</span>
-                <span>{lang === 'he' ? 'זום והזזה על הקרקע' : 'Pinch zoom & glide'}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-400">{padLabel}</span>
-                <span>{lang === 'he' ? 'הקשה לצעד · לחיצה רצופה לתנועה' : 'Tap to step · hold to glide'}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-400">{lang === 'he' ? 'הקשה על בניין' : 'Tap building'}</span>
-                <span>{lang === 'he' ? 'בחירת מגרש וקומה' : 'Inspect plot & floor'}</span>
-              </div>
-              <details><summary className="cursor-pointer">{lang === 'he' ? 'קיצורי מקלדת' : 'Keyboard shortcuts'}</summary>
-                <ShortcutList lang={lang} />
-              </details>
-            </div>
-          )}
+          <p>{he?'במפה, גרירה מזיזה את המפה. בתלת־ממד וברחוב, בחרו סיבוב / הזזה כדי לשנות את פעולת הגרירה.':
+            'Drag the map to pan. In 3D or Street view, use Orbit / Pan to change what dragging does.'}</p>
+          <p>{isMobile?(he?'צבטו לזום. הקישו על בניין בפרויקט לבחירת מגרש וקומה. במבט רחוב, לוח הניווט מאפשר גם ללכת או לטוס.':
+            'Pinch to zoom. Tap a project building to inspect it. In Street view, the navigation pad also lets you walk or fly.'):
+            (he?'גללו לזום לכיוון הסמן. לחצו על בניין בפרויקט לבחירת מגרש וקומה, או לחצו פעמיים על הקרקע כדי לטוס לנקודה.':
+            'Scroll to zoom toward the pointer. Click a project building to inspect it, or double-click the ground to fly to a spot.')}</p>
+          <p>{he?'במרפסת, גררו כדי להביט סביב. גלילה או צביטה משנה את הזום האופטי בלי להזיז את נקודת העמידה.':
+            'On a balcony, drag to look around. Scroll or pinch for optical zoom without moving your standing point.'}</p>
+          {isMobile?<details><summary>{he?'קיצורי מקלדת':'Keyboard shortcuts'}</summary><ShortcutList lang={lang}/></details>:
+            <div className="pt-1.5 border-t border-slate-700/60"><strong>{he?'מקלדת':'Keyboard'}</strong><ShortcutList lang={lang}/></div>}
         </div>
       )}
     </>

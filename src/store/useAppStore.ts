@@ -11,6 +11,7 @@ import type {
   ProjectScope,
   SeasonId,
   SidebarTab,
+  SheetSnap,
   SightlineResult,
   TerrainMode,
   TravelPace,
@@ -21,7 +22,8 @@ import type { ActiveTerrainSunStudy } from '../lib/terrainHorizon';
 import { isBookmarked, resolveComparisonSlot, type ComparisonLetter, type ComparisonSlots, type ComparisonTrip } from '../lib/balconyComparison';
 import { DEFAULT_LAYERS, decodeUrlState, inferProjectForPlot } from '../lib/geo';
 import { constrainedConnection, prefersReducedMotion } from '../lib/devicePreferences';
-import type { CameraPose } from '../lib/cameraPose';
+import { readCameraPose, type CameraPose } from '../lib/cameraPose';
+import { BALCONY_LENS, clampBalconyFov } from '../lib/balconyLens';
 import { directoryAllowed, nearbyViewAllowed, type NearbyFilter } from '../lib/nearby';
 import { isNavigationAction, isStreetPreset, presetForSelection, presetPace } from '../lib/navigation';
 import { getSeasonSolarPresets, selectedMood, SUNSET_PLAYBACK_MS, MIN_SOLAR_HOUR, MAX_SOLAR_HOUR, type LightingMood } from '../lib/solar';
@@ -45,6 +47,13 @@ interface AppState {
   showComparisonSlot: (letter: ComparisonLetter, plots: readonly Plot1961[]) => void;
   browseComparisonSlots: (apt: ApartmentSlot) => void;
   cameraPreset: CameraPresetId;
+  dragMode: 'orbit' | 'pan';
+  setDragMode: (mode: AppState['dragMode']) => void;
+  balconyFov: number;
+  setBalconyFov: (fov: number) => void;
+  balconyReturn: { preset: CameraPresetId; pose: CameraPose | null; pace: TravelPace; section: boolean } | null;
+  balconyExit: { seq: number; pose: CameraPose | null; focusPlot: boolean } | null;
+  exitBalcony: (deck?: Pick<ApartmentSlot,'id'|'plot'|'building'>) => void;
   pendingSharedPose: CameraPose | null;
   pendingSharedPin: {id:string; guideOpen:boolean} | null;
   travelPace: TravelPace;
@@ -84,6 +93,8 @@ interface AppState {
   sectionId: string;
   sectionZ: number;
   toolsOpen: boolean;
+  sheetSnap: SheetSnap;
+  setSheetSnap: (snap: SheetSnap) => void;
   nearbyEnabled: boolean;
   nearbyPanelOpen: boolean;
   nearbyReturnState: {selectedPlot:string | null; selectedAptId:string | null; cameraPreset:CameraPresetId} | null;
@@ -108,7 +119,8 @@ interface AppState {
   toggleLang: () => void;
   setActiveProject: (project: ProjectScope, fromWelcome?: boolean) => void;
   setChooserOpen: (open: boolean) => void;
-  selectPlot: (plot: string | null, defaultAptId?: string | null) => void;
+  selectPlot: (plot: string | null, defaultAptId?: string | null, snap?: SheetSnap) => void;
+  selectPlotFromScene: (plot: string, aptId?: string | null) => void;
   selectBuildingCode: (code: string | null) => void;
   selectApt: (aptId: string | null, flyToBalcony?: boolean) => void;
   setHoveredApt: (aptId: string | null) => void;
@@ -149,7 +161,7 @@ const initialProject=initialUrl.project ?? (initialUrl.plot ? inferProjectForPlo
 const NEARBY_KEY = 'ayelet-nearby-v1';
 const dismissNearby = {nearbyPanelOpen:false, nearbyReturnState:null, hoveredPlaceId:null, pendingSharedPin:null};
 export function openedNearbyGuide(s: AppState, nearbyOpener: AppState['nearbyOpener']) {
-  return { nearbyPanelOpen:true, nearbyEnabled:true, nearbyOpener, toolsOpen:false, helpOpen:false, hoveredPlaceId:null,
+  return { nearbyPanelOpen:true, nearbyEnabled:true, nearbyOpener, toolsOpen:false, sheetSnap:'half' as const, helpOpen:false, hoveredPlaceId:null,
     nearbyReturnState: s.nearbyPanelOpen ? s.nearbyReturnState : {selectedPlot:s.selectedPlot,selectedAptId:s.selectedAptId,cameraPreset:s.cameraPreset} };
 }
 const emptySightline = { sightline: null, sightlineFrame: null };
@@ -166,13 +178,33 @@ function rememberNearby(enabled: boolean) {
   catch (error) { console.warn('Nearby preference applies to this visit only', error); }
 }
 
-function presetForProject(scope: ProjectScope): CameraPresetId {
+export function presetForProject(scope: ProjectScope): CameraPresetId {
   if (scope === '1961') return 'focus_1961';
   if (scope === '1960') return 'focus_1960';
   return 'west_uphill';
 }
 
-export const useAppStore = create<AppState>((set) => ({
+/** Capture the displayed pose before any entry path can reposition the real camera.
+ * Comparison browsing is a detour within a visit, not a new return destination. */
+function balconyTransition(s: AppState, next: Partial<AppState>): Partial<AppState> {
+  if (s === next) return next;
+  // Don't install a late return after the user has already started another move.
+  if (s.balconyExit && !next.balconyExit && (next.focusPoint || next.cameraAction || next.cameraPreset || next.selectedPlot !== undefined))
+    next = {...next,balconyExit:null};
+  if (next.cameraPreset === undefined && next.selectedPlot === undefined) return next;
+  const view = next.cameraPreset ?? s.cameraPreset;
+  const was = s.cameraPreset.startsWith('balcony'), is = view.startsWith('balcony');
+  if (!was && !is) return next;
+  if (was === is && s.cameraPreset === view && (next.selectedPlot === undefined || next.selectedPlot === s.selectedPlot)) return next;
+  const resuming = next.comparisonTrip?.kind === 'resume';
+  return { ...next, balconyFov: BALCONY_LENS.normal, pendingSharedPose: null,
+    balconyReturn: !was && is && !resuming
+      ? { preset:s.cameraPreset, pose:readCameraPose(), pace:s.travelPace, section:s.sectionEnabled }
+      : is || next.comparisonTrip?.kind === 'browse' ? s.balconyReturn : null };
+}
+
+type Patch = Partial<AppState> | ((s: AppState) => Partial<AppState>);
+const initialState = (set: (patch: Patch) => void): AppState => ({
   lang: initialUrl.lang ?? 'he',
   activeProject: initialProject,
   chooserOpen: false,
@@ -219,6 +251,25 @@ export const useAppStore = create<AppState>((set) => ({
     chooserOpen: false, toolsOpen: true, toolsTab:'plots', helpOpen: false, ...dismissNearby, sightlineFrame: null,
   })),
   cameraPreset: presetForSelection(initialUrl.view ?? presetForProject(initialProject), initialUrl.plot ?? null),
+  dragMode: 'orbit',
+  setDragMode: dragMode => set({dragMode}),
+  balconyReturn: null, balconyExit: null,
+  balconyFov: initialUrl.view?.startsWith('balcony') && initialUrl.pose ? clampBalconyFov(initialUrl.pose.fov) : BALCONY_LENS.normal,
+  setBalconyFov: fov => set(s => {
+    if (!s.cameraPreset.startsWith('balcony') || !Number.isFinite(fov)) return s;
+    const balconyFov = clampBalconyFov(fov);
+    return balconyFov === s.balconyFov ? s : {balconyFov, pendingSharedPose:null};
+  }),
+  exitBalcony: deck => set(s => {
+    if (!s.cameraPreset.startsWith('balcony')) return s;
+    const back = s.balconyReturn, selectedPlot = deck?.plot ?? s.selectedPlot, cameraSeq = s.cameraSeq + 1;
+    return { selectedPlot, selectedAptId:deck?.id ?? s.selectedAptId,
+      selectedBuildingCode:deck?.building ?? s.selectedBuildingCode,
+      cameraPreset:back?.preset ?? presetForProject(selectedPlot ? inferProjectForPlot(selectedPlot) : s.activeProject),
+      cameraSeq, travelPace:back?.pace ?? 'fly', sectionEnabled:back?.section ?? false,
+      balconyExit:{seq:cameraSeq, pose:back?.pose ?? null, focusPlot:!back && !!selectedPlot},
+      toolsOpen:!!selectedPlot, toolsTab:'plots', sheetSnap:'half', comparisonTrip:null, sightlineFrame:null };
+  }),
   cameraSeq: 1,
   pendingSharedPose: initialUrl.pose ?? null,
   pendingSharedPin: initialUrl.pin ? {id:initialUrl.pin, guideOpen:initialUrl.guideOpen === true} : null,
@@ -268,6 +319,8 @@ export const useAppStore = create<AppState>((set) => ({
   sectionId: initialUrl.section?.id ?? 'sec-6-6',
   sectionZ: initialUrl.section?.z ?? 246.7,
   toolsOpen: Boolean(initialUrl.plot),
+  sheetSnap: 'half',
+  setSheetSnap: sheetSnap => set({sheetSnap}),
   nearbyEnabled: savedNearby() && initialUrl.nearbyEnabled !== false,
   nearbyPanelOpen: false,
   nearbyReturnState:null,
@@ -323,7 +376,8 @@ export const useAppStore = create<AppState>((set) => ({
   setChooserOpen: (chooserOpen) => set(s => ({
     chooserOpen, ...(chooserOpen && dismissNearby), sunsetPlayback: chooserOpen && s.sunsetPlayback === 'playing' ? 'paused' : s.sunsetPlayback,
   })),
-  selectPlot: (plot, defaultAptId = null) => {
+  selectPlotFromScene: (plot, aptId) => useAppStore.getState().selectPlot(plot,aptId,'peek'),
+  selectPlot: (plot, defaultAptId = null, sheetSnap = 'half') => {
     if (plot && !useAppStore.getState().onboardingDismissed) writePreference('ayelet-onboarding-v1','1');
     set((s) => ({
       chooserOpen: false,
@@ -339,7 +393,7 @@ export const useAppStore = create<AppState>((set) => ({
       travelPace: plot !== s.selectedPlot && plot !== null ? 'fly' : s.travelPace,
       selectedBuildingCode: null,
       selectedAptId: defaultAptId,
-      toolsOpen: true, toolsTab:'plots', helpOpen:false,
+      toolsOpen: true, toolsTab:'plots', sheetSnap, helpOpen:false,
       ...((plot !== s.selectedPlot || defaultAptId !== s.selectedAptId) && emptySightline),
       cameraPreset:
         plot && plot !== s.selectedPlot && isStreetPreset(s.cameraPreset)
@@ -439,9 +493,12 @@ export const useAppStore = create<AppState>((set) => ({
       cameraSeq: s.cameraSeq + 1,
     })),
   setSectionZ: (sectionZ) => set({ sectionZ }),
-  setToolsOpen: (toolsOpen) => set((s) => ({ toolsOpen, ...(toolsOpen && dismissNearby), helpOpen: toolsOpen ? false : s.helpOpen })),
-  setToolsTab: (toolsTab) => set({ toolsTab, toolsOpen: true, ...dismissNearby }),
+  setToolsOpen: (toolsOpen) => set((s) => ({ toolsOpen, sheetSnap:'half', ...(toolsOpen && dismissNearby), helpOpen: toolsOpen ? false : s.helpOpen })),
+  setToolsTab: (toolsTab) => set({ toolsTab, toolsOpen: true, sheetSnap:'half', ...dismissNearby }),
   setHelpOpen: (helpOpen) => set((s) => ({ helpOpen, ...(helpOpen && dismissNearby), toolsOpen: helpOpen ? false : s.toolsOpen })),
   setProvenanceOpen: (provenanceOpen) => set({ provenanceOpen, ...(provenanceOpen && dismissNearby) }),
   setSightline: (sightline) => set({ sightline }),
-}));
+});
+
+export const useAppStore = create<AppState>(commit => initialState(patch =>
+  commit(s => balconyTransition(s, typeof patch === 'function' ? patch(s) : patch))));

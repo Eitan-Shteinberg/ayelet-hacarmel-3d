@@ -6,13 +6,13 @@ export const isSpacePanPress = (event: Event) => panPresses.has(event);
 
 /** OrbitControls chooses its drag mode on pointerdown, before the first move. */
 export function installSpacePan(getControls: () => OrbitControls | null, armed: () => boolean, consume: () => void) {
-  let active: { ctrl: OrbitControls; el: HTMLElement; down: PointerEvent; left: MOUSE | undefined; damping: boolean } | null = null;
+  let active: { ctrl: OrbitControls; el: HTMLElement; down: PointerEvent; buttons: OrbitControls['mouseButtons']; left: MOUSE | undefined; damping: boolean } | null = null;
 
   function finish(cancel: boolean) {
     if (!active) return;
-    const { ctrl, el, down, left, damping } = active;
+    const { ctrl, el, down, buttons, left, damping } = active;
     active = null;
-    ctrl.mouseButtons.LEFT = left;
+    buttons.LEFT = left;
     ctrl.enableDamping = damping;
     if (cancel) {
       // Restoring LEFT alone doesn't end the mode latched inside OrbitControls.
@@ -23,7 +23,7 @@ export function installSpacePan(getControls: () => OrbitControls | null, armed: 
     const ctrl = getControls(), el = ctrl?.domElement;
     if (active || !ctrl?.enabled || !ctrl.enablePan || !el || e.button !== 0 || !e.isPrimary ||
         (e.pointerType !== 'mouse' && e.pointerType !== 'pen') || !(e.target instanceof Node) || !el.contains(e.target) || !armed()) return;
-    active = { ctrl, el, down: e, left: ctrl.mouseButtons.LEFT, damping: ctrl.enableDamping };
+    active = { ctrl, el, down: e, buttons:ctrl.mouseButtons, left: ctrl.mouseButtons.LEFT, damping: ctrl.enableDamping };
     // OrbitControls inverts ROTATE/PAN when a keyboard modifier is present.
     ctrl.mouseButtons.LEFT = e.shiftKey || e.ctrlKey || e.metaKey ? MOUSE.ROTATE : MOUSE.PAN;
     if (ctrl.enableDamping) {
