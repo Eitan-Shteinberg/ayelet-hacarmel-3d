@@ -10,8 +10,12 @@ import { AERIAL_PIXELS_PER_METRE, detailWindow, groundPresentation, imageryExpor
 import { setTerrainNormals, terrainMaps, terrainSurface } from './terrainMaps';
 import type { SceneMetadata } from '../types';
 import type { SolarPosition3D } from '../lib/solar';
+import { fetchWithRetry } from '../lib/fetchRetry';
 
 const BASE = import.meta.env.BASE_URL;
+const DATA = `${BASE}data/`;
+const ROUNDABOUTS = `${DATA}roundabouts.glb`;
+const REGIONAL = `${DATA}terrain-regional.glb`;
 
 interface TerrainLayerProps {
   loadContext?: boolean;
@@ -31,7 +35,9 @@ function useExternalTexture(url: string | null, relief = false) {
     let texture: THREE.Texture | null = null;
     let objectUrl: string | null = null;
     (async () => {
-      const response = await fetch(url, { signal: controller.signal });
+      // Keep remote imagery best-effort; do not repeatedly request a failed Esri tile.
+      const request = url.startsWith(DATA) ? fetchWithRetry : fetch;
+      const response = await request(url, {signal: controller.signal});
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const bytes = await response.blob();
       if (controller.signal.aborted) return;
@@ -161,7 +167,7 @@ function TexturedTerrainMesh({
 }
 
 function RoundaboutsMesh({ clippingPlanes }: { clippingPlanes: THREE.Plane[] }) {
-  const gltf = useGLTF(`${BASE}data/roundabouts.glb`);
+  const gltf = useGLTF(ROUNDABOUTS);
   const occluder = useOccluder('roundabouts');
   const cloned = useMemo(() => {
     const c = gltf.scene.clone(true);
@@ -206,6 +212,7 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isM
   const siteGround = useExternalTexture(`${BASE}data/${siteBase}`);
   const regionalGround = useExternalTexture(loadContext ? `${BASE}data/${regionalBase}` : null);
   const crest = terrain.carmel_crest;
+  const siteGlb = `${DATA}terrain-site-${terrainMode}.glb`, crestGlb = `${DATA}${crest.glb}`;
   const crestGround = useExternalTexture(loadContext ? `${BASE}data/${crest.albedo}` : null);
   const setAerialStatus = useAppStore(s => s.setAerialStatus);
   const relief = useExternalTexture(style === 'zoning' ? null : `${BASE}data/textures/terrain-detail-bump.webp`, true)?.texture ?? null;
@@ -226,13 +233,12 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isM
 
   return (
     <>
-      <GlbErrorBoundary>
+      <GlbErrorBoundary glbUrl={siteGlb}>
         <Suspense fallback={null}>
           <TexturedTerrainMesh
-            key={terrainMode}
             name={`site-${terrainMode}`}
             onMounted={onCoreMounted}
-            glbUrl={`${BASE}data/terrain-site-${terrainMode}.glb`}
+            glbUrl={siteGlb}
             baseTex={siteGround?.texture ?? null}
             satelliteTex={site?.texture ?? null}
             needsRoads={needsRoads}
@@ -245,18 +251,18 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isM
       </GlbErrorBoundary>
 
       {loadContext && terrainMode === 'proposed' && (
-        <GlbErrorBoundary>
+        <GlbErrorBoundary glbUrl={ROUNDABOUTS}>
           <Suspense fallback={null}>
             <RoundaboutsMesh clippingPlanes={clippingPlanes} />
           </Suspense>
         </GlbErrorBoundary>
       )}
 
-      {loadContext && <><GlbErrorBoundary>
+      {loadContext && <><GlbErrorBoundary glbUrl={REGIONAL}>
         <Suspense fallback={null}>
           <TexturedTerrainMesh
             name="terrain-regional"
-            glbUrl={`${BASE}data/terrain-regional.glb`}
+            glbUrl={REGIONAL}
             baseTex={regionalGround?.texture ?? null}
             satelliteTex={region?.texture ?? null}
             needsRoads={needsRoads}
@@ -270,11 +276,11 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isM
         </Suspense>
       </GlbErrorBoundary>
 
-      <GlbErrorBoundary>
+      <GlbErrorBoundary glbUrl={crestGlb}>
         <Suspense fallback={null}>
           <TexturedTerrainMesh
             name="terrain-carmel-crest"
-            glbUrl={`${BASE}data/${crest.glb}`}
+            glbUrl={crestGlb}
             baseTex={crestGround?.texture ?? null}
             satelliteTex={crestPhoto?.texture ?? null}
             needsRoads={false} roadTex={null}

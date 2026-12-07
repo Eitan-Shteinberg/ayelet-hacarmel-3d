@@ -26,6 +26,7 @@ import { nearbyViewAllowed } from './lib/nearby';
 import { useNearbyDirectory } from './lib/useNearbyDirectory';
 import type { PhotoReference } from './lib/photoMatch';
 import { useCoreLoading } from './lib/useCoreLoading';
+import { fetchJsonWithRetry } from './lib/fetchRetry';
 import { SceneAnnouncement } from './components/SceneAnnouncement';
 import './components/explorer.css';
 
@@ -84,6 +85,7 @@ export function App() {
   const [osmBuildings, setOsmBuildings] = useState<OsmBuildingInstance[]>([]);
   const [trees, setTrees] = useState<TreeTuple[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const badgeElMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const nearbyLabels = useRef(new Map<string,HTMLButtonElement>());
   const [photoAir,setPhotoAir] = useState<VisibilityMode>('clear'), [readyPhoto,setReadyPhoto] = useState<string|null>(null);
@@ -103,50 +105,37 @@ export function App() {
   }, [lang]);
 
   useEffect(() => {
-    let alive = true;
-    Promise.all([
-      fetch(`${BASE}data/scene-metadata.json`).then((r) => {
-        if (!r.ok) throw new Error(`scene-metadata.json HTTP ${r.status}`);
-        return r.json();
-      }),
-      fetch(`${BASE}data/project1961-architecture.json`).then((r) => {
-        if (!r.ok) throw new Error(`project1961-architecture.json HTTP ${r.status}`);
-        return r.json();
-      }),
-      fetch(`${BASE}data/project1960-architecture.json`).then((r) => {
-        if (!r.ok) throw new Error(`project1960-architecture.json HTTP ${r.status}`);
-        return r.json();
-      }),
-    ])
-      .then(([m, p61, p60]) => {
-        if (!alive) return;
-        setMeta(m);
-        setP1961(p61);
-        setP1960(p60);
-      })
-      .catch((err) => {
-        if (alive) setLoadError(String(err));
-      });
-    return () => { alive = false; };
-  }, []);
+    const controller = new AbortController();
+    const {signal} = controller;
+    void Promise.resolve().then(async () => {
+      if (signal.aborted) return;
+      const options = {signal, cache:loadAttempt ? 'no-cache' : 'default'} as const;
+      const [m, p61, p60] = await Promise.all([
+        fetchJsonWithRetry<SceneMetadata>(`${BASE}data/scene-metadata.json`, options),
+        fetchJsonWithRetry<Project1961Data>(`${BASE}data/project1961-architecture.json`, options),
+        fetchJsonWithRetry<Project1961Data>(`${BASE}data/project1960-architecture.json`, options),
+      ]);
+      if (signal.aborted) return;
+      setMeta(m);
+      setP1961(p61);
+      setP1960(p60);
+    }).catch(err => {
+      if (signal.aborted) return;
+      controller.abort(); // Do not keep sibling requests retrying behind the error screen.
+      setLoadError(err instanceof Error ? err.message : String(err));
+    });
+    return () => controller.abort();
+  }, [loadAttempt]);
 
   useEffect(() => {
     if (!loadContext) return;
     const controller = new AbortController();
     const {signal} = controller;
-    fetch(`${BASE}data/osm-buildings.json`, {signal})
-      .then((r) => {
-        if (!r.ok) throw new Error(`osm-buildings.json HTTP ${r.status}`);
-        return r.json();
-      })
+    fetchJsonWithRetry<OsmBuildingInstance[]>(`${BASE}data/osm-buildings.json`, {signal})
       .then(d => !signal.aborted && setOsmBuildings(d))
       .catch(err => { if (!signal.aborted) console.warn('OSM context unavailable; withholding enabled-layer sightlines.', err); });
 
-    fetch(`${BASE}data/carmel-trees.json`, {signal})
-      .then(r => {
-        if (!r.ok) throw new Error(`carmel-trees.json HTTP ${r.status}`);
-        return r.json();
-      })
+    fetchJsonWithRetry<TreeTuple[]>(`${BASE}data/carmel-trees.json`, {signal})
       .then(d => !signal.aborted && setTrees(d))
       .catch(err => { if (!signal.aborted) console.warn('Tree crowns unavailable; vegetation checks are unavailable.', err); });
 
@@ -199,9 +188,17 @@ export function App() {
 
   if (loadError) {
     return (
-      <div role="alert" className="w-full h-full flex items-center justify-center bg-slate-950 text-red-300 p-6 text-sm">
-        Failed to load scene data: {loadError}
-      </div>
+      <main lang={lang} dir={lang === 'he' ? 'rtl' : 'ltr'} className="grid min-h-dvh place-items-center bg-slate-950 p-6">
+        <section className="ux-surface w-full max-w-sm space-y-3 rounded-xl p-5">
+          <div role="alert">
+            <h1 className="text-lg font-semibold">{t(lang, 'sceneLoadError')}</h1>
+            <p>{t(lang, 'sceneLoadRetryHint')}</p>
+            <bdi dir="ltr" className="mt-2 block break-all text-xs text-slate-400">{loadError}</bdi>
+          </div>
+          <button type="button" className="min-h-11 rounded-lg bg-blue-600 px-4 font-semibold text-white"
+            onClick={() => {setLoadError(null); setLoadAttempt(n => n + 1);}}>{t(lang, 'sceneLoadRetry')}</button>
+        </section>
+      </main>
     );
   }
 

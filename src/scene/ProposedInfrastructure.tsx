@@ -1,13 +1,26 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { useLoader } from '@react-three/fiber';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { fetchJsonWithRetry } from '../lib/fetchRetry';
 import { duskEmission, lampGeometries, stoneWalkGeometry, type Infrastructure } from './infrastructureGeometry';
 
-export function ProposedInfrastructure({ altitude, clippingPlanes }: {
-  altitude: number; clippingPlanes: THREE.Plane[];
-}) {
-  const raw = useLoader(THREE.FileLoader, `${import.meta.env.BASE_URL}data/proposed-infrastructure.json`);
-  const data = useMemo(() => JSON.parse(raw as string) as Infrastructure, [raw]);
+type Props = {altitude: number; clippingPlanes: THREE.Plane[]};
+let cached: Infrastructure | null = null;
+
+export function ProposedInfrastructure(props: Props) {
+  const [data, setData] = useState(cached);
+  useEffect(() => {
+    if (data) return;
+    const controller = new AbortController();
+    const {signal} = controller;
+    fetchJsonWithRetry<Infrastructure>(`${import.meta.env.BASE_URL}data/proposed-infrastructure.json`, {signal})
+      .then(result => {if (!signal.aborted) {cached = result; setData(result);}})
+      .catch(error => {if (!signal.aborted) console.warn('Proposed infrastructure unavailable', error);});
+    return () => controller.abort();
+  }, [data]);
+  return data && <InfrastructureMeshes {...props} data={data}/>;
+}
+
+function InfrastructureMeshes({data, altitude, clippingPlanes}: Props & {data: Infrastructure}) {
   const lamps = useMemo(() => [...data.lamps['501'], ...data.lamps['502']], [data]);
   const [posts, leds] = useMemo(lampGeometries, []);
   const stone = useMemo(() => stoneWalkGeometry(data.walk), [data]);

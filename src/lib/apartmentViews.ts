@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { PlanMode, Project1961Data } from '../types';
+import { fetchJsonWithRetry } from './fetchRetry';
 
 export type ViewKey = `${'1960'|'1961'}_${'base'|'alternate'}`;
 export interface DeckView {
@@ -26,10 +27,9 @@ export function useLoadDeckStudy(enabled:boolean,a:Project1961Data|null,b:Projec
     const c=new AbortController();setError(false);
     void Promise.resolve().then(async()=>{
       if(c.signal.aborted)return;
-      const [response,{decodeDeckIndex}]=await Promise.all([
-        fetch(`${import.meta.env.BASE_URL}data/apartment-views.json`,{signal:c.signal}),import('./decodeDeckIndex')]);
-      if(!response.ok)throw new Error(`apartment-views.json HTTP ${response.status}`);
-      const parsed=decodeDeckIndex(await response.json(),[a,b]);
+      const [raw,{decodeDeckIndex}]=await Promise.all([
+        fetchJsonWithRetry(`${import.meta.env.BASE_URL}data/apartment-views.json`,{signal:c.signal}),import('./decodeDeckIndex')]);
+      const parsed=decodeDeckIndex(raw,[a,b]);
       if(!c.signal.aborted)setIndex(parsed);
     }).catch(e=>{if(!c.signal.aborted){console.warn('Apartment study unavailable',e);setError(true);}});
     return ()=>c.abort();

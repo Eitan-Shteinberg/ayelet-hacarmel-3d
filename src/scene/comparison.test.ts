@@ -78,9 +78,12 @@ it('requests only the site terrain and project models before the context gate re
   expect(markup).toContain('project-1961'); expect(markup).not.toContain('planned-street-furniture'); expect(markup).not.toContain('existing-city');
 });
 
-it('does not contact Esri or load regional albedos until the core gate releases', () => {
+it('gates regional maps, retries bundled albedos and leaves failed Esri tiles on the local fallback', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
-  const fetcher=vi.fn((_url:string)=>new Promise<Response>(()=>{}));
+  vi.useFakeTimers();
+  const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+  const fetcher=vi.fn((url:string)=>url.endsWith('ground-proposed.webp')||url.startsWith('https:')
+    ? Promise.resolve(new Response(null,{status:503})) : new Promise<Response>(()=>{}));
   vi.stubGlobal('fetch',fetcher);
   const root=createRoot(document.createElement('div'));
   const meta:SceneMetadata=JSON.parse(readFileSync(resolve('public','data','scene-metadata.json'),'utf8'));
@@ -93,7 +96,11 @@ it('does not contact Esri or load regional albedos until the core gate releases'
     expect(urls().some(url=>url.includes('regional') || url.startsWith('https:'))).toBe(false);
     draw(true);
     expect(urls().filter(url=>url.startsWith('https:') && url.includes('World_Imagery'))).toHaveLength(3);
-  } finally {act(()=>root.unmount()); vi.unstubAllGlobals();}
+    await act(async()=>{await vi.advanceTimersByTimeAsync(3100);});
+    expect(urls().filter(url=>url.endsWith('ground-proposed.webp'))).toHaveLength(4);
+    expect(urls().filter(url=>url.startsWith('https:'))).toHaveLength(3);
+    expect(useAppStore.getState().aerialStatus).toBe('fallback');
+  } finally {act(()=>root.unmount()); warn.mockRestore(); vi.useRealTimers(); vi.unstubAllGlobals();}
 });
 
 it.each(['records','future risk'])('requests and draws the separate annotation geometry only after %s opt-in, outside photo and existing views', async permission => {

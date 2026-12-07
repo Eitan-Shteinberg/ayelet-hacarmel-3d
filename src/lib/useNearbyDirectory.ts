@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ExistingPlace, LocalEN, NearbyDirectory, NearbyReference, PlannedPlace, RouteDirectory } from './nearby';
 import type { BoundsEN } from './geo';
+import { fetchJsonWithRetry } from './fetchRetry';
 
 export type NearbyLoadState = { status: 'idle' | 'loading' | 'error' } |
   { status: 'ready'; directory: NearbyDirectory; geometry: 'loading' | 'ready' | 'error' };
@@ -78,10 +79,8 @@ export function attachNearbyGeometry(base: NearbyDirectory, v: unknown): NearbyD
   return {...base,places,planned_streets:planned,unnamed_roads:v.unnamed_roads,unnamed_surfaces:v.unnamed_surfaces};
 }
 
-async function fetchLocal(name: string, signal: AbortSignal): Promise<unknown> {
-  const response = await fetch(`${import.meta.env.BASE_URL}data/${name}`,{signal});
-  if (!response.ok) throw new Error(`${name} HTTP ${response.status}`);
-  return response.json();
+function fetchLocal(name: string, signal: AbortSignal) {
+  return fetchJsonWithRetry(`${import.meta.env.BASE_URL}data/${name}`,{signal});
 }
 
 /** Load on the first eligible view, independently of opening the guide. */

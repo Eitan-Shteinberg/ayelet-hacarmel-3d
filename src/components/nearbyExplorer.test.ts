@@ -61,6 +61,64 @@ const byText = (parent: Element, text: string) => {
 };
 const requestCount = () => calls.filter(c => c === 'local-wayfinding.json').length;
 
+it('keeps the loading screen through 503 → 503 → 200; healthy startup assets are fetched only once', async () => {
+  vi.useFakeTimers(); mountImmediately=false;
+  const fetcher=vi.mocked(fetch), original=fetcher.getMockImplementation()!;
+  let attempts=0;
+  fetcher.mockImplementation(async (...args) => {
+    if (String(args[0]).endsWith('scene-metadata.json') && ++attempts<=2) return new Response(null,{status:503});
+    return original(...args);
+  });
+  await mount(390,'en');
+  for (const [ms,n] of [[399,1],[1,2],[899,2]]) {
+    await act(async()=>{await vi.advanceTimersByTimeAsync(ms);});
+    expect(attempts).toBe(n);
+    expect(host.querySelector('[role=alert]')).toBeNull();
+    expect(host.querySelector('[role=status]')).not.toBeNull();
+    expect(host.querySelector('header')).toBeNull();
+  }
+  await act(async()=>{await vi.advanceTimersByTimeAsync(1);});
+  expect(attempts).toBe(3);
+  expect(host.querySelector('header')).not.toBeNull();
+  expect(host.querySelector('[role=alert]')).toBeNull();
+  expect(calls.filter(f=>f.startsWith('project'))).toHaveLength(2);
+});
+
+it.each(['he','en'] as const)('shows a localized startup error and retries in place in %s', async lang => {
+  const fetcher=vi.mocked(fetch), original=fetcher.getMockImplementation()!;
+  const signals:AbortSignal[]=[];
+  fetcher.mockImplementation(async (...args) => {
+    if (String(args[0]).endsWith('scene-metadata.json')) {
+      signals.push(args[1]!.signal!);
+      if (signals.length===1) return new Response(null,{status:404});
+    }
+    return original(...args);
+  });
+  await mount(1280,lang,{selectedPlot:'16',toolsOpen:false});
+  const card=host.querySelector('main')!;
+  expect(card.dir).toBe(lang==='he'?'rtl':'ltr'); expect(card.lang).toBe(lang);
+  expect(card.querySelector('[role=alert]')?.textContent).toContain('scene-metadata.json HTTP 404');
+  expect(signals).toHaveLength(1); expect(signals[0].aborted).toBe(true);
+  await click(byText(card,lang==='he'?'נסה שוב':'Retry'));
+  expect(host.querySelector('[role=alert]')).toBeNull();
+  expect(host.querySelector('header')).not.toBeNull();
+  expect(signals).toHaveLength(2); expect(signals[1].aborted).toBe(false);
+  expect(fetcher.mock.calls.filter(([url])=>String(url).endsWith('scene-metadata.json')).at(-1)?.[1]?.cache).toBe('no-cache');
+  expect(get().selectedPlot).toBe('16');
+});
+
+it('abandons all pending startup backoffs on unmount', async () => {
+  vi.useFakeTimers();
+  const fetcher=vi.mocked(fetch).mockImplementation(async()=>new Response(null,{status:503}));
+  await mount(390,'en');
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  const signals=fetcher.mock.calls.map(([,init])=>init?.signal);
+  act(()=>root.render(null));
+  expect(signals.every(signal=>signal?.aborted)).toBe(true);
+  await act(async()=>{await vi.runAllTimersAsync();});
+  expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
 it.each(['mounted','timeout'])('starts local context only after the core terrain gate (%s)', async release => {
   mountImmediately=false;
   vi.useFakeTimers();
@@ -280,7 +338,7 @@ it('keeps a failed route fetch separate from the directory and selects different
   const fetcher = vi.mocked(fetch), original = fetcher.getMockImplementation()!;
   let attempts=0;
   fetcher.mockImplementation(async (...args) => {
-    if (String(args[0]).endsWith('local-wayfinding-routes.json') && ++attempts===1) return new Response('',{status:503});
+    if (String(args[0]).endsWith('local-wayfinding-routes.json') && ++attempts===1) return new Response('',{status:404});
     return original(...args);
   });
   await mount(390,'en');
@@ -373,7 +431,7 @@ it('keeps the directory usable, with no projected street labels, if the companio
   vi.spyOn(console,'warn').mockImplementation(() => {});
   vi.stubGlobal('fetch', vi.fn(async (url:string) => {
     const name=String(url).split('/').pop()!;
-    if (name==='local-wayfinding-geometry.json' && ++geometryCalls===1) return new Response('',{status:503});
+    if (name==='local-wayfinding-geometry.json' && ++geometryCalls===1) return new Response('',{status:404});
     return new Response(file(name));
   }));
   await mount(390,'en');

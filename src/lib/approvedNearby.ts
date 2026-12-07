@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { Language } from '../types';
 import { useAppStore } from '../store/useAppStore';
+import { fetchJsonWithRetry } from './fetchRetry';
 
 type XYZ = [number, number, number];
 type Name = Record<Language, string>;
@@ -56,9 +57,7 @@ export function useLoadPlanningRecords() {
     usePlanningRecords.setState({error: false});
     void Promise.resolve().then(async () => {
       if (controller.signal.aborted) return;
-      const response = await fetch(`${import.meta.env.BASE_URL}data/approved-nearby.json`, {signal: controller.signal});
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const raw: unknown = await response.json();
+      const raw = await fetchJsonWithRetry(`${import.meta.env.BASE_URL}data/approved-nearby.json`, {signal: controller.signal});
       if (!validPlanningRecords(raw)) throw new Error('Invalid nearby planning records');
       if (!controller.signal.aborted) usePlanningRecords.setState({data: raw});
     }).catch(() => { if (!controller.signal.aborted) usePlanningRecords.setState({error: true}); });

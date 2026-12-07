@@ -74,8 +74,10 @@ async function boot(path:string, aspect:number, delayed?:{architecture:Promise<v
     if (name.startsWith('local-wayfinding')) await delayed?.directory;
     return {ok:true,json:async () => files.has(name)?files.get(name):name==='apartment-views.json'?read(name):[]};
   });
-  ({CameraRig:Rig} = await import('./CameraRig')); ({App} = await import('../App'));
-  const {useAppStore} = await import('../store/useAppStore');
+  const [rig, app, {useAppStore}] = await Promise.all([
+    import('./CameraRig'), import('../App'), import('../store/useAppStore'),
+  ]);
+  Rig=rig.CameraRig; App=app.App;
   root = createRoot(host);
   await act(async () => root!.render(h(StrictMode,null,h(App))));
   await act(async()=>{await vi.dynamicImportSettled();});
@@ -103,7 +105,7 @@ it('opens both expanded building sets, and shares the statutory sets only when s
   expect(slotCounts()).toEqual([90,160]);
   expect(floors1960()).toEqual(new Set([8]));
   expect(new URLSearchParams(location.search).get('plan')).toBe('base');
-});
+},15000); // Includes the first cold import of the complete app, like the cold-restore test below.
 
 it('copies a panned/orbited Top Map and verified pin, then cold-restores once after delayed data and controls on a portrait screen', async () => {
   const project = files.get('project1961-architecture.json') as Project1961Data;

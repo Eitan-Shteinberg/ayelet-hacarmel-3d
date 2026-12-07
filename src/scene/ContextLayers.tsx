@@ -225,11 +225,14 @@ export function ContextLayers({
             <ProposedInfrastructure altitude={solarAltitude} clippingPlanes={clippingPlanes} />
           </Suspense>
         </GlbErrorBoundary>}
-        {loadContext && STATIC_CONTEXT.map(([name, layer]) => layers[layer] && <GlbErrorBoundary key={name}>
-          <Suspense fallback={null}>
-            <StaticGlbLayer url={`${BASE}data/${name}.glb`} name={name} clippingPlanes={clippingPlanes} />
-          </Suspense>
-        </GlbErrorBoundary>)}
+        {loadContext && STATIC_CONTEXT.map(([name, layer]) => {
+          const url = `${BASE}data/${name}.glb`;
+          return layers[layer] && <GlbErrorBoundary key={name} glbUrl={url}>
+            <Suspense fallback={null}>
+              <StaticGlbLayer url={url} name={name} clippingPlanes={clippingPlanes} />
+            </Suspense>
+          </GlbErrorBoundary>;
+        })}
       </group>}
       {loadContext && <><CityContext
         buildings={osmBuildings}

@@ -60,6 +60,8 @@ On phones, the blue **1961** and amber **1960** project filters sit under the to
 
 On mobile the site loads before the regional terrain, city and Nearby data. A timeout releases the remaining layers if the site mesh is unavailable; it does **not** certify the ground or unblock sightline measurements. Landscape comparison can load its context immediately. With reduced motion enabled, camera changes snap, waves stay still, and lighting presets remain available without sunset playback. The Tools tabs support arrow keys in both reading directions, Home/End and Escape.
 
+The viewer automatically retries temporary connection and server errors when loading scene data. If startup still fails, **Retry** loads the model again without refreshing the page or losing the shared view URL.
+
 ### Checking the ground and buildings
 
 Five spatial folds withheld whole 50 m blocks from the local survey correction. Across **1,736 held-out spots**, vertical MAE was **0.852 m**, RMSE **1.728 m**, signed median (prediction minus survey) **+0.002 m**, and P95 absolute error **3.771 m**. Of these, 1,492 fell inside supported training triangles; the rest used the feathered correction or underlying DEM. The seven printed road design levels agree with the exported **proposed** surface within **0.051 m**. They are inputs to the design, not independent measurements of today's road.

@@ -7,6 +7,7 @@ import { useOccluder } from './Occluders';
 import { registerCityFaces, registerCityInstances, type CityFaceRange } from '../lib/cityEvidence';
 
 const DATA = `${import.meta.env.BASE_URL}data/`;
+const CITY_GLB = `${DATA}osm-complex.glb`;
 type CityMaterialProps = { map: THREE.Texture | null; clippingPlanes: THREE.Plane[] };
 // The bundled image contains four 3.2 m bays and two 3.1 m storeys; match CityFacades' exported UVs.
 const BAY_REPEAT_M = 12.8, STOREY_REPEAT_M = 6.2;
@@ -166,7 +167,7 @@ function CityInstances({ buildings, map, clippingPlanes }: CityMaterialProps & {
 }
 
 function CityFootprints({ map, clippingPlanes }: CityMaterialProps) {
-  const { scene } = useGLTF(`${DATA}osm-complex.glb`);
+  const { scene } = useGLTF(CITY_GLB);
   const occluder = useOccluder('osm-complex-buildings');
   const { clone, walls, roofs } = useMemo(() => {
     const walls = new THREE.MeshStandardMaterial({ roughness: .9, flatShading: true, vertexColors: true });
@@ -214,7 +215,7 @@ export function CityContext({ buildings, visible, clippingPlanes }: {
   if (!visible) return null;
   return <>
     {buildings.length > 0 && <CityInstances buildings={buildings} map={map} clippingPlanes={clippingPlanes} />}
-    <GlbErrorBoundary><Suspense fallback={null}>
+    <GlbErrorBoundary glbUrl={CITY_GLB}><Suspense fallback={null}>
       <CityFootprints map={map} clippingPlanes={clippingPlanes} />
     </Suspense></GlbErrorBoundary>
   </>;

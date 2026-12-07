@@ -22,6 +22,9 @@ export const TRANSLATIONS = {
     sourcesBtn: 'מקורות ואמינות',
     resetNorth: 'איפוס צפון',
     loadingScene: 'טוען מודל תלת־ממדי וטופוגרפיה...',
+    sceneLoadError: 'לא ניתן לטעון את המודל',
+    sceneLoadRetryHint: 'בדקו את החיבור לאינטרנט ונסו שוב. אין צורך לרענן את הדף.',
+    sceneLoadRetry: 'נסה שוב',
     webglLost: 'חיבור הגרפיקה (WebGL) התנתק. טען מחדש את התצוגה.',
     reloadBtn: 'טען מחדש',
     // Tabs
@@ -207,6 +210,9 @@ export const TRANSLATIONS = {
     sourcesBtn: 'Sources & Accuracy',
     resetNorth: 'Reset North',
     loadingScene: 'Loading 3D terrain & architectural model...',
+    sceneLoadError: 'The model couldn’t load',
+    sceneLoadRetryHint: 'Check your connection and try again. You don’t need to refresh the page.',
+    sceneLoadRetry: 'Retry',
     webglLost: 'WebGL graphics context was lost. Please reload the 3D view.',
     reloadBtn: 'Reload',
     // Tabs
