@@ -1,13 +1,17 @@
 from copy import deepcopy
 from dataclasses import replace
+import gzip
+import json
 import unittest
 
+from shapely.affinity import translate
 from shapely.geometry import box
 from types import SimpleNamespace
 from city_context import footprint
 from city_mesh import build_city
 
-from statutory_towers import SOURCE, TowerParcel, apply_parcels
+from statutory_plan_sources import GEOMETRY, REVIEW, _parse
+from statutory_towers import SOURCE, TowerParcel, apply_parcels, load_parcels
 
 
 ORIGIN = {"E0": 198193, "N0": 739794}
@@ -77,6 +81,67 @@ class StatutoryTowerTests(unittest.TestCase):
         group=[building(),building(2,box(40,5,62,24)),building(3,box(70,8,84,19))]
         apply_parcels(group,ORIGIN,[cell])
         self.assertEqual([b["height_m"] for b in group],[22.7,22.7,9])
+
+    def test_mismatched_print_mixed_building_and_civic_id_cannot_be_promoted(self):
+        original, geo = json.loads(REVIEW.read_bytes()), gzip.decompress(GEOMETRY.read_bytes())
+        for case, plan in (("edition", "355-0895417"), ("mixed", "355-0956623"), ("use", "355-0713404"),
+                           ("filing", "355-0713404"), ("standing_special", "355-0713404"),
+                           ("standing", "355-1276682"), ("objectid", "355-1276682"), ("plot", "355-1276682")):
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                manifest = deepcopy(original)
+                p = next(p for p in manifest["plans"] if p["plan"] == plan)
+                if case == "objectid":
+                    # A real public road and a real residential cell, under exactly the same editions.
+                    ids = p["layer4_objectids"]
+                    ids["101"], ids["201"] = ids["201"], ids["101"]
+                elif case == "plot":
+                    p["rmi_plot_ids"].remove("201")
+                elif case == "standing":
+                    p["rows"][0]["mode"] = "standing_candidate"
+                elif case == "standing_special":
+                    p["status"] = "current"
+                    p["rows"][0]["mode"] = "standing_candidate"
+                elif case == "filing":
+                    p["preliminary_filing"]["point_itm"] = [198193, 739794]
+                elif case == "use":
+                    p["rows"][0]["max_floors"] = p["preliminary_filing"]["floors_above_ground"]
+                else:
+                    p["status"] = "future_only"
+                    p["rows"][0].update(mode="future_only", max_floors=30, max_height_m=100)
+                _parse(manifest, geo)
+
+    def test_new_gauges_require_full_terrain_and_keep_distinct_height_datums_and_versions(self):
+        from approved_nearby import OUT, _expected
+        cells, _ = load_parcels()
+        audited = {"355-"+n for n in ("0895417","1108448","1276682","0956623","0713404","0707208",
+                                       "0916502","0912535","0869735","0236117","0615005","0833863")}
+        future = [c for c in cells if c.plan in audited and c.mode == "future_only"]
+        self.assertEqual({c.key for c in future}, {("355-1276682","201"), ("355-0916502","101"), ("355-0713404","2001")})
+        self.assertFalse(any(c.plan in audited and c.mode == "standing_candidate" for c in cells))
+        candidates = [dict(plan=c.plan, cell=c.cell, reason="redevelopment_or_unconfirmed_phase") for c in future]
+        def export(parcels):
+            d = _expected(OUT, parcels, candidates)
+            return {r["plan"]: r for r in d["statutory"] if r["plan"] in audited}, d["withheld"]
+        result, excluded = export(future)
+        self.assertFalse(excluded)
+        for c in future:
+            r = result[c.plan]
+            self.assertEqual((r["objectid"],r["pdf_sha256"],r["regulations_print"],r["drawing_print"]),
+                             (c.objectid,c.pdf_sha256,c.edition,c.drawing_edition))
+            self.assertEqual((r["rights_url"],r["height_m_above_designated_entrance"],r["floors_above_designated_entrance"]),
+                             (f"{c.pdf_url}#page={c.page}",c.height_m,c.floors))
+        self.assertEqual(result["355-1276682"]["max_asl_m"],174.5)
+        self.assertNotIn("max_asl_m",result["355-0916502"])
+        sheltered = result["355-0713404"]
+        self.assertEqual((sheltered["geometry"], sheltered["display_scope"], sheltered["massing_profile"]),
+                         ("land_use_cell", "perimeter_maximum_only", "recessed_tower_over_four_storey_base"))
+        self.assertEqual((sheltered["floors_above_designated_entrance"], sheltered["height_m_above_designated_entrance"],
+                          sheltered["max_asl_m"]), (22, 81.6, 109.95))
+        # A perfectly valid official right still cannot be drawn across a terrain boundary.
+        shifted = [replace(c,geometry=translate(c.geometry, xoff=10000)) if c.plan=="355-1276682" else c for c in future]
+        result, excluded = export(shifted)
+        self.assertEqual(set(result),{"355-0916502","355-0713404"})
+        self.assertEqual(excluded,{"outside_terrain_or_datum":1})
 
 
 if __name__ == "__main__":

@@ -1,6 +1,15 @@
 {
   "schema": 1,
   "checked_utc": "2026-12-06",
+  "additional_review_utc": "2026-12-07",
+  "identity_layouts": {
+    "355-0833863:201": {
+      "url": "https://apps.land.gov.il/IturTabotData/nispachim/haifa/3051468/4.pdf",
+      "sha256": "737990f3b7727bfe5185a1e05883d01407b51ea92a01873e586b1fee3c440f14",
+      "page": 1,
+      "purpose": "Guiding layout in the approved RMI document group. Four separately numbered buildings; Table 5 pp.13–14 identifies two western and two eastern buildings. The diagram numbers are not a civic-address crosswalk. No association of certificate 3277 or street number 2 with any single drawing building."
+    }
+  },
   "comparison_release": {
     "revision":"5afd167ab516c235cecf9e0bbcacea1f582aeeec",
     "source":"public/data/scene-metadata.json: osm_city.height_distribution.after and top_sightline_blockers_scope.cohorts",
@@ -740,7 +749,7 @@
       "plan": "355-0236117",
       "neighborhood": "Galei Carmel",
       "status": "withhold",
-      "reason": "The RMI approval file bears a gazette 7532 approval stamp (p.1), but is print 21; XPLAN says 22. Its pp.11/16 show 21 floors and 65 m on cells 1 and 2, not a license to place those rights on all old 61–66. Hold pending matched print 22 or formal confirmation that the rights did not change.",
+      "reason": "The RMI approval file bears a gazette 7532 approval stamp (p.1), but is print 21; XPLAN says 22. Its pp.11/16 show 21 floors and 65 m on cells 1 and 2, not a license to place those rights on all old 61–66. Hold pending matched print 22 or formal confirmation that the rights did not change. Rechecked 7 Dec 2026 UTC: RMI returned the same approved scan; p.16 notes 8–9 explicitly map old lots 61/62 to cells 1/2. The RMI plot register confirms IDs and 94 units each, not the current floor/height text. No verified print 22.",
       "rmi_id": 3009180,
       "rmi": {
         "plan": "355-0236117",
@@ -816,6 +825,27 @@
             16
           ]
         }
+      ],
+      "layer4_objectids": {
+        "1": 48883,
+        "2": 48882,
+        "3": 48884,
+        "4": 48881
+      },
+      "rmi_plot_ids": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "rmi_current_blocks": {
+        "12722": "27, 46",
+        "12724": "27, 41"
+      },
+      "reference_pages": [
+        1,
+        11,
+        16
       ]
     },
     {
@@ -1560,7 +1590,1078 @@
         26,
         27
       ]
+    },
+    {
+      "plan": "355-0895417",
+      "neighborhood": "Herzl–Bialik",
+      "status": "withhold",
+      "reason": "Herzl–Bialik renewal. RMI gazettes 13645 and 13732; its approval PDF 3052400 is print 58, not current XPLAN print 62 / drawing 31. Table 5 pp.19–20 in print 58 shows 30 floors / 100 m on cells 201 and 202, with separate residential, office, retail and civic rows. No verified print 62: neither the old buildings nor an optional gauge inherits these figures.",
+      "rmi_id": 3052400,
+      "rmi": {
+        "plan": "355-0895417",
+        "gazette": [
+          {
+            "date": "2025-07-14",
+            "issue": "13645"
+          },
+          {
+            "date": "2025-08-11",
+            "issue": "13732"
+          }
+        ],
+        "approved_pdf": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3052400.pdf",
+        "previous": [],
+        "later": []
+      },
+      "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3052400.pdf",
+      "pdf_sha256": "1fe16305591d6b4db13b31fb4e386e511b9b4fb5f2c1da17a47908039a6df472",
+      "pdf_print": 58,
+      "xplan": {
+        "pl_number": "355-0895417",
+        "pl_name": "מכ/1004- התחדשות עירונית מתחם הרצל- טירת כרמל",
+        "objectid": 29943,
+        "mp_id": 3005091550,
+        "pl_id": 3005477528,
+        "pl_order_print_version": 62,
+        "pl_tasrit_prn_version": 31,
+        "pl_date_8": 1754870400000,
+        "station_desc": "אישור",
+        "internet_short_status": "התכנית אושרה",
+        "pl_url": "https://mavat.iplan.gov.il/SV4/1/3005091550/310",
+        "plan_charactor_name": "תכנית שמכוחה ניתן להוציא היתרים או הרשאות"
+      },
+      "reference_pages": [
+        1,
+        19,
+        20
+      ],
+      "layer4_objectids": {
+        "201": 393870,
+        "202": 393863,
+        "601": 393862,
+        "602": 393871,
+        "603": 393864,
+        "701": 393869,
+        "702": 393866,
+        "703": 393865,
+        "704": 393868,
+        "901": 393867
+      },
+      "rmi_plot_ids": [
+        "201",
+        "202",
+        "601",
+        "602",
+        "603",
+        "701",
+        "702",
+        "703",
+        "704",
+        "901"
+      ],
+      "rmi_current_blocks": {
+        "10143": "62, 63, 68, 69, 97, 100",
+        "10675": "21-24, 42, 43, 46, 47, 49, 53, 63-65"
+      },
+      "rows": [
+        {
+          "cells": [
+            "201",
+            "202"
+          ],
+          "use": "residential",
+          "mode": "withhold",
+          "page": 19,
+          "max_floors": 30,
+          "max_height_m": 100,
+          "profile": "edition_mismatch",
+          "notes": "Print 58 only (not 62): 210 and 270 dwellings respectively; above-entry roof installations are separately allowed. Open-space, road and civic cells are not residential buildings.",
+          "land_use_he": "מגורים מסחר ותעסוקה"
+        }
+      ]
+    },
+    {
+      "plan": "355-1108448",
+      "neighborhood": "Herzl–Motzkin–Bialik",
+      "status": "withhold",
+      "reason": "Herzl–Motzkin–Bialik renewal: gazette 13950 (9 Nov 2025) and XPLAN approval station, print 57 / drawing 30; the short XPLAN status still says deposit. All 27 XPLAN/4 polygons and RMI plot IDs verified, including development cells 201–207 and separate civic 401A/B. RMI lists approved 3053149.pdf, but it returned HTTP 404; the GIS archive has no regulations PDF. No authenticated current Table 5, no rights, no draft or existing-building substitutions.",
+      "rmi_id": 3053149,
+      "rmi": {
+        "plan": "355-1108448",
+        "gazette": [
+          {
+            "date": "2025-11-09",
+            "issue": "13950"
+          }
+        ],
+        "approved_pdf": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3053149.pdf",
+        "previous": [
+          [
+            "355-0579425",
+            "שינוי"
+          ],
+          [
+            "355-0661652",
+            "כפופה"
+          ],
+          [
+            "תמ\"א 1",
+            "כפופה"
+          ]
+        ],
+        "later": []
+      },
+      "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3053149.pdf",
+      "pdf_sha256": null,
+      "pdf_print": null,
+      "xplan": {
+        "pl_number": "355-1108448",
+        "pl_name": "פינוי בינוי  - רחובות הרצל-מוצקין- ביאליק, טירת כרמל.",
+        "objectid": 31011,
+        "mp_id": 3005236922,
+        "pl_id": 3005497362,
+        "pl_order_print_version": 57,
+        "pl_tasrit_prn_version": 30,
+        "pl_date_8": 1762646400000,
+        "station_desc": "אישור",
+        "internet_short_status": "בתהליך הפקדה",
+        "pl_url": "https://mavat.iplan.gov.il/SV4/1/3005236922/310",
+        "plan_charactor_name": "תכנית שמכוחה ניתן להוציא היתרים או הרשאות"
+      },
+      "reference_pages": [],
+      "layer4_objectids": {
+        "101": 408510,
+        "102": 408523,
+        "103": 408521,
+        "104": 408516,
+        "105": 408517,
+        "106": 408527,
+        "201": 408522,
+        "202": 408518,
+        "203": 408512,
+        "204": 408529,
+        "205": 408532,
+        "206": 408509,
+        "207": 408514,
+        "301": 408524,
+        "302": 408526,
+        "303": 408520,
+        "304": 408519,
+        "305": 408513,
+        "306": 408525,
+        "307": 408528,
+        "401A": 408511,
+        "401B": 408508,
+        "501": 408530,
+        "502": 408506,
+        "503": 408507,
+        "504": 408515,
+        "505": 408531
+      },
+      "rmi_plot_ids": [
+        "101",
+        "102",
+        "103",
+        "104",
+        "105",
+        "106",
+        "201",
+        "202",
+        "203",
+        "204",
+        "205",
+        "206",
+        "207",
+        "301",
+        "302",
+        "303",
+        "304",
+        "305",
+        "306",
+        "307",
+        "401A",
+        "401B",
+        "501",
+        "502",
+        "503",
+        "504",
+        "505"
+      ],
+      "rmi_current_blocks": {
+        "10143": "63, 88",
+        "10674": "158",
+        "10675": "2-15, 28, 29, 32, 33, 36-40, 45, 46, 49, 50",
+        "10726": "94",
+        "12669": "66"
+      },
+      "rows": []
+    },
+    {
+      "plan": "355-1276682",
+      "neighborhood": "Herzl–Etzel–Sharett",
+      "status": "future_only",
+      "reason": "Four old buildings (60 homes) are to be demolished. On cell 201 only, two future towers share the 359-home programme: Table 5 p.15 permits 30 floors, 100 m above the designated entrance and a simultaneous permanent 174.5 m ASL cap. The 194.5 m ASL temporary-equipment allowance is not a roof. Future gauge only; open-space cell 301/underground parking 301A are not tower sites.",
+      "rmi_id": 3053654,
+      "rmi": {
+        "plan": "355-1276682",
+        "gazette": [
+          {
+            "date": "2026-09-14",
+            "issue": "14945"
+          }
+        ],
+        "approved_pdf": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3053654.pdf",
+        "previous": [
+          [
+            "355-0579425",
+            "שינוי"
+          ],
+          [
+            "355-0661652",
+            "כפופה"
+          ],
+          [
+            "תמ\"א 1",
+            "כפופה"
+          ]
+        ],
+        "later": []
+      },
+      "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3053654.pdf",
+      "pdf_sha256": "d501861d11f8615b83c0ddf83a729e56d594353ae95d1f8179a924a17fabe70d",
+      "pdf_print": 58,
+      "xplan": {
+        "pl_number": "355-1276682",
+        "pl_name": "התחדשות עירונית במתחם הרצל, אצ\"ל ומשה שרת, טירת הכרמל",
+        "objectid": 36689,
+        "mp_id": 3005342518,
+        "pl_id": 3005573532,
+        "pl_order_print_version": 58,
+        "pl_tasrit_prn_version": 20,
+        "pl_date_8": 1789344000000,
+        "station_desc": "אישור",
+        "internet_short_status": "התכנית אושרה",
+        "pl_url": "https://mavat.iplan.gov.il/SV4/1/3005342518/310",
+        "plan_charactor_name": "תכנית שמכוחה ניתן להוציא היתרים או הרשאות"
+      },
+      "reference_pages": [
+        10,
+        11,
+        15,
+        16,
+        17
+      ],
+      "layer4_objectids": {
+        "101": 519171,
+        "201": 519172,
+        "301": 519170,
+        "401": 519169,
+        "402": 519173
+      },
+      "rmi_plot_ids": [
+        "101",
+        "201",
+        "301",
+        "401",
+        "402"
+      ],
+      "rmi_current_blocks": {
+        "10143": "68-70, 72, 90"
+      },
+      "rows": [
+        {
+          "cells": [
+            "201"
+          ],
+          "use": "residential",
+          "mode": "future_only",
+          "page": 15,
+          "max_floors": 30,
+          "max_height_m": 100,
+          "profile": "two_renewal_towers",
+          "notes": "The multi-use total is for the cell: 359 dwellings, shops and civic facilities, not separate towers per row. Each tower's designated entrance follows the street lobby level, finalized in detailed design. Five below-entry floors are not additional above-entry floors. P.16 note 5 excludes technical installations from the relative height.",
+          "max_asl_m": 174.5,
+          "max_buildings": 2,
+          "land_use_he": "מגורים ד'"
+        }
+      ]
+    },
+    {
+      "plan": "355-0956623",
+      "neighborhood": "Herzl business park",
+      "status": "withhold",
+      "reason": "Cell 100, print 32, Table 5 p.13 notes 3–4: A 14 floors / 57.10 m, B 11 / 45.70 m, C 27 / 100 m, all relative to the Herzl Street entrance. 51 homes across the development; the total is not a uniform height. P.14 leaves final building locations to detailed design. No verified individual footprints: neither standing heights nor a single 100 m parcel gauge.",
+      "rmi_id": 3052428,
+      "rmi": {
+        "plan": "355-0956623",
+        "gazette": [
+          {
+            "date": "2023-12-17",
+            "issue": "11901"
+          }
+        ],
+        "approved_pdf": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3052428.pdf",
+        "previous": [
+          [
+            "355-0661652",
+            "כפופה"
+          ],
+          [
+            "תמ\"א 1",
+            "כפופה"
+          ],
+          [
+            "תמ\"א 18 שינוי 4",
+            "כפופה"
+          ],
+          [
+            "תמ\"א 35",
+            "כפופה"
+          ],
+          [
+            "תמ\"מ 6",
+            "כפופה"
+          ]
+        ],
+        "later": []
+      },
+      "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3052428.pdf",
+      "pdf_sha256": "b385c45126667c5b9409f04275f3d304a93a59bd14cbf9807a3dc408d5b9e61a",
+      "pdf_print": 32,
+      "xplan": {
+        "pl_number": "355-0956623",
+        "pl_name": "מכ/ 1013 - מתחם תעסוקה ומגורים ברח' הרצל , טירת כרמל",
+        "objectid": 23785,
+        "mp_id": 3005128280,
+        "pl_id": 3005345134,
+        "pl_order_print_version": 32,
+        "pl_tasrit_prn_version": 17,
+        "pl_date_8": 1702771200000,
+        "station_desc": "אישור",
+        "internet_short_status": "פרסום אישור",
+        "pl_url": "https://mavat.iplan.gov.il/SV4/1/3005128280/310",
+        "plan_charactor_name": "תכנית שמכוחה ניתן להוציא היתרים או הרשאות"
+      },
+      "reference_pages": [
+        11,
+        13,
+        14
+      ],
+      "layer4_objectids": {
+        "100": 290200,
+        "200": 290199
+      },
+      "rmi_plot_ids": [
+        "100",
+        "200"
+      ],
+      "rmi_current_blocks": {
+        "12722": "44"
+      },
+      "rows": [
+        {
+          "cells": [
+            "100"
+          ],
+          "use": "residential",
+          "mode": "withhold",
+          "page": 13,
+          "max_floors": null,
+          "max_height_m": null,
+          "profile": "distinct_building_limits",
+          "notes": "Three connected mixed-use buildings; separate residential and commerce/employment rows, not additive. Two below-entry levels in the total are excluded.",
+          "building_limits": [
+            {
+              "building": "A",
+              "floors": 14,
+              "height_m_above_entrance": 57.1
+            },
+            {
+              "building": "B",
+              "floors": 11,
+              "height_m_above_entrance": 45.7
+            },
+            {
+              "building": "C",
+              "floors": 27,
+              "height_m_above_entrance": 100
+            }
+          ],
+          "land_use_he": "מגורים מסחר ותעסוקה"
+        }
+      ]
+    },
+    {
+      "plan": "355-0713404",
+      "neighborhood": "Jabotinsky–Ariel Sharon",
+      "status": "future_only",
+      "reason": "One statutory perimeter gauge, not a footprint or a uniform 22-storey mass. Print 58 p.11 permits a four-storey base with a recessed sheltered-housing tower. Table 5 p.13: 22 above-entry floors total, not 4+22; 81.6 m above the designated entrance AND 109.95 m ASL. The preliminary SI 5281 filing at the site reports 17 floors and 251 units. No Stage A/B certificate or completed tower is established by that filing; no standing footprint or construction exclusion intersects cell 2001 in the 6 Dec 2026 OSM snapshot. Actual construction phase and as-built shape are unverified.",
+      "rmi_id": 3052339,
+      "rmi": {
+        "plan": "355-0713404",
+        "gazette": [
+          {
+            "date": "2023-12-17",
+            "issue": "11901"
+          }
+        ],
+        "approved_pdf": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3052339.pdf",
+        "previous": [
+          [
+            "355-0661652",
+            "כפופה"
+          ],
+          [
+            "תמ\"א 1",
+            "כפופה"
+          ],
+          [
+            "תמ\"א 35",
+            "כפופה"
+          ],
+          [
+            "תמ\"א 35 שינוי 1",
+            "כפופה"
+          ],
+          [
+            "תמ\"מ 6",
+            "כפופה"
+          ]
+        ],
+        "later": []
+      },
+      "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3052339.pdf",
+      "pdf_sha256": "62a87812a3c6517ab9ba90a7bb98ec76a603b61d5eeb9181ab71a5bf4dae901b",
+      "pdf_print": 58,
+      "xplan": {
+        "pl_number": "355-0713404",
+        "pl_name": "מכ/1009 - דיור מוגן בפינת רחובות ז'בוטינסקי ואריאל שרון, טירת כרמל",
+        "objectid": 24011,
+        "mp_id": 3000980207,
+        "pl_id": 3005349462,
+        "pl_order_print_version": 58,
+        "pl_tasrit_prn_version": 32,
+        "pl_date_8": 1702771200000,
+        "station_desc": "אישור",
+        "internet_short_status": "פרסום אישור",
+        "pl_url": "https://mavat.iplan.gov.il/SV4/1/3000980207/310",
+        "plan_charactor_name": "תכנית שמכוחה ניתן להוציא היתרים או הרשאות"
+      },
+      "reference_pages": [
+        11,
+        13
+      ],
+      "layer4_objectids": {
+        "1001": 292754,
+        "2001": 292755,
+        "3001": 292756
+      },
+      "rmi_plot_ids": [
+        "1001",
+        "2001",
+        "3001",
+        "3001 ח"
+      ],
+      "rmi_current_blocks": {
+        "10717": "116, 162"
+      },
+      "preliminary_filing": {
+        "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22building_id%22%3A122343%7D",
+        "reviewed_utc": "2026-12-07",
+        "_id": 5780,
+        "project_id": 6648,
+        "building_id": 122343,
+        "designation_id": 8550,
+        "certification_status": "שלב מקדמי",
+        "certificate_date_pre": "20/05/2025",
+        "certificate_date_a": "",
+        "certificate_date_b": "",
+        "project_general_last_update": "20/04/2026",
+        "gush": "10717",
+        "helka": "116",
+        "point_itm": [196989.41330393622, 740618.1452948888],
+        "building_count": 1,
+        "floors_above_ground": 17,
+        "residential_units": 251,
+        "role": "Context only: an in-cell preliminary proposal, neither current construction evidence nor a source of the statutory height."
+      },
+      "rows": [
+        {
+          "cells": [
+            "2001"
+          ],
+          "use": "special_housing",
+              "mode": "future_only",
+          "page": 13,
+          "max_floors": 22,
+          "max_height_m": 81.6,
+          "profile": "recessed_tower_over_four_storey_base",
+          "notes": "One total across sheltered housing (251 units), nursing, shops and offices. The top limit includes technical installations, not another occupied floor; two basements are additional below entrance only. Separate podium and upper-tower setbacks mean the cell perimeter is not the tower outline. Do not assign either the preliminary 17 floors or the statutory 22 floors to a standing building.",
+          "max_buildings": 1,
+          "max_asl_m": 109.95,
+          "land_use_he": "דיור מיוחד"
+        }
+      ]
+    },
+    {
+      "plan": "355-0707208",
+      "neighborhood": "Etz HaShaked lot 73",
+      "status": "withhold",
+      "reason": "Former lot 73 is statutory cell 273, not cell 73. This splits one existing dwelling. Table 5 p.11 gives 18 floors including the tall shop floor, 65 m above entrance, and explicitly EXCLUDES previously granted floor/height relief. Neither the 65-unit baseline nor the 84-unit note is a measured height or a new tower; do not impose this pre-relief limit on the existing building.",
+      "rmi_id": 3051194,
+      "rmi": {
+        "plan": "355-0707208",
+        "gazette": [
+          {
+            "date": "2020-09-23",
+            "issue": "9108"
+          }
+        ],
+        "approved_pdf": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051194.pdf",
+        "previous": [
+          [
+            "355-0661652",
+            "כפופה"
+          ],
+          [
+            "מכ/518",
+            "שינוי"
+          ],
+          [
+            "מכ/מק/518א",
+            "כפופה"
+          ],
+          [
+            "תמ\"א 1",
+            "כפופה"
+          ],
+          [
+            "תמ\"א 35 שינוי 1",
+            "כפופה"
+          ],
+          [
+            "תמ\"מ 6",
+            "כפופה"
+          ]
+        ],
+        "later": []
+      },
+      "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051194.pdf",
+      "pdf_sha256": "07cb1a4a661c43f9cc47f648f4bdf5dbd595aebf452cd79b2b754578acfdf96c",
+      "pdf_print": 17,
+      "xplan": {
+        "pl_number": "355-0707208",
+        "pl_name": "מכ/מק/969 - מגרש 73 - עץ השקד, טירת הכרמל",
+        "objectid": 14581,
+        "mp_id": 3000976579,
+        "pl_id": 3005101082,
+        "pl_order_print_version": 17,
+        "pl_tasrit_prn_version": 10,
+        "pl_date_8": 1600819200000,
+        "station_desc": "אישור",
+        "internet_short_status": "פרסום אישור",
+        "pl_url": "https://mavat.iplan.gov.il/SV4/1/3000976579/310",
+        "plan_charactor_name": "תכנית שמכוחה ניתן להוציא היתרים או הרשאות"
+      },
+      "reference_pages": [
+        2,
+        9,
+        10,
+        11
+      ],
+      "layer4_objectids": {
+        "273": 166493
+      },
+      "rmi_plot_ids": [
+        "273"
+      ],
+      "rmi_current_blocks": {
+        "12722": "17"
+      },
+      "rows": [
+        {
+          "cells": [
+            "273"
+          ],
+          "use": "residential",
+          "mode": "withhold",
+          "page": 11,
+          "max_floors": 18,
+          "max_height_m": 65,
+          "profile": "baseline_excludes_relief",
+          "notes": "Housing and shops are component uses; 18 floors includes the tall commercial floor, not 18 residential floors plus shops. Below-ground parking does not count. Table-level note C excludes the prior relief.",
+          "former_plot": "73",
+          "land_use_he": "מגורים ומסחר"
+        }
+      ]
+    },
+    {
+      "plan": "355-0916502",
+      "neighborhood": "Etz HaShaked business center",
+      "status": "future_only",
+      "reason": "Former business-park lot 103 is mixed urban cell 101, not the residential lot 73/273. Table 5 p.13: 28 above-entry floors, four below, 100 m from ±0.00 to the upper concrete roof, 50 dwellings. Employment-led mix; no floor/height stack per use. Optional future parcel gauge only, not a measured office tower.",
+      "rmi_id": 3052353,
+      "rmi": {
+        "plan": "355-0916502",
+        "gazette": [
+          {
+            "date": "2023-10-23",
+            "issue": "11722"
+          }
+        ],
+        "approved_pdf": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3052353.pdf",
+        "previous": [
+          [
+            "355-0661652",
+            "כפופה"
+          ],
+          [
+            "תמ\"א 1",
+            "כפופה"
+          ],
+          [
+            "תמ\"א 12 שינוי 1",
+            "כפופה"
+          ],
+          [
+            "תמ\"א 18 שינוי 4",
+            "כפופה"
+          ],
+          [
+            "תמ\"מ 6",
+            "כפופה"
+          ]
+        ],
+        "later": []
+      },
+      "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3052353.pdf",
+      "pdf_sha256": "2400e75814b1c98c4c712a150e238af0296e3e246f7ef4a1056355a294f1cba8",
+      "pdf_print": 21,
+      "xplan": {
+        "pl_number": "355-0916502",
+        "pl_name": "מכ/1002-מרכז עסקים עץ השקד",
+        "objectid": 23440,
+        "mp_id": 3005104192,
+        "pl_id": 3005338064,
+        "pl_order_print_version": 21,
+        "pl_tasrit_prn_version": 12,
+        "pl_date_8": 1698019200000,
+        "station_desc": "אישור",
+        "internet_short_status": "פרסום אישור",
+        "pl_url": "https://mavat.iplan.gov.il/SV4/1/3005104192/310",
+        "plan_charactor_name": "תכנית שמכוחה ניתן להוציא היתרים או הרשאות"
+      },
+      "reference_pages": [
+        9,
+        11,
+        12,
+        13,
+        17
+      ],
+      "layer4_objectids": {
+        "101": 283694
+      },
+      "rmi_plot_ids": [
+        "101"
+      ],
+      "rmi_current_blocks": {
+        "12722": "35"
+      },
+      "rows": [
+        {
+          "cells": [
+            "101"
+          ],
+          "use": "employment",
+          "mode": "future_only",
+          "page": 13,
+          "max_floors": 28,
+          "max_height_m": 100,
+          "profile": "mixed_urban_future",
+          "notes": "Residence depends on realization of employment rights (p.11); permitted hospitality and civic areas are not extra height. Parapets may screen engineering equipment above the concrete roof. Detailed layout/use mix is not fixed by the cell polygon.",
+          "former_plot": "103",
+          "land_use_he": "עירוני מעורב"
+        }
+      ]
+    },
+    {
+      "plan": "355-0912535",
+      "neighborhood": "Keren HaYesod 3",
+      "status": "withhold",
+      "reason": "Industrial land readjustment, not an office/housing redevelopment. Table 5 p.12: industrial cells 1001, 1002, 1003 each four above-entry floors / 25 m to the top floor, one basement; no separate height for a particular existing hall. Private/public open-space cells 1004/1005 excluded.",
+      "rmi_id": 3051547,
+      "rmi": {
+        "plan": "355-0912535",
+        "gazette": [
+          {
+            "date": "2021-12-22",
+            "issue": "10080"
+          }
+        ],
+        "approved_pdf": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051547.pdf",
+        "previous": [
+          [
+            "355-0463190",
+            "שינוי"
+          ],
+          [
+            "355-0661652",
+            "כפופה"
+          ],
+          [
+            "מכ/286",
+            "שינוי"
+          ],
+          [
+            "מכ/מק/701",
+            "שינוי"
+          ],
+          [
+            "תמ\"א 1",
+            "כפופה"
+          ],
+          [
+            "תמ\"א 38",
+            "כפופה"
+          ]
+        ],
+        "later": []
+      },
+      "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051547.pdf",
+      "pdf_sha256": "3b6b2aa45891334a3f503f8e6eb5f67ba24244da9bfe12b8d8bcb626549bd91c",
+      "pdf_print": 35,
+      "xplan": {
+        "pl_number": "355-0912535",
+        "pl_name": "מכ/מק/989 - קרן היסוד 3, טירת הכרמל",
+        "objectid": 17163,
+        "mp_id": 3005101472,
+        "pl_id": 3005184834,
+        "pl_order_print_version": 35,
+        "pl_tasrit_prn_version": 19,
+        "pl_date_8": 1640131200000,
+        "station_desc": "אישור",
+        "internet_short_status": "סיום טיפול",
+        "pl_url": "https://mavat.iplan.gov.il/SV4/1/3005101472/310",
+        "plan_charactor_name": "תכנית שמכוחה ניתן להוציא היתרים או הרשאות"
+      },
+      "reference_pages": [
+        9,
+        12
+      ],
+      "layer4_objectids": {
+        "1001": 210237,
+        "1002": 210236,
+        "1003": 210235,
+        "1004": 210238,
+        "1005": 210239
+      },
+      "rmi_plot_ids": [
+        "1001",
+        "1002",
+        "1003",
+        "1004",
+        "1005"
+      ],
+      "rmi_current_blocks": {
+        "10726": "90, 134, 146",
+        "11359": "20"
+      },
+      "rows": [
+        {
+          "cells": [
+            "1001",
+            "1002",
+            "1003"
+          ],
+          "use": "industrial",
+          "mode": "withhold",
+          "page": 12,
+          "max_floors": 4,
+          "max_height_m": 25,
+          "profile": "industrial_only",
+          "notes": "Industrial rights may be transferred between 1001 and 1002 under conditions. Neither land subdivision nor movable floor area identifies any building.",
+          "land_use_he": "תעשיה"
+        }
+      ]
+    },
+    {
+      "plan": "355-0869735",
+      "neighborhood": "HaLehi 8",
+      "status": "withhold",
+      "reason": "Freshmarket regularization/setback change, not a tower. Employment cell 67, not road cell 66. Table 5 p.11 permits two floors; the general 10 m limit is measured from ground to parapet/ridge, only 4.5 m within 3 m of the boundary and 5 m at the corner. No uniform 10 m existing mass or parcel gauge.",
+      "rmi_id": 3051663,
+      "rmi": {
+        "plan": "355-0869735",
+        "gazette": [
+          {
+            "date": "2022-04-12",
+            "issue": "10438"
+          }
+        ],
+        "approved_pdf": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051663.pdf",
+        "previous": [
+          [
+            "355-0661652",
+            "כפופה"
+          ]
+        ],
+        "later": []
+      },
+      "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051663.pdf",
+      "pdf_sha256": "e36a16dfced097f05c54c0d2a856a58d08617abe825270d5d1597db6c98c66fc",
+      "pdf_print": 27,
+      "xplan": {
+        "pl_number": "355-0869735",
+        "pl_name": "מכ/מק/ 988 - פרשמרקט - רח' לח\"י 8 טירת כרמל",
+        "objectid": 19125,
+        "mp_id": 3005075346,
+        "pl_id": 3005230414,
+        "pl_order_print_version": 27,
+        "pl_tasrit_prn_version": 19,
+        "pl_date_8": 1649721600000,
+        "station_desc": "אישור",
+        "internet_short_status": "סיום טיפול",
+        "pl_url": "https://mavat.iplan.gov.il/SV4/1/3005075346/310",
+        "plan_charactor_name": "תכנית שמכוחה ניתן להוציא היתרים או הרשאות"
+      },
+      "reference_pages": [
+        10,
+        11
+      ],
+      "layer4_objectids": {
+        "66": 227245,
+        "67": 227244
+      },
+      "rmi_plot_ids": [
+        "66",
+        "67"
+      ],
+      "rmi_current_blocks": {
+        "12669": "66, 67"
+      },
+      "rows": [
+        {
+          "cells": [
+            "67"
+          ],
+          "use": "employment",
+          "mode": "withhold",
+          "page": 11,
+          "max_floors": 2,
+          "max_height_m": null,
+          "profile": "nonuniform_ground_referenced",
+          "notes": "Table footnote 2 uses ground, NOT the standard designated-entrance datum. Keep the stepped limits as facts, not a relative or absolute roof height.",
+          "edge_limits": {
+            "datum": "ground_to_upper_parapet_or_ridge",
+            "general_m": 10,
+            "boundary_distance_m": 3,
+            "boundary_m": 4.5,
+            "corner_m": 5
+          },
+          "land_use_he": "תעסוקה"
+        }
+      ]
+    },
+    {
+      "plan": "355-0615005",
+      "neighborhood": "Harduf–Motzkin",
+      "status": "historical",
+      "reason": "Identity cross-check for SI 5281 building 3277 only. The predecessor for mixed-use cell 201 included block 10686 parcels 10,29,30,54. Pp.12–13 give 12 floors / 36.1 m, 96.75 m ASL; 355-0833863 amended the layout/limits. Neither this old cell nor parcel 29 identifies house number 2.",
+      "rmi_id": 3050856,
+      "rmi": {
+        "plan": "355-0615005",
+        "gazette": [
+          {
+            "date": "2019-10-24",
+            "issue": "8481"
+          }
+        ],
+        "approved_pdf": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050856.pdf",
+        "previous": [
+          [
+            "355-0661652",
+            "כפופה"
+          ],
+          [
+            "תמ\"א 34/ב/3",
+            "כפופה"
+          ],
+          [
+            "תמ\"א 34/ב/4",
+            "כפופה"
+          ],
+          [
+            "תמ\"א 35",
+            "כפופה"
+          ],
+          [
+            "תמ\"מ 6",
+            "כפופה"
+          ]
+        ],
+        "later": [
+          [
+            "355-0833863",
+            "שינוי"
+          ]
+        ]
+      },
+      "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050856.pdf",
+      "pdf_sha256": "58dd13a1569b283f1a6c97f51c9a9e374d09b2493a24f070a371d04f10383bd5",
+      "pdf_print": 35,
+      "xplan": {
+        "pl_number": "355-0615005",
+        "pl_name": "מכ/מק/938-מתחם מסחר ומגורים בפינת רחובות הרדוף מוצקין-טירת הכרמל",
+        "objectid": 12105,
+        "mp_id": 3000922179,
+        "pl_id": 3005036964,
+        "pl_order_print_version": 35,
+        "pl_tasrit_prn_version": 13,
+        "pl_date_8": 1571875200000,
+        "station_desc": "אישור",
+        "internet_short_status": "סיום טיפול",
+        "pl_url": "https://mavat.iplan.gov.il/SV4/1/3000922179/310",
+        "plan_charactor_name": "תכנית שמכוחה ניתן להוציא היתרים או הרשאות"
+      },
+      "reference_pages": [
+        4,
+        12,
+        13
+      ],
+      "layer4_objectids": {
+        "201": 136236,
+        "301": 136237,
+        "302": 136235
+      },
+      "rmi_plot_ids": [
+        "201",
+        "301",
+        "302"
+      ],
+      "rmi_current_blocks": {
+        "10686": "10, 29, 30, 54"
+      },
+      "rows": [
+        {
+          "cells": [
+            "201"
+          ],
+          "use": "residential",
+          "mode": "historical",
+          "page": 12,
+          "max_floors": 12,
+          "max_height_m": 36.1,
+          "profile": "predecessor_only",
+          "notes": "Separate residential/retail uses; not a current height or cadastral building identity.",
+          "max_asl_m": 96.75,
+          "land_use_he": "מגורים ומסחר"
+        }
+      ]
+    },
+    {
+      "plan": "355-0833863",
+      "neighborhood": "Harduf–Motzkin",
+      "status": "withhold",
+      "reason": "SI 5281 identity check, not an address match. Table 5 pp.13–14: west drawing buildings 1/4 have 37 m relative / 97.65 m ASL, east 2/3 have 46.84 m / 107.49 m ASL. Front and rear buildings have different floor counts. Drawing number 2 is not house number 2. Multiple buildings in cell 201/parcel vicinity; no unique identity for certificate 3277.",
+      "rmi_id": 3051468,
+      "rmi": {
+        "plan": "355-0833863",
+        "gazette": [
+          {
+            "date": "2021-08-22",
+            "issue": "9830"
+          }
+        ],
+        "approved_pdf": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051468.pdf",
+        "previous": [
+          [
+            "355-0615005",
+            "שינוי"
+          ],
+          [
+            "355-0661652",
+            "כפופה"
+          ]
+        ],
+        "later": []
+      },
+      "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051468.pdf",
+      "pdf_sha256": "24983d597f51c80aa1d2c13c6ebe9dc88a4ac2c9156c1ddc60026bb4fa2a8737",
+      "pdf_print": 22,
+      "xplan": {
+        "pl_number": "355-0833863",
+        "pl_name": "מכ/938/א - שינויים בהוראות תכנית מכ/מק/938 -טירת הכרמל",
+        "objectid": 16885,
+        "mp_id": 3005054954,
+        "pl_id": 3005159356,
+        "pl_order_print_version": 22,
+        "pl_tasrit_prn_version": 13,
+        "pl_date_8": 1629590400000,
+        "station_desc": "אישור",
+        "internet_short_status": "פרסום אישור",
+        "pl_url": "https://mavat.iplan.gov.il/SV4/1/3005054954/310",
+        "plan_charactor_name": "תכנית שמכוחה ניתן להוציא היתרים או הרשאות"
+      },
+      "reference_pages": [
+        4,
+        9,
+        13,
+        14
+      ],
+      "layer4_objectids": {
+        "201": 199251,
+        "301": 199254,
+        "302": 199252,
+        "303": 199255,
+        "401": 199253
+      },
+      "rmi_plot_ids": [
+        "201",
+        "301",
+        "302",
+        "303",
+        "401"
+      ],
+      "rmi_current_blocks": {
+        "10686": "10, 29, 30, 54"
+      },
+      "rows": [
+        {
+          "cells": [
+            "201"
+          ],
+          "use": "residential",
+          "mode": "withhold",
+          "page": 13,
+          "max_floors": null,
+          "max_height_m": null,
+          "profile": "harduf_front_rear",
+          "notes": "Table note 4: front = 11 above entrance and commercial floor; rear = 14 above entrance. The 15-floor total or registry's 14 floors cannot independently identify one tower. Do not conflate statutory relative heights or ASL with a roof observation.",
+          "building_limits": [
+            {
+              "drawing_buildings": [
+                "1",
+                "4"
+              ],
+              "relative_m": 37,
+              "asl_m": 97.65
+            },
+            {
+              "drawing_buildings": [
+                "2",
+                "3"
+              ],
+              "relative_m": 46.84,
+              "asl_m": 107.49
+            }
+          ],
+          "supersedes": [
+            "355-0615005:201"
+          ],
+          "land_use_he": "מגורים ד'"
+        }
+      ]
     }
   ],
-  "geometry_sha256": "1769c0a0c24a56b625e6b321ec9186757ba1f8e667fa7b525ff58442e83a723f"
+  "geometry_sha256": "faea5e9f95b9c71e407e760bb53960270a2c74e2ca8e74700ff3bab86a9271b7"
 }

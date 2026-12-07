@@ -68,6 +68,8 @@ interface AppState {
   layers: LayerVisibility;
   approvedNearby: boolean;
   setApprovedNearby: (enabled: boolean) => void;
+  futureSightlineRisk: boolean;
+  setFutureSightlineRisk: (enabled: boolean) => void;
   season: SeasonId;
   sunHour: number;
   visibilityMode: VisibilityMode;
@@ -151,6 +153,8 @@ export function openedNearbyGuide(s: AppState, nearbyOpener: AppState['nearbyOpe
     nearbyReturnState: s.nearbyPanelOpen ? s.nearbyReturnState : {selectedPlot:s.selectedPlot,selectedAptId:s.selectedAptId,cameraPreset:s.cameraPreset} };
 }
 const emptySightline = { sightline: null, sightlineFrame: null };
+// Keep the two permissions separate in shares: risk also displays records, but does not own a user's layer choice.
+export const showApprovedNearby = (s: Pick<AppState, 'approvedNearby' | 'futureSightlineRisk'>) => s.approvedNearby || s.futureSightlineRisk;
 const freezeComparisonLight = (s: AppState) => s.sunsetPlayback === 'playing' ? {sunsetPlayback:'paused' as const} : {};
 function savedNearby() {
   if (typeof window === 'undefined') return true;
@@ -250,7 +254,9 @@ export const useAppStore = create<AppState>((set) => ({
   setAerialStatus: (aerialStatus, aerialVisible) => set({ aerialStatus, aerialVisible }),
   layers: initialUrl.layers ?? {...DEFAULT_LAYERS},
   approvedNearby: initialUrl.approvedNearby ?? false,
-  setApprovedNearby: approvedNearby => set({ approvedNearby }),
+  setApprovedNearby: approvedNearby => set(approvedNearby ? {approvedNearby} : {approvedNearby, futureSightlineRisk:false}),
+  futureSightlineRisk: initialUrl.futureSightlineRisk ?? false,
+  setFutureSightlineRisk: futureSightlineRisk => set({futureSightlineRisk}),
   season: initialUrl.season ?? 'equinox',
   sunHour: initialUrl.hour ?? 15.5,
   visibilityMode: initialUrl.visibilityMode ?? 'clear',

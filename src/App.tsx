@@ -15,14 +15,12 @@ import { SceneCanvas } from './scene/SceneCanvas';
 import { TopBar, MobileDock } from './components/TopBar';
 import { WelcomeChooser } from './components/WelcomeChooser';
 import { PlotBadgesOverlay } from './components/PlotBadgesOverlay';
-import { PlotPicker } from './components/PlotPicker';
+import { ApartmentPlots } from './components/ApartmentPlots';
+import { DeckStudy, useLoadDeckStudy } from './lib/apartmentViews';
 import { SunTimeline } from './components/SunTimeline';
 import { OnboardingTip } from './components/OnboardingTip';
-import { PlotInspectorCard } from './components/PlotInspectorCard';
 import { ToolsDrawer } from './components/ToolsDrawer';
 import { NavigationHud } from './components/NavigationHud';
-import { BalconyHud } from './components/BalconyHud';
-import { NearbyPanel } from './components/NearbyPanel';
 import { NearbyLabelsOverlay } from './components/NearbyLabelsOverlay';
 import { nearbyViewAllowed } from './lib/nearby';
 import { useNearbyDirectory } from './lib/useNearbyDirectory';
@@ -32,6 +30,8 @@ import { SceneAnnouncement } from './components/SceneAnnouncement';
 import './components/explorer.css';
 
 const BASE = import.meta.env.BASE_URL;
+const BalconyHud=lazy(()=>import('./components/BalconyHud').then(m=>({default:m.BalconyHud})));
+const NearbyPanel=lazy(()=>import('./components/NearbyPanel').then(m=>({default:m.NearbyPanel})));
 const PhotoComparison = lazy(() => import('./components/PhotoComparison'));
 const Sources = lazy(() => import('./components/ProvenanceModal').then(m => ({default:m.ProvenanceModal})));
 
@@ -49,6 +49,13 @@ function useIsMobile() {
   return isMobile;
 }
 
+// Keep visited controls mounted for their existing return-focus and request-cache lifecycles.
+function useVisited(open:boolean) {
+  const [visited,setVisited]=useState(open);
+  useEffect(()=>{if(open)setVisited(true);},[open]);
+  return open||visited;
+}
+
 export function App() {
   const isMobile = useIsMobile();
   const [studyOpen,setStudyOpen] = useState(false), [photo,setPhoto] = useState<PhotoReference | null>(null);
@@ -58,6 +65,8 @@ export function App() {
   const selectedPlot = useAppStore(s => s.selectedPlot);
   const nearbyActive = useAppStore(s => s.nearbyEnabled && nearbyViewAllowed(s));
   const guideOpen=useAppStore(s=>s.nearbyPanelOpen);
+  const renderGuide=useVisited(guideOpen);
+  const renderBalcony=useVisited(useAppStore(s=>s.cameraPreset.startsWith('balcony')));
   const provenanceOpen = useAppStore(s => s.provenanceOpen);
   const aerialVisible = useAppStore(s => s.aerialVisible && s.satelliteOverlay && s.visualStyle === 'concept');
 
@@ -65,6 +74,9 @@ export function App() {
   const [p1961, setP1961] = useState<Project1961Data | null>(null);
   const [p1960, setP1960] = useState<Project1961Data | null>(null);
   const {onCoreMounted,loadContext} = useCoreLoading(Boolean(meta && p1960 && p1961),studyOpen);
+  const deckStudyActive=useAppStore(s=>s.cameraPreset.startsWith('balcony')||!!s.selectedAptId||
+    (s.toolsOpen&&(['plots','sun','sections'].includes(s.toolsTab))));
+  const deckStudy=useLoadDeckStudy(loadContext&&!studyOpen&&deckStudyActive,p1961,p1960);
   const {state: nearbyState, retry: retryNearby} = useNearbyDirectory(loadContext && (nearbyActive||guideOpen) && !studyOpen);
   const nearby = nearbyActive && nearbyState.status === 'ready' && nearbyState.geometry === 'ready' ? nearbyState.directory : null;
   const directory = nearbyState.status === 'ready' ? nearbyState.directory : null;
@@ -203,7 +215,7 @@ export function App() {
   }
 
   return (
-    <div className="relative w-full h-[100dvh] overflow-hidden bg-slate-950">
+    <DeckStudy.Provider value={deckStudy}><div className="relative w-full h-[100dvh] overflow-hidden bg-slate-950">
       {/* Unobstructed Full-Bleed Interactive 3D Viewport */}
       <main className="w-full h-full">
         <SceneCanvas
@@ -242,13 +254,12 @@ export function App() {
       <TopBar isMobile={isMobile} />
 
       {/* First-Person Balcony HUD (supports all 17 plots across 1961 & 1960) */}
-      <BalconyHud p1961={combinedProjects} isMobile={isMobile}/>
+      {renderBalcony&&<Suspense fallback={null}><BalconyHud p1961={combinedProjects} isMobile={isMobile}/></Suspense>}
 
       <ToolsDrawer meta={activeMeta} isMobile={isMobile} onPhotoStudy={() => {setPhotoAir('clear');setStudyOpen(true);}}
-        plots={selectedPlot?<PlotInspectorCard p1961={activeP1961} p1960={activeP1960} isMobile={isMobile}/>:
-          <PlotPicker p1961={activeP1961} p1960={activeP1960} isMobile={isMobile}/>}
-        nearby={<NearbyPanel crest={activeMeta.terrain.carmel_crest?.bounds_local} state={nearbyState} retry={retryNearby} isMobile={isMobile}
-          plot={combinedProjects.plots.find(p => p.plot === selectedPlot) ?? null}/>}/>
+        plots={<ApartmentPlots p1961={activeP1961} p1960={activeP1960} isMobile={isMobile}/>}
+        nearby={renderGuide&&<Suspense fallback={<p role="status">{t(lang,'loadingScene')}</p>}><NearbyPanel crest={activeMeta.terrain.carmel_crest?.bounds_local} state={nearbyState} retry={retryNearby} isMobile={isMobile}
+          plot={combinedProjects.plots.find(p => p.plot === selectedPlot) ?? null}/></Suspense>}/>
 
       {/* Interactive Compass, Zoom +/- & Mouse/Keyboard Controls Guide */}
       <NavigationHud isMobile={isMobile} />
@@ -262,7 +273,7 @@ export function App() {
         <PhotoComparison lang={lang} frame={photoFrame} readyId={readyPhoto} onSelect={setPhoto} onClose={closeStudy}
           air={photoAir} setAir={setPhotoAir}/>
       </Suspense>}
-    </div>
+    </div></DeckStudy.Provider>
   );
 }
 

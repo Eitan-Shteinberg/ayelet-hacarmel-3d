@@ -51,6 +51,7 @@
 .sea-bars { display: inline-flex; gap: 2px; align-items: end; }
 .sea-bars i { width: 3px; height: 4px; background: #e8b47b; }
 .sea-bars i[data-clear="true"] { height: 9px; background: #88d9f7; }
+.sea-bars i[data-future="true"] { border-block-start: 3px dashed #e879f9; }
 .sea-bars i[data-in-frame="false"] { opacity: .45; }
 .balcony-rays { padding: 5px 7px; border-radius: 999px; background: #394b55; color: #e5eef5; font-size: 11px; }
 

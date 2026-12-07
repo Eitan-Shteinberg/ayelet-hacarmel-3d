@@ -1,4 +1,4 @@
-import { act, createElement as h } from 'react';
+import { act, createElement as h, Fragment } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
@@ -8,17 +8,23 @@ import { expect, it, vi } from 'vitest';
 import { ContextLayers } from './ContextLayers';
 import { TerrainLayer } from './TerrainLayer';
 import { computeSolarPosition } from '../lib/solar';
-import type { LayerVisibility, Project1961Data, SceneMetadata, TerrainMode } from '../types';
+import type { ApartmentSlot, Project1961Data, SceneMetadata, TerrainMode } from '../types';
 import { usePlanningRecords } from '../lib/approvedNearby';
+import { useAppStore } from '../store/useAppStore';
+import { SeaViewReadout } from '../components/SeaViewReadout';
+import { analyzeSightline } from '../lib/sightline';
 
 // Exercise the real layer composition; only the mesh loaders/rendering leaves are stubs.
-let terrainMode: TerrainMode = 'proposed';
-let approvedNearby = false;
-const layers: LayerVisibility = { p1960:true,p1961:true,otherPlanned:true,publicSites:true,retainingWalls:true,
-  proposedInfrastructure:true,osmExisting:true,trees:true,plotBadges:true,contextBadges:false };
+const setTerrain = (terrainMode:TerrainMode) => useAppStore.setState({terrainMode});
 const requests: string[] = [];
 const drawn = new Map<string, Group>();
-vi.mock('../store/useAppStore', () => ({ useAppStore: (read: (s: {terrainMode: TerrainMode; approvedNearby:boolean; layers: LayerVisibility; visualStyle:string; satelliteOverlay:boolean; setAerialStatus:()=>void}) => unknown) => read({terrainMode,approvedNearby,layers,visualStyle:'concept',satelliteOverlay:true,setAerialStatus:()=>{}}) }));
+vi.mock('../store/useAppStore', async load => {
+  const original = await load<typeof import('../store/useAppStore')>(), store = original.useAppStore;
+  // Static-render probes should also observe the test's current site mode rather than the boot snapshot.
+  const api = {...store,getInitialState:store.getState}, {useStore} = await import('zustand');
+  const select = <T>(read:(s:ReturnType<typeof store.getState>)=>T) => useStore(api,read);
+  return {...original,useAppStore:Object.assign(select,store)};
+});
 vi.mock('@react-three/fiber', () => ({ useFrame: () => {}, useThree: (read: (s: unknown) => unknown) => read({gl:{capabilities:{maxTextureSize:4096}}}) }));
 vi.mock('@react-three/drei', () => ({ useGLTF: (path: string) => {
   const file = path.split('/').pop()!;
@@ -40,7 +46,7 @@ it('unmounts both projects, civic/neighbor masses, walls and infrastructure toge
   const props = {p1961:project('1961'),p1960:project('1960'),duskFactor:0,solarAltitude:30,
     trees:[],osmBuildings:[],badges:[],badgeElMapRef:{current:new Map()},clippingPlanes:[]};
   for (const mode of ['proposed','existing','proposed'] as const) {
-    terrainMode = mode; requests.length = 0;
+    setTerrain(mode); requests.length = 0;
     const markup = renderToStaticMarkup(h(ContextLayers,props));
     expect(markup).toContain('existing-city');
     for (const leaf of ['project-1961','project-1960','planned-street-furniture']) expect(markup.includes(leaf)).toBe(mode === 'proposed');
@@ -51,7 +57,7 @@ it('unmounts both projects, civic/neighbor masses, walls and infrastructure toge
 it('draws the selected site and regional terrain as shadow casters, with roundabouts only on the proposed surface', () => {
   const meta: SceneMetadata = JSON.parse(readFileSync(resolve('public','data','scene-metadata.json'),'utf8'));
   for (const mode of ['existing','proposed'] as const) {
-    terrainMode = mode; requests.length = 0; drawn.clear();
+    setTerrain(mode); requests.length = 0; drawn.clear();
     renderToStaticMarkup(h(TerrainLayer,{terrain:meta.terrain, solar:computeSolarPosition('equinox',7.5), isMobile:true, clippingPlanes:[]}));
     expect(requests.includes('roundabouts.glb')).toBe(mode === 'proposed');
     for (const file of [`terrain-site-${mode}.glb`,'terrain-regional.glb']) {
@@ -62,7 +68,7 @@ it('draws the selected site and regional terrain as shadow casters, with roundab
 });
 
 it('requests only the site terrain and project models before the context gate releases', () => {
-  terrainMode='proposed'; requests.length=0;
+  setTerrain('proposed'); requests.length=0;
   const meta:SceneMetadata=JSON.parse(readFileSync(resolve('public','data','scene-metadata.json'),'utf8'));
   renderToStaticMarkup(h(TerrainLayer,{terrain:meta.terrain,solar:computeSolarPosition('equinox',7.5),isMobile:true,clippingPlanes:[],loadContext:false}));
   const project=(id:string) => JSON.parse(readFileSync(resolve('public','data',`project${id}-architecture.json`),'utf8')) as Project1961Data;
@@ -82,7 +88,7 @@ it('does not contact Esri or load regional albedos until the core gate releases'
     isMobile:true,clippingPlanes:[],loadContext})));
   const urls=()=>fetcher.mock.calls.map(([url])=>url);
   try {
-    terrainMode='proposed'; draw(false);
+    setTerrain('proposed'); draw(false);
     expect(urls().some(url=>url.endsWith('ground-proposed.webp'))).toBe(true);
     expect(urls().some(url=>url.includes('regional') || url.startsWith('https:'))).toBe(false);
     draw(true);
@@ -90,7 +96,7 @@ it('does not contact Esri or load regional albedos until the core gate releases'
   } finally {act(()=>root.unmount()); vi.unstubAllGlobals();}
 });
 
-it('requests and draws the separate annotation geometry only after opt-in, outside photo and existing views', async () => {
+it.each(['records','future risk'])('requests and draws the separate annotation geometry only after %s opt-in, outside photo and existing views', async permission => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
   const raw=JSON.parse(readFileSync(resolve('public','data','approved-nearby.json'),'utf8'));
   const fetcher=vi.fn(async () => ({ok:true,json:async () => raw}));
@@ -98,16 +104,23 @@ it('requests and draws the separate annotation geometry only after opt-in, outsi
   const host=document.createElement('div'), root=createRoot(host);
   const props={p1961:{} as Project1961Data,p1960:{} as Project1961Data,duskFactor:0,solarAltitude:30,
     trees:[],osmBuildings:[],badges:[],badgeElMapRef:{current:new Map()},clippingPlanes:[]};
+  const baseline = analyzeSightline({id:'apt',balcony_world_3js:[0,70,0]} as ApartmentSlot,[[-100,-100],[-100,100]],new Map(),[])!.result;
   const draw=async (loadContext=true, reference=false, photoStudyOpen=false) => {
-    await act(async () => {root.render(h(ContextLayers,{...props,loadContext,reference,photoStudyOpen}));});
+    await act(async () => {root.render(h(Fragment,null,h(ContextLayers,{...props,loadContext,reference,photoStudyOpen}),
+      !photoStudyOpen && !reference && h(SeaViewReadout,{result:baseline,lang:'en'})));});
     await act(async () => {await vi.dynamicImportSettled();});
   };
   try {
-    terrainMode='proposed'; await draw(); approvedNearby=true;
-    await draw(false); await draw(true,true); await draw(true,false,true);
-    terrainMode='existing'; await draw();
+    useAppStore.setState({terrainMode:'proposed',cameraPreset:'balcony_west',toolsOpen:false});
+    await draw(); await draw(false);
+    act(() => {
+      if (permission === 'records') useAppStore.getState().setApprovedNearby(true);
+      else host.querySelector<HTMLInputElement>('.sea-readout input')!.click();
+    });
+    await draw(true,true); await draw(true,false,true);
+    act(() => setTerrain('existing')); await draw();
     expect(fetcher).not.toHaveBeenCalled();
-    terrainMode='proposed'; await draw();
+    await act(async () => { setTerrain('proposed'); await vi.dynamicImportSettled(); });
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(fetcher.mock.calls[0][0]).toMatch(/\/data\/approved-nearby\.json$/);
     const parcel=host.querySelector('[name="xplan-355-0898726-cell-760"]')!;
@@ -117,11 +130,11 @@ it('requests and draws the separate annotation geometry only after opt-in, outsi
     const ringCount=raw.statutory.reduce((sum:number,c:{other_rings_xyz?:unknown[]})=>sum+1+(c.other_rings_xyz?.length??0),0);
     expect(host.querySelectorAll('[name="nearby-planning-annotations"] mesh')).toHaveLength(ringCount);
     await draw(true,true); expect(host.querySelector('[name="nearby-planning-annotations"]')).toBeNull();
-    await draw(); approvedNearby=false; await draw();
+    await draw(); act(() => useAppStore.getState().setApprovedNearby(false));
     expect(host.querySelector('[name="nearby-planning-annotations"]')).toBeNull();
     expect(fetcher).toHaveBeenCalledTimes(1);
   } finally {
-    approvedNearby=false; terrainMode='proposed'; act(() => root.unmount());
+    act(() => root.unmount()); useAppStore.setState(useAppStore.getInitialState());
     usePlanningRecords.setState({data:null,error:false}); vi.unstubAllGlobals();
   }
 });

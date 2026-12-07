@@ -130,6 +130,14 @@ class BuildingTruthTests(unittest.TestCase):
         self.assertIn("floor_area_inconsistent", verdicts[1193]["failed_gates"])
         self.assertEqual(verdicts[3277]["decision"], "outside_footprint_tolerance")
         self.assertFalse(verdicts[3277]["named_street_agrees"])
+        harduf = verdicts[3277]
+        self.assertEqual((harduf["parcel_objectid"], harduf["parcel_plausible_footprints"],
+                          harduf["exact_government_labels"]), (476023, 2, 0))
+        number = harduf["address_recheck"]
+        self.assertEqual((number["govmap_parcel_ids"], number["govmap_control_8_ids"]),
+                         (["parcel|LAYER_PARCEL_ALL|495368"], ["address|ADDR|53839974"]))
+        self.assertEqual(number["layer_target_ids"] + number["govmap_exact_ids"] + number["govmap_street_target_ids"], [])
+        self.assertNotIn("osm_id", harduf)
         permits = [permit_fields(e, pid) for pid in (5745, 8391)]
         self.assertEqual((permits[0]["updated"], permits[0]["building_updated"], permits[0]["designation_updated"]),
                          ("16/02/2025", "24/03/2025", "16/02/2026"))

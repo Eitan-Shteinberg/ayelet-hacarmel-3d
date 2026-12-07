@@ -46,6 +46,29 @@
 .plot-grid strong {color:var(--coast-sky);font-size:1rem;}
 .plot-grid[data-project="1960"] strong {color:var(--coast-amber);}
 .plot-grid small {font-size:.75rem;color:var(--coast-muted);}
+.apt-views-switch {margin-block-end:10px;}
+.apt-shortlist,.shortlist-filters,.deck-sun {display:grid;gap:8px;}
+.apt-shortlist>h2,.deck-sun>strong{font-weight:650;}
+.shortlist-filters{grid-template-columns:minmax(0,2fr) minmax(0,1fr);}
+.shortlist-filters label {display:grid;gap:4px;}
+.shortlist-filters label:last-child{grid-column:1/-1;}
+.shortlist-filters :is(input,select){width:100%;min-height:40px;background:var(--coast-surface);color:var(--coast-text);border:1px solid var(--coast-border-strong);border-radius:8px;padding:4px;}
+.shortlist-check,.slot-score,.plot-sea-score {display:inline-flex;align-items:center;gap:4px;}
+.shortlist-check{min-height:40px;}
+.shortlist-results>li {display:flex;align-items:center;border-block-start:1px solid var(--coast-border);padding-block:6px;gap:6px;}
+.shortlist-slot {flex:1;min-width:0;text-align:start;display:grid;gap:2px;}
+.shortlist-slot small,.deck-sun small{font-size:.75rem;color:var(--coast-muted);}
+.shortlist-pov {min-height:44px;padding:4px;color:var(--coast-sky);}
+.view-dot {display:inline-block;flex:none;width:8px;height:8px;border-radius:50%;background:var(--coast-border-strong);}
+.view-dot[data-verdict=clear]{background:var(--coast-clear);}
+.view-dot[data-verdict=partial]{background:var(--coast-amber);}
+.slot-score{font-size:.75rem;white-space:nowrap;}
+.deck-sun{padding:8px;border:1px solid var(--coast-border);border-radius:8px;}
+.deck-sun .segmented{justify-self:start;}
+.deck-sun-strip {display:grid;grid-template-columns:repeat(28,minmax(0,1fr));gap:1px;}
+.deck-sun-strip i{height:12px;background:var(--coast-hover);}
+.deck-sun-strip i[data-lit=true]{background:var(--coast-amber);}
+.deck-sun-axis {display:flex;justify-content:space-between;font-size:.75rem;color:var(--coast-muted);}
 .panel-action {display:block;inline-size:100%;margin-block:8px;padding:9px;border:1px solid var(--coast-border-strong);color:var(--coast-sky);}
 .explore-panes :is(p,label,summary), .source-dialog p, .project-welcome-panel p {font-size:.8125rem;line-height:1.45;}
 .explore-panes :is(small,[class*="text-[9"],[class*="text-[10"],[class*="text-[11"],.inspector-count,.inspector-project),

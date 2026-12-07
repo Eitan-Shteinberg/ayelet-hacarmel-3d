@@ -7,6 +7,8 @@ import { BalconyHud } from '../components/BalconyHud';
 import { requiredOccluders, type Coast } from '../lib/coast';
 import { registerCameraPose } from '../lib/cameraPose';
 import { decodeUrlState } from '../lib/geo';
+import { usePlanningRecords, type PlanningRecords } from '../lib/approvedNearby';
+import { analyzeSightline } from '../lib/sightline';
 import { useAppStore } from '../store/useAppStore';
 import { closeSplit, MAX_WIPE, MIN_WIPE, useBalconySplit } from '../store/balconySplit';
 import { BalconySplitRenderPass, drawBalconySplit, splitScratch } from './BalconySplitRenderPass';
@@ -43,7 +45,7 @@ function mount(isMobile = false, model = project) {
 const find = (label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
 const click = (label: string) => act(() => find(label)!.click());
 
-it('only takes the render pass for a valid desktop pair; labels the two measured sectors, including genuine zero and missing data', () => {
+it('only takes the render pass for a valid desktop pair; labels the two measured sectors, including genuine zero and missing data', async () => {
   const obstacle = new Mesh(new BoxGeometry(1,12,16));
   obstacle.position.set(-3,b.eye_height_asl_m,140); roots.get('osm-instances')!.add(obstacle);
   try {
@@ -52,6 +54,7 @@ it('only takes the render pass for a valid desktop pair; labels the two measured
     act(() => get().saveComparisonSlot('B',b)); act(() => get().toggleSunsetPlayback());
     const hour = get().sunHour;
     click('Split view'); expect(scheduled.size).toBe(1);
+    await act(async()=>{await vi.dynamicImportSettled();});
     expect(get()).toMatchObject({ selectedAptId:a.id, sunsetPlayback:'paused', sunHour:hour });
     const card = (letter: string) => host.querySelector(`[aria-label="Balcony ${letter}"]`)!.textContent;
     expect(card('A')).toContain('Plot 1 · Floor 3'); expect(card('A')).toContain('101.6'); expect(card('A')).toContain('7/7 open to sea');
@@ -71,7 +74,7 @@ it('only takes the render pass for a valid desktop pair; labels the two measured
   } finally { obstacle.geometry.dispose(); }
 });
 
-it('does not reactivate stale comparisons after a clear, dataset change, mobile resize, or leaving the balcony', () => {
+it('does not reactivate stale comparisons after a clear, dataset change, mobile resize, or leaving the balcony', async () => {
   get().saveComparisonSlot('B',b); mount(); click('Split view');
   act(() => get().clearComparisonSlot('B')); expect(scheduled.size).toBe(0);
   expect(find('Split view')).toBeNull();
@@ -79,11 +82,60 @@ it('does not reactivate stale comparisons after a clear, dataset change, mobile 
   mount(false,{ ...project, plots:[project.plots[0]] }); expect(find('Split view')).toBeNull();
   mount(); expect(scheduled.size).toBe(0); click('Split view');
   mount(true); expect(find('Split view')).toBeNull(); expect(useBalconySplit.getState().pair).toBeNull();
+  await act(async()=>{await vi.dynamicImportSettled();});
   expect(host.querySelector('.balcony-elevator')?.contains(find('Floor Up'))).toBe(true);
   expect(host.querySelector('.balcony-dock')?.contains(find('Motion look'))).toBe(true);
   expect(host.querySelector('.balcony-head-actions')?.contains(find('Manage balcony comparison'))).toBe(true);
   mount(); click('Split view'); click('Exit Balcony View'); expect(scheduled.size).toBe(0);
   act(() => get().showComparisonSlot('A',project.plots)); expect(useBalconySplit.getState().pair).toBeNull();
+});
+
+it('adds separate statutory evidence per deck without recasting, replacing the active eye, or withholding either baseline', async () => {
+  const records:PlanningRecords = {schema:1, marker:{radius_m:8,metres_per_floor:3}, statutory:[],
+    stage_a:[{geometry:'registry_point',project_id:1,building_id:2,point_xyz:[-40,50,145.5],floors_above_ground:25,
+      name:{en:'Registry marker',he:'סימון'},source_url:'https://data.gov.il/test'}]};
+  const cell = (plan:string, id:string, z:number): PlanningRecords['statutory'][number] => ({
+    geometry:'land_use_cell', plan, cell:id, name:{en:'Plan '+plan,he:'תכנית '+plan}, height_m_above_designated_entrance:100,
+    outline_xyz:[[-39,50,z-1],[-41,50,z-1],[-41,50,z+1],[-39,50,z+1]], floors_above_designated_entrance:25,
+    table:5,rights_url:'https://apps.land.gov.il/test'});
+  records.statutory.push(cell('P1','A1',0),cell('P1','A2',0),cell('P2','A3',0),cell('P3','B1',140));
+  const obstacle = new Mesh(new BoxGeometry(2,16,2));
+  obstacle.name = 'standing facade'; obstacle.position.set(-20,88.5,140); roots.get('osm-instances')!.add(obstacle);
+  const raycast = vi.spyOn(obstacle,'raycast');
+  try {
+    get().saveComparisonSlot('B',b); mount(); click('Split view');
+    await act(async () => { await vi.dynamicImportSettled(); });
+    const read = () => useBalconySplit.getState().evidence!;
+    const card = (side:string) => host.querySelector<HTMLElement>(`[aria-label="Balcony ${side}"]`)!;
+    const baseline = read(), count = raycast.mock.calls.length, before = get();
+    expect(baseline.map(r => [r?.clearRays,r?.futureRisk])).toEqual([[7,undefined],[6,undefined]]);
+    act(() => card('A').querySelector<HTMLInputElement>('input[type=checkbox]')!.click());
+    expect(get().futureSightlineRisk).toBe(true);
+    expect(read().map(r => r?.futureRisk)).toEqual([null,null]);
+    for (const side of ['A','B']) expect(card(side).textContent).toContain('check pending');
+    act(() => usePlanningRecords.setState({error:true}));
+    expect(card('A').textContent).toContain('check unavailable');
+    expect(card('B').textContent).toContain('6/7 open to sea');
+    act(() => usePlanningRecords.setState({data:records,error:false}));
+    expect(read().map(r => r?.futureRisk?.crossingClearRays)).toEqual([1,0]);
+    expect(read().map(r => r?.futureRisk?.plans)).toEqual([['P1','P2'],[]]);
+    expect(card('A').textContent).toContain('1/7 rays are clear now'); expect(card('A').textContent).toContain('Plan P2');
+    expect(card('B').textContent).toContain('0/7 rays are clear now'); expect(card('B').textContent).not.toContain('P3');
+    expect(raycast).toHaveBeenCalledTimes(count);
+    for (const [i,apt] of [a,b].entries()) {
+      expect(read()[i]!.rays).toBe(baseline[i]!.rays);
+      const {futureRisk, ...unchanged} = read()[i]!;
+      expect(unchanged).toEqual(baseline[i]);
+      expect(futureRisk).toEqual(analyzeSightline(apt,coast,roots,requiredOccluders(get().layers,'proposed'),0,null,records.statutory)!.result.futureRisk);
+    }
+    act(() => get().setFutureSightlineRisk(false));
+    expect(read()).toEqual(baseline);
+    expect(get()).toMatchObject({cameraSeq:before.cameraSeq,selectedAptId:a.id,cameraPreset:before.cameraPreset,sunHour:before.sunHour});
+    expect(useBalconySplit.getState().pair).toBe(before.comparisonSlots);
+  } finally {
+    act(() => usePlanningRecords.setState({data:null,error:false}));
+    obstacle.geometry.dispose(); raycast.mockRestore();
+  }
 });
 
 it('copies the real active deck while split and returns to it without including split cameras or stale slots in the link', async () => {
@@ -92,9 +144,10 @@ it('copies the real active deck while split and returns to it without including 
   const location = window.location.href;
   try {
     get().saveComparisonSlot('B',b); get().showComparisonSlot('B',project.plots); mount(); click('Split view');
+    act(() => get().setFutureSightlineRisk(true));
     await act(async () => { find('Copy view link')!.click(); });
     const query = new URL(host.querySelector<HTMLInputElement>('input[type=url]')!.value).search;
-    expect(decodeUrlState(query)).toMatchObject({ plot:b.plot, apt:b.id, pose:shared, view:'balcony_west' });
+    expect(decodeUrlState(query)).toMatchObject({ plot:b.plot, apt:b.id, pose:shared, view:'balcony_west', futureSightlineRisk:true });
     expect(useBalconySplit.getState().pair).toBe(get().comparisonSlots);
     click('Return to single view'); expect(host.querySelector('[role=slider]')).toBeNull();
     expect(get()).toMatchObject({ selectedAptId:b.id, selectedPlot:b.plot, cameraPreset:'balcony_west' });
@@ -136,4 +189,15 @@ it('draws adjacent scissor rectangles through independent deck cameras using the
     expect(color.equals(clearColor)).toBe(true); expect(alpha).toBe(.75); expect(gl.autoClear).toBe(true);
     expect(active.position.equals(originalEye) && active.quaternion.equals(originalQ) && active.projectionMatrix.equals(originalLens)).toBe(true);
   }
+  // Resize between camera/layout updates: both borrowed cameras use the current *full* viewport,
+  // not half its width, and never change the interactive camera's lens.
+  const resized: {aspect:number;fov:number;rect:number[];eye:number[]}[]=[];
+  const resizeGl={...gl,render:(_scene:Scene,cam:PerspectiveCamera)=>resized.push({
+    aspect:cam.aspect,fov:cam.getEffectiveFOV(),rect:scissor.toArray(),eye:cam.position.toArray()})};
+  drawBalconySplit(resizeGl as unknown as WebGLRenderer,scene,active,[a,b],501,800,50,scratch);
+  expect(resized.map(x=>x.aspect)).toEqual([501/800,501/800]);
+  expect(resized.map(x=>x.fov)).toEqual([active.getEffectiveFOV(),active.getEffectiveFOV()]);
+  expect(resized.map(x=>x.rect)).toEqual([[0,0,251,800],[251,0,250,800]]);
+  expect(resized.map(x=>x.eye)).toEqual([a.balcony_world_3js,b.balcony_world_3js]);
+  expect(active.aspect).toBe(1.5);expect(viewport.equals(initialViewport)&&scissor.equals(initialScissor)).toBe(true);
 });

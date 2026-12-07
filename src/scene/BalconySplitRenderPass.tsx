@@ -1,8 +1,9 @@
-import { useLayoutEffect, useMemo } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Color, PerspectiveCamera, Vector4, type Scene, type WebGLRenderer } from 'three';
 import { requiredOccluders, type Coast } from '../lib/coast';
-import { analyzeSightline } from '../lib/sightline';
+import { analyzeSightline, withFutureSightlineRisk, type SightlineAnalysis } from '../lib/sightline';
+import { useFutureSightlineCells } from '../lib/approvedNearby';
 import { useAppStore } from '../store/useAppStore';
 import { closeSplit, resolveSplit, useBalconySplit } from '../store/balconySplit';
 import type { ApartmentSlot, Plot1961, TreeTuple } from '../types';
@@ -11,14 +12,6 @@ import { useOccluderRoots } from './Occluders';
 export function splitScratch() {
   return { cameras: [new PerspectiveCamera(), new PerspectiveCamera()], viewport: new Vector4(),
     scissor: new Vector4(), color: new Color() };
-}
-
-export function useSplitShadowPlots(plots: Plot1961[], allowed: boolean) {
-  const pair = useBalconySplit(s => allowed ? s.pair : null);
-  return useMemo(() => {
-    const both = pair && plots.filter(plot => plot.plot === pair.A?.plot || plot.plot === pair.B?.plot);
-    return both?.length ? both : null;
-  }, [plots, pair]);
 }
 
 /** The two full-width projections line up at the wipe; narrowing the viewport would squeeze the lens. */
@@ -37,6 +30,7 @@ export function drawBalconySplit(gl: WebGLRenderer, scene: Scene, active: Perspe
     for (let i = 0; i < 2; i++) {
       const cam = saved.cameras[i];
       cam.copy(active, false);
+      if(cam.aspect!==width/height){cam.aspect=width/height;cam.updateProjectionMatrix();}
       cam.position.fromArray(decks[i].balcony_world_3js);
       cam.updateMatrixWorld(true);
       gl.setScissor(i ? cut : 0, 0, i ? width - cut : cut, height);
@@ -55,15 +49,22 @@ function ActiveSplit({ plots, coast, trees, decks }: SplitProps & { decks: reado
   const saved = useMemo(splitScratch, []);
   const roots = useOccluderRoots(), layers = useAppStore(s => s.layers), terrain = useAppStore(s => s.terrainMode);
   const style = useAppStore(s => s.visualStyle);
+  const cells = useFutureSightlineCells();
+  const [baseline, setBaseline] = useState<readonly [SightlineAnalysis | null, SightlineAnalysis | null] | null>(null);
   useLayoutEffect(() => {
     const measure = (apt: ApartmentSlot) => {
       const plot = plots.find(p => p.plot === apt.plot);
       return terrain === 'proposed' && plot ? analyzeSightline(apt, coast, roots, requiredOccluders(layers, terrain),
-        plot.ew_angle_deg, layers.trees ? trees : null)?.result ?? null : null;
+        plot.ew_angle_deg, layers.trees ? trees : null) : null;
     };
-    useBalconySplit.setState({ evidence: [measure(decks[0]), measure(decks[1])] });
-    return () => { useBalconySplit.setState({ evidence: null }); };
+    setBaseline([measure(decks[0]), measure(decks[1])]);
   }, [decks, plots, coast, trees, roots, layers, terrain, style]);
+  useLayoutEffect(() => {
+    if (!baseline) return;
+    const result = (i: 0 | 1) => withFutureSightlineRisk(baseline[i], cells)?.result ?? null;
+    useBalconySplit.setState({ evidence: [result(0), result(1)] });
+  }, [baseline, cells]);
+  useLayoutEffect(() => () => { useBalconySplit.setState({ evidence:null }); }, []);
   useFrame(({ gl, scene, camera, size }) => {
     if (!(camera instanceof PerspectiveCamera) || !useBalconySplit.getState().pair) { gl.render(scene, camera); return; }
     drawBalconySplit(gl, scene, camera, decks, size.width, size.height, useBalconySplit.getState().wipe, saved);

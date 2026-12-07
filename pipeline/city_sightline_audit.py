@@ -18,12 +18,28 @@ FAN_DEGREES = (-24, -16, -8, 0, 8, 16, 24)
 TOP_N = 10
 TERRAIN, PLANNED = -2, -1
 UNIT_BOX = trimesh.creation.box().triangles
+CONTEXT_MESHES = (("terrain-site-proposed", TERRAIN), ("terrain-regional", TERRAIN), ("roundabouts", TERRAIN),
+                  ("retaining-walls", PLANNED), ("buildings-planned-other", PLANNED), ("buildings-public", PLANNED))
+
+
+def face_intersections(direction, offsets, e1, e2, far):
+    """Shared two-sided Möller–Trumbore kernel for a segment or a packet of parallel solar rays."""
+    p = np.cross(direction, e2)
+    dot = lambda a, b: np.einsum("ij,ij->i", a, b)
+    det = dot(e1, p)
+    inv = np.divide(1., det, out=np.zeros_like(det), where=abs(det) > 1e-10)
+    u = dot(offsets, p) * inv
+    q = np.cross(offsets, e1)
+    v = np.einsum("ij,j->i", q, direction) * inv
+    t = dot(e2, q) * inv
+    hit = (u >= -1e-10) & (v >= -1e-10) & (u + v <= 1 + 1e-10) & (t >= .01) & (t <= far)
+    return t, hit
 
 
 class FirstHitIndex:
     """3-D segment/triangle intersections, accelerated by bounds of horizontal triangle clusters."""
 
-    def __init__(self, triangles, owners):
+    def __init__(self, triangles, owners, sources=None):
         triangles = np.asarray(triangles, dtype=float)
         # A triangle may extend beyond its centroid tile. Cull on the union of
         # actual triangle bounds, not tile edges; this also handles vertical walls.
@@ -36,8 +52,10 @@ class FirstHitIndex:
         self.hi = np.maximum.reduceat(tri.max(axis=1), starts, axis=0).T.copy()
         self.a, self.e1, self.e2 = tri[:, 0], tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
         self.owners = np.asarray(owners)[order]
+        self.sources = None if sources is None else np.asarray(sources)[order]
 
-    def nearest(self, origin, target):
+    def nearest(self, origin, target, *, with_source=False):
+        """Optionally return (owner, source index); both modes use exactly the same first face."""
         origin = np.asarray(origin)
         delta = np.subtract(target, origin)
         distance = np.linalg.norm(delta)
@@ -57,22 +75,18 @@ class FirstHitIndex:
         if not len(groups):
             return None
         ids = np.concatenate([np.arange(self.ends[g], self.ends[g+1]) for g in groups])
-        # Two-sided Möller–Trumbore; compare distances, not encounter/traversal order.
-        p = np.cross(direction, self.e2[ids])
-        dot = lambda a, b: np.einsum("ij,ij->i", a, b)
-        det = dot(self.e1[ids], p)
-        inv = np.divide(1., det, out=np.zeros_like(det), where=abs(det) > 1e-10)
-        offset = origin - self.a[ids]
-        u = dot(offset, p) * inv
-        q = np.cross(offset, self.e1[ids])
-        v = (q @ direction) * inv
-        t = dot(self.e2[ids], q) * inv
-        hit = (u >= -1e-10) & (v >= -1e-10) & (u + v <= 1 + 1e-10) & (t >= .01) & (t <= distance - .01)
+        t, hit = face_intersections(direction, origin-self.a[ids], self.e1[ids], self.e2[ids], distance-.01)
         if not hit.any():
             return None
         # In a coincident-face tie prefer a non-city blocker, then stable asset order.
         closest = t[hit].min()
-        return int(self.owners[ids[hit & (t <= closest + 1e-7)]].min())
+        tied = ids[hit & (t <= closest + 1e-7)]
+        owner = int(self.owners[tied].min())
+        if with_source:
+            if self.sources is None:
+                raise ValueError("Missing triangle source attribution")
+            return owner, int(self.sources[tied[self.owners[tied] == owner]].min())
+        return owner
 
 
 def nearshore_endpoint(eye, angle_deg, coast):
@@ -108,6 +122,21 @@ def ocean_test(mask_path, origin_itm):
         return 0 <= row < mask.shape[0] and 0 <= col < mask.shape[1] and mask[row, col] == 1
 
     return is_ocean
+
+
+def nearshore_fan(eye, plot_angle, coast, bounds, is_ocean):
+    """Shared ordered targets; an unresolved ray has a reason and is never a geometric miss."""
+    x0, n0, x1, n1 = bounds
+    for degrees in FAN_DEGREES:
+        target = nearshore_endpoint(eye, plot_angle + degrees, coast)
+        if target is None:
+            yield None, "missing_coast"
+        elif not all(x0 <= x <= x1 and n0 <= -z <= n1 for x, _, z in (eye, target)):
+            yield None, "outside_region"
+        elif not is_ocean(target[0], -target[2]):
+            yield None, "not_mask_ocean"
+        else:
+            yield target, None
 
 
 def _world(tri, pos, angle):
@@ -231,23 +260,15 @@ def _cohort(index, plots, coast, bounds, is_ocean, records, blocked, affected):
     counts = dict(slots=0, rays=0, missing_coast=0, outside_region=0, not_mask_ocean=0, incomplete_fans=0,
                   city_first=0, terrain_first=0, planned_first=0, no_modeled_hit=0)
     sources = Counter()
-    x0, n0, x1, n1 = bounds
     for plot in plots:
         for apt in plot["apartments"]:
             eye = apt["balcony_world_3js"]
             seen, tested = set(), 0
             counts["slots"] += 1
-            for degrees in FAN_DEGREES:
+            for target, reason in nearshore_fan(eye, plot["ew_angle_deg"], coast, bounds, is_ocean):
                 counts["rays"] += 1
-                target = nearshore_endpoint(eye, plot["ew_angle_deg"] + degrees, coast)
-                if target is None:
-                    counts["missing_coast"] += 1
-                    continue
-                if not all(x0 <= x <= x1 and n0 <= -z <= n1 for x, _, z in (eye, target)):
-                    counts["outside_region"] += 1
-                    continue
-                if not is_ocean(target[0], -target[2]):
-                    counts["not_mask_ocean"] += 1
+                if reason:
+                    counts[reason] += 1
                     continue
                 tested += 1
                 owner = index.nearest(eye, target)
@@ -263,20 +284,29 @@ def _cohort(index, plots, coast, bounds, is_ocean, records, blocked, affected):
     return {**counts, "city_first_by_height_source": dict(sorted(sources.items()))}
 
 
-def audit_sightline_blockers(out, terrain, crs, projects, boxes, complex_scene, mask_path):
-    """Compare two consistent scenes: both projects at base, then both at their alternate build."""
+def static_scene(out, boxes, complex_scene):
     static, records = city_triangles(boxes, complex_scene)
-    for file, owner in [("terrain-site-proposed", TERRAIN), ("terrain-regional", TERRAIN), ("roundabouts", TERRAIN),
-                        ("retaining-walls", PLANNED), ("buildings-planned-other", PLANNED), ("buildings-public", PLANNED)]:
+    for file, owner in CONTEXT_MESHES:
         mesh = trimesh.load(out / (file + ".glb"), force="mesh", process=False)
         static.append((mesh.triangles, owner))
+    return static, records
+
+
+def variant_scene(projects, variant):
+    plots = {project: (data if variant == "base" else data["sheves_scenario"])["plots"]
+             for project, data in projects.items()}
+    return plots, project_triangles([plot for group in plots.values() for plot in group])
+
+
+def audit_sightline_blockers(out, terrain, crs, projects, boxes, complex_scene, mask_path):
+    """Compare two consistent scenes: both projects at base, then both at their alternate build."""
+    static, records = static_scene(out, boxes, complex_scene)
     coast = np.asarray(terrain["coastline_local_en"])
     is_ocean = ocean_test(mask_path, crs["origin_itm"])
     cohorts, blocked, affected = {}, Counter(), Counter()
     for variant in ("base", "alternate"):
-        plots = {project: (data if variant == "base" else data["sheves_scenario"])["plots"]
-                 for project, data in projects.items()}
-        pieces = static + project_triangles([plot for group in plots.values() for plot in group])
+        plots, project_pieces = variant_scene(projects, variant)
+        pieces = static + project_pieces
         index = FirstHitIndex(np.concatenate([t for t, _ in pieces]),
                               np.concatenate([np.full(len(t), owner, dtype=np.int32) for t, owner in pieces]))
         for project, group in plots.items():

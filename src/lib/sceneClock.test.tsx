@@ -20,6 +20,7 @@ it('shares planning annotations without changing the legacy mask, the camera sna
   const old = decodeUrlState(legacy);
   expect(old.approvedNearby).toBeUndefined();
   for (const flag of ['0','true','2']) expect(decodeUrlState(`${legacy}&approved=${flag}`)).toEqual(old);
+  for (const flag of ['0','true','2']) expect(decodeUrlState(`${legacy}&futrisk=${flag}`)).toEqual(old);
   expect(decodeUrlState('?layers=1024')).toEqual({});
   useAppStore.setState({layers:old.layers!,lang:'en',cameraPreset:'overview',chooserOpen:false,sightlineFrame:7,
     satelliteOverlay:false,aerialPreference:'off',nearbyEnabled:false});
@@ -28,12 +29,22 @@ it('shares planning annotations without changing the legacy mask, the camera sna
   try {
     act(() => clock.render(<Clock />));
     const before=location.search;
+    act(() => get().setFutureSightlineRisk(true));
+    expect(decodeUrlState(location.search)).toEqual({...decodeUrlState(before),futureSightlineRisk:true});
+    expect(shareQuery(get(),old.pose)).toBe(location.search);
+    act(() => get().setFutureSightlineRisk(false));
+    expect(location.search).toBe(before);
     act(() => get().setApprovedNearby(true));
+    expect(decodeUrlState(location.search)).toEqual({...decodeUrlState(before),approvedNearby:true});
+    act(() => get().setFutureSightlineRisk(true));
+    expect(decodeUrlState(location.search)).toEqual({...decodeUrlState(before),approvedNearby:true,futureSightlineRisk:true});
+    act(() => get().setFutureSightlineRisk(false));
     expect(decodeUrlState(location.search)).toEqual({...decodeUrlState(before),approvedNearby:true});
     expect(shareQuery(get(),old.pose)).toBe(location.search);
     expect(get().layers).toBe(old.layers);
     expect(get().sightlineFrame).toBe(7);
-    act(() => get().setApprovedNearby(false));
+    act(() => { get().setFutureSightlineRisk(true); get().setApprovedNearby(false); });
+    expect(get().futureSightlineRisk).toBe(false);
     expect(location.search).toBe(before);
   } finally {act(() => clock.unmount());}
 });

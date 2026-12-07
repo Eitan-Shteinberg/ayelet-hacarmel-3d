@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-06T04:21:57.163441+00:00",
+  "generated_utc": "2026-12-07T01:02:30.362882+00:00",
   "site": {
     "name_he": "איילת הכרמל, טירת כרמל",
     "name_en": "Ayelet HaCarmel, Tirat Carmel",
@@ -12087,9 +12087,9 @@
       ],
       "decisions": {
         "crosses_cells_or_amendment": 1,
-        "inadequate_containment": 9,
+        "inadequate_containment": 17,
         "no_current_standing_identity": 3,
-        "not_a_standing_development_right": 9,
+        "not_a_standing_development_right": 18,
         "secondary_footprint": 2,
         "southern_19_floor_tower_no_distinct_statutory_metres": 1,
         "stronger_height_retained": 1,
@@ -12182,6 +12182,21 @@
           "plan": "355-1178193",
           "cell": "100",
           "reason": "redevelopment_or_unconfirmed_phase"
+        },
+        {
+          "plan": "355-1276682",
+          "cell": "201",
+          "reason": "redevelopment_or_unconfirmed_phase"
+        },
+        {
+          "plan": "355-0713404",
+          "cell": "2001",
+          "reason": "redevelopment_or_unconfirmed_phase"
+        },
+        {
+          "plan": "355-0916502",
+          "cell": "101",
+          "reason": "redevelopment_or_unconfirmed_phase"
         }
       ],
       "baseline_revision": "5afd167ab516c235cecf9e0bbcacea1f582aeeec",
@@ -12264,7 +12279,7 @@
           "plan": "355-0236117",
           "neighborhood": "Galei Carmel",
           "status": "withhold",
-          "reason": "The RMI approval file bears a gazette 7532 approval stamp (p.1), but is print 21; XPLAN says 22. Its pp.11/16 show 21 floors and 65 m on cells 1 and 2, not a license to place those rights on all old 61–66. Hold pending matched print 22 or formal confirmation that the rights did not change.",
+          "reason": "The RMI approval file bears a gazette 7532 approval stamp (p.1), but is print 21; XPLAN says 22. Its pp.11/16 show 21 floors and 65 m on cells 1 and 2, not a license to place those rights on all old 61–66. Hold pending matched print 22 or formal confirmation that the rights did not change. Rechecked 7 Dec 2026 UTC: RMI returned the same approved scan; p.16 notes 8–9 explicitly map old lots 61/62 to cells 1/2. The RMI plot register confirms IDs and 94 units each, not the current floor/height text. No verified print 22.",
           "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3009180.pdf",
           "pdf_sha256": "594374fbdf223c3bdee7a82a1ae47a13ef805209698c31b2e71f5d34a19f3628",
           "edition": 22
@@ -12340,6 +12355,105 @@
           "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3052148.pdf",
           "pdf_sha256": "b3b39d2003b1eddb37b0191dc54c1d3701431219be2e0f3ad2d0c60afa07ae29",
           "edition": 53
+        },
+        {
+          "plan": "355-0895417",
+          "neighborhood": "Herzl–Bialik",
+          "status": "withhold",
+          "reason": "Herzl–Bialik renewal. RMI gazettes 13645 and 13732; its approval PDF 3052400 is print 58, not current XPLAN print 62 / drawing 31. Table 5 pp.19–20 in print 58 shows 30 floors / 100 m on cells 201 and 202, with separate residential, office, retail and civic rows. No verified print 62: neither the old buildings nor an optional gauge inherits these figures.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3052400.pdf",
+          "pdf_sha256": "1fe16305591d6b4db13b31fb4e386e511b9b4fb5f2c1da17a47908039a6df472",
+          "edition": 62
+        },
+        {
+          "plan": "355-1108448",
+          "neighborhood": "Herzl–Motzkin–Bialik",
+          "status": "withhold",
+          "reason": "Herzl–Motzkin–Bialik renewal: gazette 13950 (9 Nov 2025) and XPLAN approval station, print 57 / drawing 30; the short XPLAN status still says deposit. All 27 XPLAN/4 polygons and RMI plot IDs verified, including development cells 201–207 and separate civic 401A/B. RMI lists approved 3053149.pdf, but it returned HTTP 404; the GIS archive has no regulations PDF. No authenticated current Table 5, no rights, no draft or existing-building substitutions.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3053149.pdf",
+          "pdf_sha256": null,
+          "edition": 57
+        },
+        {
+          "plan": "355-1276682",
+          "neighborhood": "Herzl–Etzel–Sharett",
+          "status": "future_only",
+          "reason": "Four old buildings (60 homes) are to be demolished. On cell 201 only, two future towers share the 359-home programme: Table 5 p.15 permits 30 floors, 100 m above the designated entrance and a simultaneous permanent 174.5 m ASL cap. The 194.5 m ASL temporary-equipment allowance is not a roof. Future gauge only; open-space cell 301/underground parking 301A are not tower sites.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3053654.pdf",
+          "pdf_sha256": "d501861d11f8615b83c0ddf83a729e56d594353ae95d1f8179a924a17fabe70d",
+          "edition": 58
+        },
+        {
+          "plan": "355-0956623",
+          "neighborhood": "Herzl business park",
+          "status": "withhold",
+          "reason": "Cell 100, print 32, Table 5 p.13 notes 3–4: A 14 floors / 57.10 m, B 11 / 45.70 m, C 27 / 100 m, all relative to the Herzl Street entrance. 51 homes across the development; the total is not a uniform height. P.14 leaves final building locations to detailed design. No verified individual footprints: neither standing heights nor a single 100 m parcel gauge.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3052428.pdf",
+          "pdf_sha256": "b385c45126667c5b9409f04275f3d304a93a59bd14cbf9807a3dc408d5b9e61a",
+          "edition": 32
+        },
+        {
+          "plan": "355-0713404",
+          "neighborhood": "Jabotinsky–Ariel Sharon",
+          "status": "future_only",
+          "reason": "One statutory perimeter gauge, not a footprint or a uniform 22-storey mass. Print 58 p.11 permits a four-storey base with a recessed sheltered-housing tower. Table 5 p.13: 22 above-entry floors total, not 4+22; 81.6 m above the designated entrance AND 109.95 m ASL. The preliminary SI 5281 filing at the site reports 17 floors and 251 units. No Stage A/B certificate or completed tower is established by that filing; no standing footprint or construction exclusion intersects cell 2001 in the 6 Dec 2026 OSM snapshot. Actual construction phase and as-built shape are unverified.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3052339.pdf",
+          "pdf_sha256": "62a87812a3c6517ab9ba90a7bb98ec76a603b61d5eeb9181ab71a5bf4dae901b",
+          "edition": 58
+        },
+        {
+          "plan": "355-0707208",
+          "neighborhood": "Etz HaShaked lot 73",
+          "status": "withhold",
+          "reason": "Former lot 73 is statutory cell 273, not cell 73. This splits one existing dwelling. Table 5 p.11 gives 18 floors including the tall shop floor, 65 m above entrance, and explicitly EXCLUDES previously granted floor/height relief. Neither the 65-unit baseline nor the 84-unit note is a measured height or a new tower; do not impose this pre-relief limit on the existing building.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051194.pdf",
+          "pdf_sha256": "07cb1a4a661c43f9cc47f648f4bdf5dbd595aebf452cd79b2b754578acfdf96c",
+          "edition": 17
+        },
+        {
+          "plan": "355-0916502",
+          "neighborhood": "Etz HaShaked business center",
+          "status": "future_only",
+          "reason": "Former business-park lot 103 is mixed urban cell 101, not the residential lot 73/273. Table 5 p.13: 28 above-entry floors, four below, 100 m from ±0.00 to the upper concrete roof, 50 dwellings. Employment-led mix; no floor/height stack per use. Optional future parcel gauge only, not a measured office tower.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3052353.pdf",
+          "pdf_sha256": "2400e75814b1c98c4c712a150e238af0296e3e246f7ef4a1056355a294f1cba8",
+          "edition": 21
+        },
+        {
+          "plan": "355-0912535",
+          "neighborhood": "Keren HaYesod 3",
+          "status": "withhold",
+          "reason": "Industrial land readjustment, not an office/housing redevelopment. Table 5 p.12: industrial cells 1001, 1002, 1003 each four above-entry floors / 25 m to the top floor, one basement; no separate height for a particular existing hall. Private/public open-space cells 1004/1005 excluded.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051547.pdf",
+          "pdf_sha256": "3b6b2aa45891334a3f503f8e6eb5f67ba24244da9bfe12b8d8bcb626549bd91c",
+          "edition": 35
+        },
+        {
+          "plan": "355-0869735",
+          "neighborhood": "HaLehi 8",
+          "status": "withhold",
+          "reason": "Freshmarket regularization/setback change, not a tower. Employment cell 67, not road cell 66. Table 5 p.11 permits two floors; the general 10 m limit is measured from ground to parapet/ridge, only 4.5 m within 3 m of the boundary and 5 m at the corner. No uniform 10 m existing mass or parcel gauge.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051663.pdf",
+          "pdf_sha256": "e36a16dfced097f05c54c0d2a856a58d08617abe825270d5d1597db6c98c66fc",
+          "edition": 27
+        },
+        {
+          "plan": "355-0615005",
+          "neighborhood": "Harduf–Motzkin",
+          "status": "historical",
+          "reason": "Identity cross-check for SI 5281 building 3277 only. The predecessor for mixed-use cell 201 included block 10686 parcels 10,29,30,54. Pp.12–13 give 12 floors / 36.1 m, 96.75 m ASL; 355-0833863 amended the layout/limits. Neither this old cell nor parcel 29 identifies house number 2.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3050856.pdf",
+          "pdf_sha256": "58dd13a1569b283f1a6c97f51c9a9e374d09b2493a24f070a371d04f10383bd5",
+          "edition": 35
+        },
+        {
+          "plan": "355-0833863",
+          "neighborhood": "Harduf–Motzkin",
+          "status": "withhold",
+          "reason": "SI 5281 identity check, not an address match. Table 5 pp.13–14: west drawing buildings 1/4 have 37 m relative / 97.65 m ASL, east 2/3 have 46.84 m / 107.49 m ASL. Front and rear buildings have different floor counts. Drawing number 2 is not house number 2. Multiple buildings in cell 201/parcel vicinity; no unique identity for certificate 3277.",
+          "takanon_url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051468.pdf",
+          "pdf_sha256": "24983d597f51c80aa1d2c13c6ebe9dc88a4ac2c9156c1ddc60026bb4fa2a8737",
+          "edition": 22
         }
       ],
       "standing_refresh": {
@@ -12995,6 +13109,34 @@
           "number": "2",
           "certificate_date": "29/09/2024",
           "source_url": "https://data.gov.il/api/3/action/datastore_search?resource_id=7f467a30-58cd-44b5-86f0-d570cc7d25ad&filters=%7B%22building_id%22%3A3277%7D",
+          "address_recheck": {
+            "checked_utc": "2026-12-07",
+            "registry_ids": [
+              2005,
+              2746,
+              3277,
+              3978
+            ],
+            "parcel": [
+              10686,
+              29
+            ],
+            "layer_label_count": 26,
+            "layer_target_ids": [],
+            "layer_control_8_ids": [
+              397177,
+              490943
+            ],
+            "govmap_street_results": 31,
+            "govmap_street_target_ids": [],
+            "govmap_exact_ids": [],
+            "govmap_control_8_ids": [
+              "address|ADDR|53839974"
+            ],
+            "govmap_parcel_ids": [
+              "parcel|LAYER_PARCEL_ALL|495368"
+            ]
+          },
           "candidates_within_2m": 0,
           "other_registry_ids_within_1m": [],
           "next_edge_distance_m": 16.59,
@@ -15418,8 +15560,8 @@
       "confidence": "registry_record",
       "source": "Israel Planning Administration — approved XPLAN cells and rights tables; SI 5281",
       "url": "https://apps.land.gov.il/IturTabotData/takanonim/haifa/3051744.pdf#page=12",
-      "notes_en": "14 approved lot indications in the opt-in layer, including empty or redevelopment parcels; not building footprints. Giora cell 760: 35 m / 10 floors above the designated entrance, including a partial top floor. The lot outline is not a footprint. At Jabotinsky 59, a 17-floor Stage A point has no verified footprint. Both are optional indications, not completed buildings, permits or baseline obstructions.",
-      "notes_he": "בשכבה לבחירה 14 תאי שטח לפי תכניות מאושרות, כולל מגרשי התחדשות. בתא 760 בגיורא מותרות 10 קומות ועד 35 מ׳ מעל הכניסה הקובעת, כולל קומה עליונה חלקית. גבול התא אינו תכסית בניין. בז׳בוטינסקי 59 רשומת שלב א׳ מדווחת על 17 קומות, ללא תכסית מאומתת. אלה סימונים לבחירה, לא מבנים גמורים, היתרים או חסימות בקווי הראייה."
+      "notes_en": "17 approved lot indications in the opt-in layer, including empty or redevelopment parcels; not building footprints. Giora cell 760: 35 m / 10 floors above the designated entrance, including a partial top floor. The lot outline is not a footprint. At Jabotinsky 59, a 17-floor Stage A point has no verified footprint. Neither alters the current sea verdict or sun study. Only parcel sides, not Stage A points, are tested by the separate future-risk check; construction phase may be unverified.",
+      "notes_he": "בשכבה לבחירה 17 תאי שטח לפי תכניות מאושרות, כולל מגרשי התחדשות. בתא 760 בגיורא מותרות 10 קומות ועד 35 מ׳ מעל הכניסה הקובעת, כולל קומה עליונה חלקית. גבול התא אינו תכסית בניין. בז׳בוטינסקי 59 רשומת שלב א׳ מדווחת על 17 קומות, ללא תכסית מאומתת. אין שינוי בחישוב המבט והשמש במודל הנוכחי. בדיקת הסיכון העתידי בוחנת דפנות של תאים בלבד, לא נקודות שלב א׳; שלב הביצוע לא תמיד ידוע."
     },
     {
       "layer_en": "Proposed streetlights and pedestrian stairs (illustrative)",
@@ -15433,8 +15575,13 @@
   ],
   "approved_nearby": {
     "asset": "approved-nearby.json",
-    "statutory_cells": 14,
+    "statutory_cells": 17,
     "stage_a_sites": 1,
-    "gzip_bytes": 5768
+    "gzip_bytes": 7768
+  },
+  "apartment_views": {
+    "asset": "apartment-views.json",
+    "slots": 547,
+    "gzip_bytes": 4600
   }
 }

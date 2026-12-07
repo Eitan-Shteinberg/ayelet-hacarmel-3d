@@ -33,6 +33,19 @@ def read_evidence():
     if (evidence["source_url"] != registry_url(municipality_name=MUNICIPALITY)
             or len({r["_id"] for r in rows}) != len(rows) or len(rows) != evidence["total"]):
         raise ValueError("Incomplete or incorrect municipal SI 5281 evidence")
+    for key, review in evidence["address_check"].get("number_rechecks", {}).items():
+        r, = (r for r in rows if str(r["building_id"]) == key)
+        parcel = evidence["parcel_check"]
+        hits = parcel["point_hits"][key]
+        shape = parcel["features"][hits[0]] if len(hits) == 1 else {}
+        if (review["registry_ids"] != [r["_id"], r["project_id"], r["building_id"], r["designation_id"]]
+                or r["certification_status"] != FINAL or review["parcel"] != [int(r["gush"]), int(r["helka"])]
+                or len(hits) != 1 or [shape.get("GUSH_NUM"), shape.get("PARCEL")] != review["parcel"]
+                or str(shape.get("OBJECTID")) != hits[0] or not review["govmap_parcel_ids"]
+                or not review["layer_control_8_ids"] or not review["govmap_control_8_ids"]
+                or not review["govmap_street_results"] or not review["layer_label_count"]
+                or review["layer_target_ids"] or review["govmap_street_target_ids"] or review["govmap_exact_ids"]):
+            raise ValueError(f"Address/parcel evidence for registry building {key} changed; review identity before publishing")
     return evidence
 
 
@@ -157,6 +170,8 @@ def apply_building_truth(osm, origin, evidence):
         audit = {"project_id": pid, "building_id": bid, "floors": floors, "street": r.get("building_street"),
                  "number": r.get("building_address_number"), "certificate_date": r.get("certificate_date"),
                  "source_url": registry_url(building_id=bid)}
+        if key in ac.get("number_rechecks", {}):
+            audit["address_recheck"] = ac["number_rechecks"][key]
         completed.append(audit)
         if (not dated_certificate(r.get("certificate_date")) or r.get("project_halted") != "הבדיקה בוצעה"
                 or any(not isinstance(v, (int, float)) or not isfinite(v)

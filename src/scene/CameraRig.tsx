@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
@@ -14,7 +14,7 @@ import { WalkSurface } from '../lib/walkSurface';
 import { useOccluderRoots } from './Occluders';
 import { useReducedMotion } from '../lib/devicePreferences';
 import { applyCameraPose, registerCameraPose } from '../lib/cameraPose';
-import { useDeviceOrientation } from './useDeviceOrientation';
+import type { BalconyGyroLook } from '../lib/balconyGyro';
 import { installSpacePan } from './spacePan';
 
 interface CameraRigProps {
@@ -25,6 +25,7 @@ interface CameraRigProps {
 }
 
 const FORWARD = new THREE.Vector3();
+const GyroController=lazy(()=>import('./useDeviceOrientation'));
 const RIGHT = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const MOVE = new THREE.Vector3();
@@ -74,7 +75,7 @@ export function CameraRig({ meta, p1961, paused = false, isMobile = false }: Cam
   const selectedPlot = useAppStore((s) => s.selectedPlot);
   const frontage = useStreetFrontage(isStreetPreset(cameraPreset) ? p1961 : null);
   const balconyAptId = useAppStore(s => s.cameraPreset.startsWith('balcony') ? s.selectedAptId : null);
-  const gyro = useDeviceOrientation(controlsRef, !paused && !reduced && cameraPreset.startsWith('balcony'), cameraPreset, cameraSeq);
+  const gyro=useRef<BalconyGyroLook|null>(null);
   const sectionZ = useAppStore((s) => s.sectionZ);
   const setCompassDeg = useAppStore((s) => s.setCompassDeg);
   const terrainMode = useAppStore(s => s.terrainMode);
@@ -624,7 +625,7 @@ export function CameraRig({ meta, p1961, paused = false, isMobile = false }: Cam
     }
 
     // Damping, cursor zoom and polar limits can all change the final eye.
-    if (isBalcony && !reduced && !state.pendingSharedPose) gyro.update(camera, ctrl.target, dt);
+    if (isBalcony && !reduced && !state.pendingSharedPose) gyro.current?.update(camera, ctrl.target, dt);
     ctrl.update();
     if (!isBalcony) {
       const deltaY = lift * ALTITUDE_SPEED_MPS * fast * dt + takeStep(s, 'lift', ease) + downhill;
@@ -650,7 +651,7 @@ export function CameraRig({ meta, p1961, paused = false, isMobile = false }: Cam
   const isBalcony = cameraPreset === 'balcony_west' || cameraPreset === 'balcony_east';
 
   return (
-    <OrbitControls
+    <><OrbitControls
       ref={controlsRef}
       enabled={!paused}
       makeDefault
@@ -673,5 +674,8 @@ export function CameraRig({ meta, p1961, paused = false, isMobile = false }: Cam
         TWO: THREE.TOUCH.DOLLY_PAN,
       }}
     />
+    {isMobile&&isBalcony&&!paused&&!reduced&&<Suspense fallback={null}>
+      <GyroController controls={controlsRef} view={cameraPreset} seq={cameraSeq} driver={gyro}/>
+    </Suspense>}</>
   );
 }

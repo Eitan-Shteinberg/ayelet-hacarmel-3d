@@ -28,7 +28,8 @@ export function shareQuery(s: SceneState, pose?: CameraPose, retainIncoming = fa
     view: s.cameraPreset, pose, pin: sharePin(s, retainIncoming), category:s.nearbyEnabled ? s.nearbyFilter : undefined,
     guideOpen:s.nearbyPanelOpen || (retainIncoming && s.pendingSharedPin?.guideOpen),
     pace:s.travelPace, building:s.selectedBuildingCode,
-    layers:s.layers, approvedNearby:s.approvedNearby, section:s.sectionEnabled ? {id:s.sectionId, z:s.sectionZ} : undefined,
+    layers:s.layers, approvedNearby:s.approvedNearby, futureSightlineRisk:s.futureSightlineRisk,
+    section:s.sectionEnabled ? {id:s.sectionId, z:s.sectionZ} : undefined,
     terrain: s.terrainMode, style: s.visualStyle, satelliteOverlay: s.aerialPreference === 'auto' ? undefined : s.satelliteOverlay,
     explicitAerial:s.aerialPreference === 'on',
     plan: s.planMode, season: s.season, hour: s.sunHour, visibilityMode: s.visibilityMode,
@@ -83,7 +84,7 @@ export function useSceneClock(suspended = false) {
       const pinChanged = (s.selectedPlaceId !== prev.selectedPlaceId || s.pendingSharedPin !== prev.pendingSharedPin) &&
         sharePin(s, true) !== sharePin(prev, true);
       const guideChanged = s.nearbyPanelOpen !== prev.nearbyPanelOpen && !!sharePin(s, true);
-      const recordsChanged = s.approvedNearby !== prev.approvedNearby;
+      const recordsChanged = s.approvedNearby !== prev.approvedNearby || s.futureSightlineRisk !== prev.futureSightlineRisk;
       if (s.chooserOpen !== prev.chooserOpen || s.sunsetPlayback !== prev.sunsetPlayback ||
           s.lang !== prev.lang || s.activeProject !== prev.activeProject || s.selectedPlot !== prev.selectedPlot ||
           s.selectedAptId !== prev.selectedAptId || s.cameraPreset !== prev.cameraPreset || s.terrainMode !== prev.terrainMode ||

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useState, type RefObject, type MutableRefObject } from 'react';
+import { lazy,Suspense,memo, useCallback, useEffect, useLayoutEffect, useMemo, useState, type RefObject, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
@@ -23,12 +23,13 @@ import type { NearbyDirectory } from '../lib/nearby';
 import { NearbyProjector } from './NearbyProjector';
 import { t } from '../i18n/translations';
 import { useConstrainedConnection } from '../lib/devicePreferences';
-import { PhotoRenderPass } from './PhotoRenderPass';
-import { BalconySplitRenderPass, useSplitShadowPlots } from './BalconySplitRenderPass';
+import { useBalconySplit } from '../store/balconySplit';
 import type { PhotoReference } from '../lib/photoMatch';
 import { FloorPointerSurface } from '../components/FloorPointerSurface';
 
 const NO_TREES: TreeTuple[] = [];
+const PhotoRenderPass=lazy(()=>import('./PhotoRenderPass').then(m=>({default:m.PhotoRenderPass})));
+const BalconySplitRenderPass=lazy(()=>import('./BalconySplitRenderPass').then(m=>({default:m.BalconySplitRenderPass})));
 
 interface SceneCanvasProps {
   meta: SceneMetadata;
@@ -120,7 +121,11 @@ function SceneContents({
   const [fogNear, fogFar] = solarFogRange(solar.sunsetFactor, air);
   const direct = THREE.MathUtils.smoothstep(solar.direction[1], 0, 0.012) * solar.sunIntensity;
   const shadowMapSize = isMobile ? 1024 : 2048;
-  const splitPlots = useSplitShadowPlots(combinedProjects.plots, !reference && !isMobile);
+  const pair=useBalconySplit(s=>!reference&&!isMobile?s.pair:null);
+  const splitPlots=useMemo(()=>{
+    const plots=pair&&combinedProjects.plots.filter(p=>p.plot===pair.A?.plot||p.plot===pair.B?.plot);
+    return plots?.length?plots:null;
+  },[combinedProjects.plots,pair]);
   const receivers = useMemo(() => {
     const plots = scope === 'both' ? combinedProjects.plots : scope === '1960' ? p1960.plots : p1961.plots;
     const focused = plots.find(p => p.plot === selectedPlot);
@@ -187,9 +192,9 @@ function SceneContents({
           clippingPlanes={clippingPlanes}
         />
         {!reference && <SightlineAnalyzer p1961={combinedProjects} coast={meta.terrain.coastline_local_en} trees={trees} />}
-        {!reference && !isMobile && <BalconySplitRenderPass plots={combinedProjects.plots} coast={meta.terrain.coastline_local_en} trees={trees}/>}
+        {pair && <Suspense fallback={null}><BalconySplitRenderPass plots={combinedProjects.plots} coast={meta.terrain.coastline_local_en} trees={trees}/></Suspense>}
         <CameraRig meta={meta} p1961={combinedProjects} paused={reference} isMobile={isMobile} />
-        {photoStudy && <PhotoRenderPass photo={photoStudy.photo} terrain={meta.terrain} frame={photoStudy.frame} onReady={photoStudy.onReady}/>}
+        {photoStudy && <Suspense fallback={null}><PhotoRenderPass photo={photoStudy.photo} terrain={meta.terrain} frame={photoStudy.frame} onReady={photoStudy.onReady}/></Suspense>}
         {!reference && nearby && <NearbyProjector directory={nearby} labelRefs={nearbyLabels} plotBadgeRefs={badgeElMapRef}
           isMobile={isMobile} terrain={meta.terrain}/>}
       </Occluders>

@@ -399,6 +399,8 @@ export interface SightlineResult {
   nearestBlockerDistM: number | null;
   blockerSummary: string | null;
   coastDistanceKm: number;
+  // Absent unless requested; null until the optional statutory records are available.
+  futureRisk?: { crossingClearRays: number; plans: string[]; plansByRay: string[][] } | null;
 }
 
 export interface LayerVisibility {

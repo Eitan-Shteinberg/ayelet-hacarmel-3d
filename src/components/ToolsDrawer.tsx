@@ -1,14 +1,14 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { lazy,Suspense,useLayoutEffect, useRef, type ReactNode } from 'react';
 import { PanelLeftOpen, X } from 'lucide-react';
 import type { SceneMetadata } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { directoryAllowed } from '../lib/nearby';
 import { LayersTab } from './LayersTab';
-import { AnalysisTab } from './AnalysisTab';
 import { MobileSheet } from './MobileSheet';
 import { t } from '../i18n/translations';
 
 const tabs=['plots','nearby','sun','layers'] as const;
+const AnalysisTab=lazy(()=>import('./AnalysisTab').then(m=>({default:m.AnalysisTab})));
 type Tab=typeof tabs[number];
 const labels={he:['מגרשים','בסביבה','שמש וחתך','שכבות'],en:['Plots','Nearby','Sun & Cut','Layers']};
 
@@ -48,7 +48,7 @@ export function ToolsDrawer({meta,isMobile,onPhotoStudy,plots,nearby}:{meta:Scen
     {tabs.map(id=><div key={id} id={`tools-panel-${id}`} role="tabpanel" aria-labelledby={`tools-tab-${id}`} hidden={!open||active!==id}>
       {id==='plots' ? plots : id==='nearby' ? nearby : open&&active===id&&(id==='sun'?<>
         {!isMobile&&<button type="button" className="panel-action" onClick={()=>get().setTimelineOpen(true)}>{he?'פתיחת ציר הזמן':'Open sun timeline'}</button>}
-        <AnalysisTab meta={meta}/></>:<>
+        <Suspense fallback={<p role="status">{he?'טוען…':'Loading…'}</p>}><AnalysisTab meta={meta}/></Suspense></>:<>
         <LayersTab/>{onPhotoStudy&&<button type="button" id="photo-study-open" className="panel-action" aria-haspopup="dialog" onClick={onPhotoStudy}>{he?'השוואה לתצלומי נוף':'Compare landscape photos'}</button>}
         <button type="button" className="panel-action" aria-haspopup="dialog" onClick={e=>{e.currentTarget.focus();get().setProvenanceOpen(true);}}>{t(lang,'sourcesBtn')}</button></>)}
     </div>)}

@@ -26,6 +26,7 @@ from context_checks import validate_context
 from city_sightline_audit import validate_blocker_audit
 from building_truth import read_evidence, validate_building_truth
 from approved_nearby import validate_approved_nearby
+from apartment_views import validate_apartment_views
 from statutory_towers import load_parcels, previous_release, replay_statutory_matches, validate_statutory_towers
 from gba_audit import VALIDATION as GBA_TOTALS
 from gba_sources import LOD1, ODBL, FOOTPRINTS
@@ -50,6 +51,13 @@ def main() -> int:
     meta = json.loads((OUT_DATA / "scene-metadata.json").read_text(encoding="utf-8"))
     p1961 = json.loads((OUT_DATA / "project1961-architecture.json").read_text(encoding="utf-8"))
     p1960 = json.loads((OUT_DATA / "project1960-architecture.json").read_text(encoding="utf-8"))
+    mask = ROOT / "pipeline" / "raw" / "water-mask.tif"
+    deck_errors = validate_apartment_views(OUT_DATA, meta, mask, replay=mask.is_file())
+    errors.extend(deck_errors)
+    if not deck_errors:
+        summary = meta["apartment_views"]
+        scope = "replayed seven nearshore rays per slot" if mask.is_file() else "WBM absent: checked counts only, no nearshore geometry replay"
+        print(f"Apartment study: {summary['slots']} slots, {summary['gzip_bytes']:,} gzip bytes; {scope}; replayed both solstices.")
     osm = json.loads((OUT_DATA / "osm-buildings.json").read_text(encoding="utf-8"))
     city = meta["osm_city"]
     binary = (OUT_DATA / "osm-complex.glb").read_bytes()

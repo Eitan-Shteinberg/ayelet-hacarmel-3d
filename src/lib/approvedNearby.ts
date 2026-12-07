@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { Language } from '../types';
+import { useAppStore } from '../store/useAppStore';
 
 type XYZ = [number, number, number];
 type Name = Record<Language, string>;
@@ -20,13 +21,14 @@ const xyz = (v: unknown): v is XYZ => Array.isArray(v) && v.length === 3 && v.ev
 const name = (v: unknown) => object(v) && typeof v.en === 'string' && typeof v.he === 'string';
 const positive = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0;
 const link = (v: unknown, host: string) => typeof v === 'string' && v.startsWith(`https://${host}/`);
-const ring = (v:unknown) => Array.isArray(v) && v.length>=3 && v.every(xyz);
+const ring = (v:unknown, cap:unknown) => Array.isArray(v) && v.length>=3 &&
+  v.every(p => xyz(p) && (typeof cap !== 'number' || p[1] <= cap));
 
 export function validPlanningRecords(d: unknown): d is PlanningRecords {
   return object(d) && d.schema === 1 && object(d.marker) && positive(d.marker.radius_m) && positive(d.marker.metres_per_floor) &&
     Array.isArray(d.statutory) && d.statutory.every(p => object(p) && name(p.name) && p.geometry === 'land_use_cell' &&
-      ring(p.outline_xyz) && (p.other_rings_xyz===undefined || Array.isArray(p.other_rings_xyz) && p.other_rings_xyz.every(ring)) &&
-      typeof p.plan === 'string' && typeof p.cell === 'string' &&
+      ring(p.outline_xyz,p.max_asl_m) && (p.other_rings_xyz===undefined || Array.isArray(p.other_rings_xyz) && p.other_rings_xyz.every(r=>ring(r,p.max_asl_m))) &&
+      typeof p.plan === 'string' && !!p.plan.trim() && typeof p.cell === 'string' && !!p.cell.trim() &&
       (positive(p.height_m_above_designated_entrance) || p.height_m_above_designated_entrance===null && positive(p.max_asl_m)) &&
       (p.max_asl_m===undefined || positive(p.max_asl_m)) &&
       positive(p.floors_above_designated_entrance) && (p.partial_top_floor===undefined || typeof p.partial_top_floor === 'boolean') &&
@@ -40,7 +42,12 @@ export function validPlanningRecords(d: unknown): d is PlanningRecords {
 type RecordState = {data: PlanningRecords | null; error: boolean};
 export const usePlanningRecords = create<RecordState>(() => ({data: null, error: false}));
 
-// The optional scene leaf owns the sole request. The accessible legend only observes it.
+export function useFutureSightlineCells() {
+  const enabled = useAppStore(s => s.futureSightlineRisk);
+  return usePlanningRecords(s => enabled ? s.data?.statutory ?? null : undefined);
+}
+
+// The staged scene layer owns the sole request. Measurements and controls only observe it.
 export function useLoadPlanningRecords() {
   const data = usePlanningRecords(s => s.data);
   useEffect(() => {

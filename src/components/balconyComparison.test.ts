@@ -7,6 +7,7 @@ import { BoxGeometry, Group, Mesh, PerspectiveCamera, Quaternion, Vector3, type 
 import { OrbitControls } from 'three-stdlib';
 import { registerCityFaces } from '../lib/cityEvidence';
 import { requiredOccluders } from '../lib/coast';
+import { usePlanningRecords, type PlanningRecords } from '../lib/approvedNearby';
 import { SightlineAnalyzer } from '../scene/SightlineAnalyzer';
 import { CameraRig } from '../scene/CameraRig';
 import { useAppStore } from '../store/useAppStore';
@@ -29,7 +30,7 @@ vi.mock('@react-three/fiber', () => ({
 }));
 vi.mock('../scene/Occluders', () => ({ useOccluderRoots: () => roots }));
 vi.mock('@react-three/drei', () => ({
-  Line: () => null,
+  Line: ({color,dashed}: {color:string; dashed:boolean}) => h('i',{'data-ray-color':color,'data-dashed':String(dashed)}),
   OrbitControls: forwardRef<OrbitControls, Pick<OrbitControls, 'minDistance'|'maxDistance'|'minPolarAngle'|'maxPolarAngle'>>(
     ({ minDistance, maxDistance, minPolarAngle, maxPolarAngle }, ref) => {
       useImperativeHandle(ref, () => controls);
@@ -106,7 +107,8 @@ it('chooses real floors through the mobile picker and carries the live rolled ga
 it('applies phone motion through the real orbit rig without moving either saved eye, then releases it to manual drag', async () => {
   vi.stubGlobal('DeviceOrientationEvent', class {});
   get().saveComparisonSlot('A',a); get().saveComparisonSlot('B',b); get().showComparisonSlot('A',plots);
-  act(() => root.render(h(Fragment,null,h(CameraRig,{ meta,p1961:project }),h(BalconyHud,{p1961:project,isMobile:true}))));
+  await act(async () => {root.render(h(Fragment,null,h(CameraRig,{ meta,p1961:project,isMobile:true }),h(BalconyHud,{p1961:project,isMobile:true})));});
+  await act(async()=>{await vi.dynamicImportSettled();});
   const sample = (alpha: number) => act(() => { window.dispatchEvent(Object.assign(new Event('deviceorientation'),{ alpha,beta:90,gamma:0 })); });
   const before = camera.getWorldDirection(new Vector3());
   await act(async () => button('Motion look').click()); sample(0); tick(); sample(27);
@@ -134,6 +136,7 @@ it('invalidates old evidence atomically and reports the active deck’s own seve
   const unsub = useAppStore.subscribe((s,prev) => {
     if (s.selectedAptId !== prev.selectedAptId) transitions.push([s.sightline, s.sightlineFrame]);
   });
+
   try {
     act(() => get().setSightlineFrame(7));
     tap(`View B: ${b.label_en}`);
@@ -147,6 +150,37 @@ it('invalidates old evidence atomically and reports the active deck’s own seve
     act(() => get().setTerrainMode('existing'));
     expect(readout()).toBeUndefined(); expect(get().sightline).toBeNull();
   } finally { unsub(); box.geometry.dispose(); }
+});
+
+it('opens the optional check from the balcony and distinguishes the crossing lines on the map without changing the view measurement', () => {
+  get().saveComparisonSlot('A',a); get().showComparisonSlot('A',plots);
+  for (const key of requiredOccluders(get().layers,'proposed')) roots.set(key,new Group());
+  const [x,y,z] = a.balcony_world_3js;
+  const records:PlanningRecords = load('approved-nearby');
+  const cell = records.statutory[0];
+  const near = {...records,statutory:[{...cell,outline_xyz:[
+    [x-8,y-10,z-15],[x-9,y-10,z-15],[x-9,y-10,z+15],[x-8,y-10,z+15],
+  ] as typeof cell.outline_xyz,other_rings_xyz:undefined,max_asl_m:undefined,height_m_above_designated_entrance:30}]};
+  act(() => root.render(h(Fragment,null,h(SightlineAnalyzer,{p1961:project,coast:[[-1500,-1200],[-1500,1200]],trees:null}),h(BalconyHud,{p1961:project}))));
+  try {
+    const baseline = get().sightline!, toggle = host.querySelector<HTMLInputElement>('.sea-readout input')!;
+    act(() => get().setSightlineFrame(13));
+    act(() => toggle.click());
+    expect(get().sightline!.futureRisk).toBeNull(); expect(get().toolsOpen).toBe(false);
+    act(() => usePlanningRecords.setState({data:near}));
+    expect(get().sightline!.futureRisk).toMatchObject({crossingClearRays:7,plans:[cell.plan]});
+    expect(host.querySelectorAll('.sea-bars i[data-future=true][data-clear=true]').length).toBe(7);
+    expect(get().sightline!.rays).toBe(baseline.rays); expect(get().sightlineFrame).toBe(13);
+    act(() => get().setLang('he')); expect(host.querySelector('.sea-readout')!.textContent).toContain('קווים פתוחים כיום');
+    act(() => get().setCameraPreset('west_uphill'));
+    const strokes = () => [...host.querySelectorAll<HTMLElement>('[data-ray-color]')];
+    const crossing = strokes(); expect(crossing).toHaveLength(7);
+    expect(crossing.every(s => s.dataset.dashed === 'true')).toBe(true);
+    const color = crossing[0].dataset.rayColor;
+    act(() => get().setFutureSightlineRisk(false));
+    expect(strokes().every(s => s.dataset.dashed === 'false' && s.dataset.rayColor !== color)).toBe(true);
+    expect(get().sightline).toEqual(baseline);
+  } finally { act(() => usePlanningRecords.setState({data:null,error:false})); }
 });
 
 it('never substitutes an unavailable deck; supports Hebrew replace/clear and forgets the pair on scenario change', () => {

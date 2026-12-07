@@ -41,6 +41,41 @@ def has_location(row):
     return all(isinstance(row.get(k), (int, float)) and isfinite(row[k]) for k in ("X", "Y"))
 
 
+def harduf_number_check(r):
+    """Test absence against positive controls in both public indices; a parcel hit is not an address."""
+    if (r["_id"], r["project_id"], r["building_id"], r["designation_id"], r["building_street"],
+            r["building_address_number"], r["gush"], r["helka"]) != (2005, 2746, 3277, 3978, "הרדוף", "2", "10686", "29"):
+        raise ValueError("Harduf registry row changed; review the identity again")
+    a = get(ADDRESS_LAYER + "/query", {"f": "json", "where": "SETL_CODE=2100 AND STR_NAME LIKE '%רדוף%'",
+             "outFields": "OBJECTID,HOUSE_NUM,STR_NAME", "returnGeometry": "false"})
+    if a.get("error") or a.get("exceededTransferLimit") or not a["features"]:
+        raise ValueError("Incomplete Harduf public address inventory")
+    labels = [f["attributes"] for f in a["features"] if street_key(f["attributes"]["STR_NAME"]) == street_key(r["building_street"])]
+
+    def govmap(query):
+        res = requests.post(GOVMAP, json={"searchText": query, "language": "he", "maxResults": 60}, timeout=(10, 30))
+        res.raise_for_status()
+        data = res.json()
+        if data["resultsCount"] != len(data["results"]):
+            raise ValueError("Incomplete Harduf GovMap response")
+        return data["results"]
+
+    def ids(rows, kind, title):
+        return sorted(v["id"] for v in rows if v["type"] == kind and v["text"] == title)
+
+    target = "הרדוף 2 טירת כרמל"
+    street_rows = govmap("הרדוף טירת כרמל")
+    return dict(checked_utc=datetime.now(timezone.utc).date().isoformat(),
+                registry_ids=[r["_id"],r["project_id"],r["building_id"],r["designation_id"]],
+                parcel=[int(r["gush"]),int(r["helka"])], layer_label_count=len(labels),
+                layer_target_ids=sorted(v["OBJECTID"] for v in labels if v["HOUSE_NUM"] == 2),
+                layer_control_8_ids=sorted(v["OBJECTID"] for v in labels if v["HOUSE_NUM"] == 8),
+                govmap_street_results=len(street_rows), govmap_street_target_ids=ids(street_rows,"address",target),
+                govmap_exact_ids=ids(govmap(target),"address",target),
+                govmap_control_8_ids=ids(govmap("הרדוף 8 טירת כרמל"),"address","הרדוף 8 טירת כרמל"),
+                govmap_parcel_ids=ids(govmap("10686 29"),"parcel","גוש 10686 חלקה 29"))
+
+
 def registry():
     fields = {*CORE, *BUILDING, *FILING, "municipality_name",
               *(f"certificate_{k}_{s}" for k in ("date", "energy") for s in CERTS.values())}
@@ -147,6 +182,7 @@ def addresses(rows, footprints):
                 if p.covers(Point(a["ADRPT_EAST"], a["ADRPT_NRTH"])):
                     conflict[ref].append(a["OBJECTID"])
         checks["onsite_address_conflicts"][str(r["building_id"])] = dict(conflict)
+    checks["number_rechecks"] = {str(r["building_id"]): harduf_number_check(r) for r in rows if r["building_id"] == 3277}
     return checks
 
 

@@ -9,6 +9,8 @@ import { balconyCopy } from '../i18n/balcony';
 import { balconyEntrySlot } from '../lib/balcony';
 import { ConfidenceBadge } from './ConfidenceBadge';
 import { nearbyViewAllowed } from '../lib/nearby';
+import { deckGroup,seaClass,useDeckStudy } from '../lib/apartmentViews';
+import { DeckSunTimeline } from './DeckSunTimeline';
 import './balconyExplorer.css';
 
 interface PlotInspectorCardProps {
@@ -48,6 +50,7 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
   const proposed = useAppStore(s => s.terrainMode === 'proposed');
   const setTerrainMode = useAppStore(s => s.setTerrainMode);
   const planMode = useAppStore((s) => s.planMode);
+  const {index}=useDeckStudy(),views=deckGroup(index,projectData.lottery_id,planMode);
   const setPlanMode = useAppStore((s) => s.setPlanMode);
   const selectPlot = useAppStore((s) => s.selectPlot);
   const selectBuildingCode = useAppStore((s) => s.selectBuildingCode);
@@ -75,6 +78,7 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
   const floorNums = Array.from(new Set(bldgApts.map((a) => a.floor))).sort((a, b) => b - a);
   const selectedApt = chosen?.building === activeBldg.code ? chosen : null;
   const entrySlot = balconyEntrySlot(plot.apartments, activeBldg.code, selectedAptId);
+  const sunSlot=selectedApt??entrySlot;
   const approach = activeBldg.volumes.find(v => v.garage)?.garage;
   const isSheves = planMode === 'sheves_2026';
   const bonusDelta = plot.apartments.length - plot.statutory.units;
@@ -188,6 +192,7 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
           </div>
         )}
 
+        {sunSlot&&<DeckSunTimeline plot={plot.plot} aptId={sunSlot.id} slotLabel={lang==='he'?sunSlot.label_he:sunSlot.label_en}/>}
         {plot.buildings.length > 1 && (
           <div role="group" aria-label={t(lang, 'buildingWord')} className="grid grid-cols-2 gap-1">
             {plot.buildings.map((b) => (
@@ -237,11 +242,13 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
                   <div className={`flex-1 grid gap-1 ${rowGridCls}`}>
                     {rowApts.map((apt) => {
                       const active = apt.id === selectedAptId;
+                      const v=views?.get(apt.id),rated=!!v&&seaClass(v)!=='unknown';
                       return (
                         <button
                           key={apt.id}
                           type="button"
                           aria-label={lang === 'he' ? apt.label_he : apt.label_en}
+                          aria-description={rated?`${v.clear}/7 ${lang==='he'?'דגימות פתוחות לים':'open nearshore samples'}`:undefined}
                           aria-pressed={active}
                           onClick={() => selectApt(apt.id, false)}
                           onMouseEnter={() => setHoveredApt(apt.id)}
@@ -256,6 +263,7 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
                             {apt.wing === 'N' ? copy.north : apt.wing === 'C' ? copy.center
                               : apt.wing === 'S' ? copy.south : <>{copy.unit} <bdi dir="ltr">{fNum}</bdi></>}
                           </span>
+                          {rated&&<bdi className="slot-score" dir="ltr"><i className="view-dot" data-verdict={seaClass(v)}/>{v.clear}/7</bdi>}
                           <span className={`text-[10px] shrink-0 ${active ? 'text-slate-900' : 'text-slate-400'}`}>
                             <bdi dir="ltr">{apt.est_rooms}</bdi> {copy.roomsShort}
                           </span>

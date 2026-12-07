@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import { DoubleSide, type Plane } from 'three';
 import { useLoadPlanningRecords, type PlanningRecords } from '../lib/approvedNearby';
+import { cellGauges } from '../lib/futureSightline';
+export { cellGauge } from '../lib/futureSightline';
 
 const noRaycast = () => {};
 type XYZ = [number, number, number];
@@ -21,24 +23,8 @@ function Strokes({positions}: {positions: Float32Array}) {
   </bufferGeometry>;
 }
 
-export function cellGauge(outline:XYZ[],height:number|null,absoluteCap?:number) {
-  const sides:number[]=[], top=outline.map(([x,y,z])=>{
-    const topY=height===null?absoluteCap:Math.min(y+height,absoluteCap??Infinity);
-    if(topY===undefined || !Number.isFinite(topY) || topY<y)throw new Error('Invalid plan height datum');
-    return [x,topY,z];
-  });
-  // Lift the rim off terrain to prevent z-fighting, not the published ASL cap.
-  const base=outline.map(([x,y,z],i)=>[x,Math.min(y+.4,top[i][1]),z]);
-  base.forEach((a,i)=>{
-    const j=(i+1)%base.length, b=base[j];
-    sides.push(...a,...b,...top[j],...a,...top[j],...top[i]);
-  });
-  return {base:new Float32Array(base.flat()),top:new Float32Array(top.flat()),sides:new Float32Array(sides)};
-}
-
 function CellOutline({cell, planes}: {cell: PlanningRecords['statutory'][number]; planes: Plane[]}) {
-  const cages=useMemo(()=>[cell.outline_xyz,...(cell.other_rings_xyz??[])].map(
-    ring=>cellGauge(ring,cell.height_m_above_designated_entrance,cell.max_asl_m)),[cell]);
+  const cages = cellGauges(cell);
   return <group name={`xplan-${cell.plan}-cell-${cell.cell}`}>
     {cages.map((cage,ring)=><group key={ring}><mesh raycast={noRaycast} userData={{sightlineOccluder:false}}>
       <Strokes positions={cage.sides}/>

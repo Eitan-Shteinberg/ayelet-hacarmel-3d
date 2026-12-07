@@ -45,6 +45,10 @@ class TowerParcel:
     profile: str = ""
     notes: str = ""
     drawing_url: str | None = None
+    edition: int | None = None
+    drawing_edition: int | None = None
+    plan_url: str | None = None
+    cell_url: str | None = None
 
     @property
     def key(self):
@@ -82,7 +86,9 @@ def load_parcels():
     cells = []
     anchors = json.loads(ANCHORS.read_bytes())
     he = {"HaHotrim":"החותרים","Gilboa":"גלבוע","Galei Carmel":"גלי כרמל","Sharett":"שרת",
-          "Gan Nadir":"גן נדיר","Autocars":"אוטוקרס","HaRav Kook":"הרב קוק"}
+          "Gan Nadir":"גן נדיר","Autocars":"אוטוקרס","HaRav Kook":"הרב קוק",
+          "Herzl–Etzel–Sharett":"הרצל–אצ״ל–משה שרת","Etz HaShaked business center":"מרכז עסקים עץ השקד",
+          "Jabotinsky–Ariel Sharon":"ז׳בוטינסקי–אריאל שרון"}
     for r in read_statutory_cells():
         poly = Polygon()
         for coords in r["rings_itm"]:
@@ -99,6 +105,8 @@ def load_parcels():
                                  pdf_url=r["takanon_url"].split("#")[0],page=r["page"],pdf_sha256=r["pdf_sha256"],
                                  objectid=r["objectid"],flat_light_roof=r["plan"]=="355-0440974" and r["use"]=="residential",
                                  max_buildings=r.get("max_buildings"),asl_m=r.get("max_asl_m"),
+                                 edition=r["pdf_print"], drawing_edition=r["drawing_edition"],
+                                 plan_url=r["plan_url"], cell_url=r["xplan_cell_url"],
                                  neighborhood_he=he.get(r["neighborhood"],""),profile=r["profile"],notes=r["notes"],
                                  drawing_url="https://apps.land.gov.il/IturTabotData/nispachim/haifa/"+drawing if drawing else None))
     return cells, read_statutory_reviews()

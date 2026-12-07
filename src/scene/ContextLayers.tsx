@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import type { OsmBuildingInstance, PlotBadge, Project1961Data, TreeTuple } from '../types';
-import { useAppStore } from '../store/useAppStore';
+import { showApprovedNearby, useAppStore } from '../store/useAppStore';
 import { GlbErrorBoundary } from './GlbErrorBoundary';
 import { useOccluder } from './Occluders';
 import { CityContext } from './CityContext';
@@ -209,7 +209,7 @@ export function ContextLayers({
   clippingPlanes,
 }: ContextLayersProps) {
   const layers = useAppStore((s) => s.layers);
-  const approvedNearby = useAppStore(s => s.approvedNearby);
+  const approvedNearby = useAppStore(showApprovedNearby);
   const proposed = useAppStore(s => !reference && s.terrainMode === 'proposed');
 
   return (

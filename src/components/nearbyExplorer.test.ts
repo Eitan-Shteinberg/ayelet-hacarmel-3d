@@ -99,6 +99,21 @@ function typeSearch(input: HTMLInputElement, value: string) {
   });
 }
 
+it('keeps the RTL mobile sheet above a panning visual viewport while the keyboard is open',async()=>{
+  const vv=Object.assign(new EventTarget(),{height:800,offsetTop:0});
+  vi.stubGlobal('innerHeight',800);vi.stubGlobal('visualViewport',vv);
+  await mount(390,'he'); await click(host.querySelector<HTMLButtonElement>('#dock-nearby')!);
+  await act(async()=>{await vi.dynamicImportSettled();});
+  const sheet=host.querySelector<HTMLElement>('#explore-panel')!, search=sheet.querySelector<HTMLInputElement>('#nearby-search')!;
+  await act(async()=>search.focus());expect(sheet.dir).toBe('rtl');expect(sheet.dataset.detent).toBe('full');
+  act(()=>{vv.height=440;vv.dispatchEvent(new Event('resize'));});
+  expect(sheet.style.getPropertyValue('--keyboard-inset')).toBe('360px');
+  act(()=>{vv.offsetTop=64;vv.dispatchEvent(new Event('scroll'));});
+  expect(sheet.style.getPropertyValue('--keyboard-inset')).toBe('296px');
+  expect(parseFloat(sheet.style.getPropertyValue('--sheet-height'))).toBeCloseTo(440*.84);
+  expect(document.activeElement).toBe(search);
+});
+
 it('opens one desktop pane at a time and collapses without changing the plot or moving the camera',async()=>{
   await mount(1280,'en');
   const tab=(id:string)=>host.querySelector<HTMLButtonElement>(`#tools-tab-${id}`)!;

@@ -1,10 +1,23 @@
 import { Mesh, Raycaster, Vector3, type Intersection, type Object3D, type PerspectiveCamera } from 'three';
 import { FAN_DEGREES, nearshoreTarget, type Coast } from './coast';
 import { hitHeightSource } from './cityEvidence';
+import { futurePlanCrossings } from './futureSightline';
+import type { PlanningRecords } from './approvedNearby';
 import type { ApartmentSlot, SightlineRay, SightlineResult, TreeTuple } from '../types';
 
 type Point3 = [number, number, number];
 export interface RayVisual { points: [Point3, Point3]; water: Point3; clear: boolean }
+export interface SightlineAnalysis { rays: RayVisual[]; result: SightlineResult }
+type Cells = PlanningRecords['statutory'] | null | undefined;
+
+/** A separate reading of the already measured clear rays, never a second structural baseline. */
+export function withFutureSightlineRisk(base: SightlineAnalysis | null, cells: Cells): SightlineAnalysis | null {
+  if (!base || cells === undefined) return base;
+  const plansByRay = cells && base.rays.map(ray => ray.clear ? futurePlanCrossings(ray.points[0], ray.water, cells) : []);
+  const futureRisk = plansByRay && {plansByRay, crossingClearRays:plansByRay.filter(plans => plans.length > 0).length,
+    plans:[...new Set(plansByRay.flat())].sort()};
+  return { rays:base.rays, result:{...base.result, futureRisk} };
+}
 
 // An ellipsoidal mature-crown envelope, not a leaf-opaque structural obstacle.
 function crossesCrown(eye: Point3, water: Point3, [x, y, z, radius, height, species]: TreeTuple) {
@@ -31,7 +44,7 @@ export function nearshoreFrameMask(camera: PerspectiveCamera, rays: RayVisual[])
 }
 
 export function analyzeSightline(apt: ApartmentSlot, coast: Coast, roots: ReadonlyMap<string, Object3D>,
-  required: string[], centerDeg = 0, trees: TreeTuple[] | null = null): { rays: RayVisual[]; result: SightlineResult } | null {
+  required: string[], centerDeg = 0, trees: TreeTuple[] | null = null, statutoryCells?: Cells): SightlineAnalysis | null {
   if (required.some(key => !roots.has(key))) return null;
   const eye = apt.balcony_world_3js;
   const targets = FAN_DEGREES.map(d => nearshoreTarget(eye[0], eye[2], d, coast, centerDeg));
@@ -74,12 +87,12 @@ export function analyzeSightline(apt: ApartmentSlot, coast: Coast, roots: Readon
     rays.push({ points: [eye, [end.x, end.y, end.z]], water: target.point, clear: !hit });
   }
   const clearRays = rays.filter(r => r.clear).length;
-  return { rays, result: {
+  return withFutureSightlineRisk({ rays, result: {
     aptId: apt.id, clearRays, totalRays: rays.length, rays: statuses, treesChecked: trees !== null,
     treesInClearRays: statuses.filter(r => r.treeOnClearRay).length,
     verdict: clearRays >= 5 ? 'clear' : clearRays >= 2 ? 'partial' : 'blocked',
     nearestBlockerDistM: nearest ? Math.round(nearest.distance) : null,
     blockerSummary: nearest?.object.name ?? null,
     coastDistanceKm: targets[FAN_DEGREES.indexOf(0)]!.distance / 1000,
-  } };
+  } }, statutoryCells);
 }

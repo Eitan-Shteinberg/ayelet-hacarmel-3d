@@ -148,7 +148,7 @@ it('hides proposed layers and concept badges for comparison, without losing laye
   expect(badges()).toBeNull();
   expect(requiredOccluders(get().layers,'existing')).toEqual(['site-existing','terrain-regional','osm-instances','osm-complex-buildings']);
   const boxes = Array.from(host.querySelectorAll<HTMLInputElement>('fieldset input[type="checkbox"]'));
-  expect(boxes.filter(b => b.disabled && !b.checked)).toHaveLength(9);
+  expect(boxes.filter(b => b.disabled && !b.checked)).toHaveLength(10);
   act(() => get().setVisualStyle('zoning'));
   expect(badges()).not.toBeNull();
   setMode('Proposed build-out');
@@ -170,6 +170,14 @@ it.each(['en','he'] as const)('keeps the optional record legend in the planning 
     expect(group.textContent).toContain('355-0898726');
     expect(group.textContent).toContain(lang === 'he' ? 'לא גובה גג מדוד' : 'Not a measured roof');
     expect(group.querySelectorAll('a')).toHaveLength(records.statutory.length+records.stage_a.length);
+    const risk = group.querySelector<HTMLInputElement>('input[aria-describedby="future-plan-note"]')!;
+    expect(risk.parentElement!.textContent).toContain(lang === 'he' ? 'בדיקת סיכון' : 'Check future plan risk');
+    act(() => risk.click()); act(() => risk.click());
+    expect(toggle.checked).toBe(true); // An independent layer permission survives.
+    act(() => toggle.click()); act(() => risk.click());
+    expect(toggle.checked).toBe(true);
+    act(() => toggle.click());
+    expect(risk.checked).toBe(false);
   } finally {act(() => usePlanningRecords.setState({data:null}));}
 });
 

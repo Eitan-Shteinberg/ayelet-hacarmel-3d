@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { lazy,Suspense,useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { ArrowDown, ArrowUp, Eye, Hand, Mountain, Waves, X } from 'lucide-react';
 import type { ApartmentSlot, Language, Plot1961, Project1961Data } from '../types';
 import { useAppStore } from '../store/useAppStore';
@@ -10,10 +10,10 @@ import { SeaViewReadout } from './SeaViewReadout';
 import { BalconyComparison } from './BalconyComparison';
 import { CopyViewAction } from './CopyViewAction';
 import { closeSplit, resolveSplit, useBalconySplit } from '../store/balconySplit';
-import { BalconySplitOverlay } from './BalconySplitOverlay';
-import { BalconyGyroButton } from './BalconyGyroButton';
 import './balconyExplorer.css';
 import './balconyHud.css';
+const BalconySplitOverlay=lazy(()=>import('./BalconySplitOverlay').then(m=>({default:m.BalconySplitOverlay})));
+const BalconyGyroButton=lazy(()=>import('./BalconyGyroButton').then(m=>({default:m.BalconyGyroButton})));
 
 function BalconyHint({ seen, lang }: { seen: RefObject<boolean>; lang: Language }) {
   const [visible, setVisible] = useState(() => !seen.current);
@@ -92,7 +92,7 @@ function BalconyControls({ plots, plot, apt, west, hintSeen, mobile }: {
     <span className="balcony-rays">{proposed ? copy.noEstimate : t(lang,'seaExisting')}</span>;
 
   return <div className="balcony-hud" data-mobile={mobile} dir={lang === 'he' ? 'rtl' : 'ltr'}>
-      {decks && <BalconySplitOverlay decks={decks} lang={lang}/>}
+      {decks && <Suspense fallback={null}><BalconySplitOverlay decks={decks} lang={lang}/></Suspense>}
       <div className="balcony-status-wrap">
         <button type="button" ref={exitRef} className="balcony-exit glass-panel" onClick={() => setCameraPreset('west_uphill')}
           title={t(lang, 'exitBalcony')} aria-label={t(lang, 'exitBalcony')} aria-keyshortcuts="Escape">
@@ -129,7 +129,7 @@ function BalconyControls({ plots, plot, apt, west, hintSeen, mobile }: {
           </div>
           <LightingPill compact />
           <BalconyComparison plots={plots} apt={apt} balcony mobile={mobile} managementHost={managementHost}/>
-          {mobile && <BalconyGyroButton lang={lang}/>}
+          {mobile && <Suspense fallback={null}><BalconyGyroButton lang={lang}/></Suspense>}
         </div>
       </div>
     </div>;

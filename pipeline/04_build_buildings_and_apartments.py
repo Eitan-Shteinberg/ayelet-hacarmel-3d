@@ -35,6 +35,7 @@ from worldcover import CREDIT, MAP_URL, S2_URL
 from infrastructure import export_infrastructure, PROVENANCE as INFRA_PROVENANCE
 from wayfinding import export_wayfinding
 from approved_nearby import build_approved_nearby
+from apartment_views import build_apartment_views
 from garage_geometry import fit_garage, outside_box, wall_footprint
 from garage_routes import apartment_neighbors, fixture_mask, plan_masks, ShippedGround
 
@@ -1537,10 +1538,12 @@ def main(*, private_gba=False, roof_manifest=None) -> int:
                    "including empty or redevelopment parcels; not building footprints. "
                    "Giora cell 760: 35 m / 10 floors above the designated entrance, including a partial top floor. "
                    "The lot outline is not a footprint. At Jabotinsky 59, a 17-floor Stage A point has no verified "
-                   "footprint. Both are optional indications, not completed buildings, permits or baseline obstructions.",
+                   "footprint. Neither alters the current sea verdict or sun study. Only parcel sides, not Stage A "
+                   "points, are tested by the separate future-risk check; construction phase may be unverified.",
         "notes_he":f"בשכבה לבחירה {scene_meta['approved_nearby']['statutory_cells']} תאי שטח לפי תכניות מאושרות, כולל מגרשי התחדשות. "
                    "בתא 760 בגיורא מותרות 10 קומות ועד 35 מ׳ מעל הכניסה הקובעת, כולל קומה עליונה חלקית. גבול התא אינו תכסית בניין. "
-                   "בז׳בוטינסקי 59 רשומת שלב א׳ מדווחת על 17 קומות, ללא תכסית מאומתת. אלה סימונים לבחירה, לא מבנים גמורים, היתרים או חסימות בקווי הראייה."})
+                   "בז׳בוטינסקי 59 רשומת שלב א׳ מדווחת על 17 קומות, ללא תכסית מאומתת. אין שינוי בחישוב המבט והשמש במודל הנוכחי. "
+                   "בדיקת הסיכון העתידי בוחנת דפנות של תאים בלבד, לא נקודות שלב א׳; שלב הביצוע לא תמיד ידוע."})
     # Vegetation and lamp placement need the original building envelopes
     # above. Fit the final garages against the fixtures actually shipped.
     walls = wall_footprint(walls_mesh.to_geometry())
@@ -1559,6 +1562,7 @@ def main(*, private_gba=False, roof_manifest=None) -> int:
     merge_crest_metadata(scene_meta, OUT_DATA)
     scene_meta["terrain"]["elevation_audit"] = build_elevation_audit(OUT_DATA, scene_meta["terrain"], WORK,
                                                                    require_work=True)
+    scene_meta["apartment_views"] = build_apartment_views(OUT_DATA,scene_meta)
     (OUT_DATA / "scene-metadata.json").write_text(
         json.dumps(scene_meta, ensure_ascii=False, indent=2), encoding="utf-8"
     )

@@ -75,6 +75,21 @@ it('shows denial and missing samples distinctly and cancels a pending permission
   expect(status()).toBe('off'); mount(); expect(permission).toHaveBeenCalledTimes(3);
 });
 
+it.each([[0,90,0],[90,0,-90],[-90,0,90],[270,0,90],[180,-90,0]])(
+  'calibrates landscape/portrait screen %i° from the current gaze and recalibrates after manual takeover',async(angle,beta,gamma)=>{
+    screenOrientation.angle=angle; mount();
+    const eye=camera.position.clone(),start=gaze();
+    await click();sample(130,beta,gamma);tick();expect(gaze().distanceTo(start)).toBeLessThan(1e-10);
+    sample(160,beta,gamma);tick(120);
+    expect(gaze().y).toBeCloseTo(start.y,6);expect(gaze().angleTo(start)).toBeCloseTo(Math.PI/6,4);
+    act(()=>orbit.dispatchEvent({type:'start'}));
+    orbit.target.copy(eye).add(new Vector3(.3,.1,.2)); camera.lookAt(orbit.target);
+    const manual=gaze(),radius=eye.distanceTo(orbit.target);
+    await click();sample(73,beta,gamma);tick(3);
+    expect(gaze().distanceTo(manual)).toBeLessThan(1e-10);expect(camera.position.equals(eye)).toBe(true);
+    expect(eye.distanceTo(orbit.target)).toBeCloseTo(radius,10);
+  });
+
 it('does not request or subscribe for reduced motion or unsupported APIs; live reduced motion stops active input', async () => {
   const reduced = Object.assign(new EventTarget(),{matches:true});
   vi.stubGlobal('matchMedia',() => reduced); mount(); await click();

@@ -79,12 +79,18 @@ it('maps roof and façade triangle IDs through their separate merged ranges', ()
 
 it('covers every delivered merged city triangle with the correct footprint’s height evidence', async () => {
   const bytes = Uint8Array.from(readFileSync(resolve('public','data','osm-complex.glb')));
-  const {scene} = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes.buffer,'');
+  const {scene,parser} = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes.buffer,'');
+  expect(parser.json.extensionsRequired).toContain('EXT_meshopt_compression');
   const records: CityFaceRange[] = scene.userData.complex_buildings;
   let groups = 0;
   scene.traverse(obj => {
     if (!(obj instanceof Mesh)) return;
     groups++;
+    const positions=obj.geometry.getAttribute('position'), indices=obj.geometry.index;
+    expect(positions.count).toBeGreaterThan(0);
+    expect(positions.array.every(Number.isFinite)).toBe(true);
+    expect(indices).not.toBeNull();
+    expect(indices!.array.every((n:number)=>Number.isInteger(n)&&n>=0&&n<positions.count)).toBe(true);
     const roof = !obj.geometry.hasAttribute('uv');
     const first = roof ? 'first_roof_triangle' : 'first_wall_triangle', count = roof ? 'roof_triangles' : 'wall_triangles';
     let face = 0;

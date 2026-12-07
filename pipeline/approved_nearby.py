@@ -11,6 +11,7 @@ import trimesh
 
 from approved_nearby_sources import ADDRESS_ITEM, CACHE, CELL_QUERY, PDF_HASH, PLAN, PLAN_URL, PROJECT, REGULATIONS, REGISTRY_QUERY
 from building_truth import MUNICIPALITY, street
+from statutory_plan_sources import SHELTERED_PERIMETER
 from terrain_surface import MeshHeights
 
 
@@ -118,7 +119,8 @@ def _expected(out, cells=None, candidates=None):
     for row in candidates:
         key = row["plan"],row["cell"]
         c = by_key[key]
-        if (c.mode not in ("standing_candidate","future_only") or c.use not in ("residential","employment")
+        sheltered = c.key == SHELTERED_PERIMETER and c.use == "special_housing" and c.mode == "future_only"
+        if (c.mode not in ("standing_candidate","future_only") or (c.use not in ("residential","employment") and not sheltered)
                 or c.geometry.intersects(HERO_PLAN) or key == (PLAN,"760")):
             raise ValueError(f"Ineligible optional planning cell: {key}")
         if not c.floors or (c.height_m is None and c.asl_m is None):
@@ -141,9 +143,13 @@ def _expected(out, cells=None, candidates=None):
             entry = dict(plan=c.plan,cell=c.cell,objectid=c.objectid,geometry="land_use_cell",
                          name={"en":c.neighborhood,"he":c.neighborhood_he or "תא תכנון"},outline_xyz=rings[0],
                          height_m_above_designated_entrance=c.height_m,floors_above_designated_entrance=c.floors,
-                         table=5,rights_url=f"{c.pdf_url}#page={c.page}",reason=row["reason"])
+                         table=5,rights_url=f"{c.pdf_url}#page={c.page}",reason=row["reason"],
+                         regulations_print=c.edition,drawing_print=c.drawing_edition,pdf_sha256=c.pdf_sha256,
+                         source_url=c.plan_url,geometry_url=c.cell_url)
             if c.asl_m is not None:
                 entry["max_asl_m"] = c.asl_m
+            if sheltered:
+                entry.update(display_scope="perimeter_maximum_only", massing_profile=c.profile)
             if len(rings)>1:
                 entry["other_rings_xyz"] = rings[1:]
             data["statutory"].append(entry)

@@ -4,16 +4,20 @@ import type { SheetSnap } from '../types';
 
 const ratios={peek:.2,half:.48,full:.84} as const;
 const stops:SheetSnap[]=['peek','half','full'];
-const screenHeight=()=>window.visualViewport?.height || window.innerHeight;
+const viewportMetrics=()=>{
+  const vv=window.visualViewport,height=vv?.height||window.innerHeight;
+  return {height,inset:Math.max(0,window.innerHeight-height-(vv?.offsetTop??0))};
+};
 
 export function MobileSheet({children,header,he,onDismiss,open}:{children:ReactNode;header:ReactNode;he:boolean;onDismiss:()=>void;open:boolean}) {
   const [snap,setSnap]=useState<SheetSnap>('half'),[dragHeight,setDragHeight]=useState<number|null>(null);
-  const [viewport,setViewport]=useState(screenHeight);
+  const [{height:viewport,inset},setViewport]=useState(viewportMetrics);
   const drag=useRef<{id:number;y:number;start:number;moved:boolean}|null>(null), suppressClick=useRef(false);
   useEffect(()=>{
-    const resize=()=>setViewport(screenHeight());
-    window.addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize);
-    return ()=>{window.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('resize',resize);};
+    const vv=window.visualViewport;
+    const resize=()=>setViewport(old=>{const next=viewportMetrics();return old.height===next.height&&old.inset===next.inset?old:next;});
+    window.addEventListener('resize',resize);vv?.addEventListener('resize',resize);vv?.addEventListener('scroll',resize);
+    return ()=>{window.removeEventListener('resize',resize);vv?.removeEventListener('resize',resize);vv?.removeEventListener('scroll',resize);};
   },[]);
   useEffect(()=>{if(!open){setSnap('half');setDragHeight(null);drag.current=null;}},[open]);
   function finish(e:PointerEvent, cancelled=false){
@@ -26,10 +30,10 @@ export function MobileSheet({children,header,he,onDismiss,open}:{children:ReactN
     if(fraction<.13){onDismiss();return;}
     setSnap(stops.reduce((a,b)=>Math.abs(ratios[a]-fraction)<Math.abs(ratios[b]-fraction)?a:b));
   }
-  return <aside id="explore-panel" className="explore-sheet ux-surface" data-nearby-reserve="" hidden={!open}
+  return <aside id="explore-panel" className="explore-sheet ux-surface" data-nearby-reserve="" hidden={!open} dir={he?'rtl':'ltr'}
     onFocusCapture={e=>{if(e.target instanceof HTMLInputElement && e.target.type==='search')setSnap('full');}}
     data-detent={snap} data-dragging={dragHeight!==null} aria-label={he?'חלונית סיור':'Explorer panel'}
-    style={{'--sheet-height':`${dragHeight ?? viewport*ratios[snap]}px`,'--keyboard-inset':`${Math.max(0,window.innerHeight-viewport-(window.visualViewport?.offsetTop??0))}px`} as CSSProperties}>
+    style={{'--sheet-height':`${dragHeight ?? viewport*ratios[snap]}px`,'--keyboard-inset':`${inset}px`} as CSSProperties}>
     <div className="sheet-header" onPointerDown={e=>{
       if(e.button!==0||!e.isPrimary||drag.current)return;
       suppressClick.current=false;

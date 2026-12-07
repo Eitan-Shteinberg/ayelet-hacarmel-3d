@@ -1,9 +1,10 @@
 import { usePlanningRecords } from '../lib/approvedNearby';
-import { useAppStore } from '../store/useAppStore';
+import { showApprovedNearby, useAppStore } from '../store/useAppStore';
+import { FutureSightlineToggle } from './FutureSightlineToggle';
 
 export function ApprovedNearbyControl() {
   const lang = useAppStore(s => s.lang), he = lang === 'he';
-  const selected = useAppStore(s => s.approvedNearby);
+  const selected = useAppStore(showApprovedNearby);
   const setSelected = useAppStore(s => s.setApprovedNearby);
   const available = useAppStore(s => s.terrainMode === 'proposed');
   const {data, error} = usePlanningRecords();
@@ -14,11 +15,15 @@ export function ApprovedNearbyControl() {
         onChange={e => setSelected(e.target.checked)} className="w-4 h-4 accent-cyan-400" />
     </label>
     <p id="planning-records-note" className="text-[11px] leading-snug text-slate-300">
-      {he ? 'רשומות נבחרות, במצב המוצע בלבד. קו תכלת מסמן תא שטח בתב״ע מאושרת, לא קו מתאר של בניין. סרגל ענברי מסמן נקודה מרשומת ת״י 5281 בשלב א׳. אלה אינם היתרי בנייה ואינם משתתפים בבדיקות שמש או קווי ראייה.'
-        : 'Selected records, proposed view only. A cyan outline marks an approved plan cell, not a building footprint. An amber gauge marks an SI 5281 Stage A registry point. Neither is a building permit or affects sun or sightline checks.'}
+      {he ? 'רשומות נבחרות, במצב המוצע בלבד. קו תכלת מסמן תא שטח בתב״ע מאושרת, לא קו מתאר של בניין. סרגל ענברי מסמן נקודה מרשומת ת״י 5281 בשלב א׳. אלה אינם היתרי בנייה ואינם חוסמים את השמש או את קווי הראייה במודל הנוכחי.'
+        : 'Selected records, proposed view only. A cyan outline marks an approved plan cell, not a building footprint. An amber gauge marks an SI 5281 Stage A registry point. Neither is a building permit or blocks the current modeled sea view or sunlight.'}
     </p>
     <p className="text-[11px] text-slate-300">{he?'הדפנות השקופות ממחישות את מגבלת הגובה מעל פני השטח במודל. גובה הכניסה הקובעת אינו ידוע: זו אינה מעטפת חוקית תלת־ממדית או נפח שמותר לבנות בכל המגרש.':
       'The translucent sides illustrate the height limit above modeled terrain. The designated entrance elevation is unknown: this is neither a legal 3D envelope nor permission to build across the whole lot.'}</p>
+    <div className="mt-2 text-xs"><FutureSightlineToggle lang={lang} describedBy="future-plan-note"/></div>
+    <p id="future-plan-note" className="text-[11px] text-slate-300">{he
+      ? 'הבדיקה מציגה גם את הרשומות. כיבוי שכבת הרשומות מכבה את הבדיקה. רק קווי ראייה הפתוחים כיום וחוצים דופן של תא מאושר נספרים, פעם אחת לכל קו. נקודות שלב א׳ אינן נכללות.'
+      : 'The check also shows these records. Turning the records layer off turns the check off. It counts each currently clear ray that crosses approved plan-cell sides once; Stage A points are excluded.'}</p>
     {selected && available && (data ? <ul className="mt-2 space-y-2 text-[11px] leading-snug text-slate-200">
       {data.statutory.map(p => <li key={`${p.plan}/${p.cell}`}>
         <strong>{p.name[lang]}</strong> · {he ? 'תכנית' : 'Plan'} <bdi>{p.plan}</bdi>, {he ? 'תא' : 'cell'} <bdi>{p.cell}</bdi>.

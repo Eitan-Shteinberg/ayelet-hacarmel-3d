@@ -70,12 +70,13 @@ async function boot(path:string, aspect:number, delayed?:{architecture:Promise<v
     const name = url.split('/').pop()!;
     if (name.startsWith('project')) await delayed?.architecture;
     if (name.startsWith('local-wayfinding')) await delayed?.directory;
-    return {ok:true,json:async () => files.get(name) ?? []};
+    return {ok:true,json:async () => files.has(name)?files.get(name):name==='apartment-views.json'?read(name):[]};
   });
   ({CameraRig:Rig} = await import('./CameraRig')); ({App} = await import('../App'));
   const {useAppStore} = await import('../store/useAppStore');
   root = createRoot(host);
   await act(async () => root!.render(h(StrictMode,null,h(App))));
+  await act(async()=>{await vi.dynamicImportSettled();});
   return useAppStore;
 }
 const tick = (count = 1) => act(() => {
@@ -103,6 +104,7 @@ it('copies a panned/orbited Top Map and verified pin, then cold-restores once af
   tick(6);
   expect(historyWrites).not.toHaveBeenCalled();
   act(() => host.querySelector<HTMLButtonElement>('#nearby-open-map')!.click());
+  await act(async()=>{await vi.dynamicImportSettled();});
   const place = (files.get('local-wayfinding.json') as {items:{id:string;name_en:string;in_model:boolean}[]}).items.find(p=>p.id==='matam')!;
   expect(place.in_model).toBe(false);
   const pin = [...host.querySelectorAll<HTMLButtonElement>('#nearby-results button')].find(b=>b.textContent?.startsWith(place.name_en))!;
@@ -131,6 +133,7 @@ it('copies a panned/orbited Top Map and verified pin, then cold-restores once af
     satelliteOverlay:false, season:'winter', sunHour:9.25, visibilityMode:'hazy'});
   expect(receiver.getState().nearbyPanelOpen).toBe(false); expect(host.querySelector('#nearby-panel')).toBeNull();
   await act(async () => directory.release());
+  await act(async()=>{await vi.dynamicImportSettled();});
   expect(receiver.getState()).toMatchObject({selectedPlaceId:place.id, nearbyPanelOpen:true});
   expect(host.querySelector('.nearby-detail')?.textContent).toContain(place.name_en);
   expect(document.activeElement).toBe(host.querySelector('.nearby-detail'));
