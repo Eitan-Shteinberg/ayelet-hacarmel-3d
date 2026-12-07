@@ -166,11 +166,11 @@ describe('URL state serialization', () => {
       lang: 'en',
       project: '1960',
       plot: '33',
-      apt: 'sh-p33-33a-f09-n',
+      apt: 'p33-33a-f08-n',
       view: 'balcony_west',
       terrain: 'existing',
       style: 'zoning',
-      plan: 'sheves_2026',
+      plan: 'base_2019',
       season: 'summer',
       hour: 17.5,
     });
@@ -179,11 +179,11 @@ describe('URL state serialization', () => {
       lang: 'en',
       project: '1960',
       plot: '33',
-      apt: 'sh-p33-33a-f09-n',
+      apt: 'p33-33a-f08-n',
       view: 'balcony_west',
       terrain: 'existing',
       style: 'zoning',
-      plan: 'sheves_2026',
+      plan: 'base_2019',
       season: 'summer',
       hour: 17.5,
     });
@@ -200,13 +200,23 @@ describe('URL state serialization', () => {
       lang: 'he',
       project: 'both',
       view: 'focus_1960',
-      plan: 'sheves_2026',
     });
 
     const sanitized = decodeUrlState('?plot=999&view=invalid&hour=42');
     expect(sanitized.plot).toBeUndefined();
     expect(sanitized.view).toBeUndefined();
     expect(sanitized.hour).toBeUndefined();
+  });
+
+  it('canonicalizes both spellings of each scenario without serializing the expanded default', () => {
+    for (const alias of ['base', 'base_2019']) {
+      expect(encodeUrlState(decodeUrlState(`?plan=${alias}`))).toBe('?plan=base');
+    }
+    for (const alias of ['sheves', 'sheves_2026']) {
+      const state = decodeUrlState(`?plan=${alias}`);
+      expect(state.plan).toBe('sheves_2026');
+      expect(encodeUrlState(state)).toBe('');
+    }
   });
 });
 

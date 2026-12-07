@@ -12,8 +12,10 @@ import type { CameraPose } from '../lib/cameraPose';
 let Rig: typeof import('./CameraRig')['CameraRig'], App: typeof import('../App')['App'];
 let frame: (_: unknown, dt: number) => void, camera: PerspectiveCamera, ctrl: OrbitControls;
 let controlsReady: boolean, roots: Map<string,Object3D>, root: Root | undefined, host: HTMLDivElement;
+let sceneProjects: [Project1961Data, Project1961Data];
 vi.mock('./SceneCanvas', () => ({
-  SceneCanvas: ({meta,combinedProjects,onCoreMounted}: {meta:SceneMetadata; combinedProjects:Project1961Data; onCoreMounted:()=>void}) => {
+  SceneCanvas: ({meta,p1961,p1960,combinedProjects,onCoreMounted}: {meta:SceneMetadata; p1961:Project1961Data; p1960:Project1961Data; combinedProjects:Project1961Data; onCoreMounted:()=>void}) => {
+    sceneProjects = [p1961,p1960];
     useLayoutEffect(() => {if(roots.has('site-proposed')) onCoreMounted();},[onCoreMounted, roots]);
     return h(Rig, {meta,p1961:combinedProjects});
   },
@@ -89,6 +91,20 @@ function expectSamePose(pose:CameraPose) {
   expect(camera.fov).toBeCloseTo(pose.fov,3);
 }
 
+it('opens both expanded building sets, and shares the statutory sets only when selected', async () => {
+  const store = await boot('/',1.5);
+  const slotCounts = () => sceneProjects.map(p => p.plots.reduce((sum,plot) => sum + plot.apartments.length,0));
+  const floors1960 = () => new Set(sceneProjects[1].plots.flatMap(plot => plot.buildings.map(b => b.floors)));
+  expect(store.getState()).toMatchObject({activeProject:'both',planMode:'sheves_2026'});
+  expect(slotCounts()).toEqual([107,190]);
+  expect(floors1960()).toEqual(new Set([9]));
+  expect(new URLSearchParams(location.search).has('plan')).toBe(false);
+  act(() => store.getState().setPlanMode('base_2019'));
+  expect(slotCounts()).toEqual([90,160]);
+  expect(floors1960()).toEqual(new Set([8]));
+  expect(new URLSearchParams(location.search).get('plan')).toBe('base');
+});
+
 it('copies a panned/orbited Top Map and verified pin, then cold-restores once after delayed data and controls on a portrait screen', async () => {
   const project = files.get('project1961-architecture.json') as Project1961Data;
   const apt = project.sheves_scenario!.plots[0].apartments[0].id;
@@ -114,6 +130,7 @@ it('copies a panned/orbited Top Map and verified pin, then cold-restores once af
   await act(async () => byLabel('Copy view link').click());
   const url = new URL(writes.mock.calls[0][0]);
   expect(url.pathname).toBe('/explorer/');
+  expect(url.searchParams.has('plan')).toBe(false); // Legacy plan=sheves now shares as the default.
   expect(url.searchParams.get('view')).toBe('overview'); expect(url.searchParams.get('pin')).toBe(place.id);
   expect(url.searchParams.get('guide')).toBe('1');
   expect(url.href).not.toContain('private'); expect(url.hash).toBe('');
@@ -172,7 +189,7 @@ it('guards an underground eye at the receiver’s FOV/aspect, ignores an unknown
 it('copies the real balcony gaze through the discreet action even when clipboard access fails; the receiver stays on the modeled deck', async () => {
   const project = files.get('project1961-architecture.json') as Project1961Data;
   const apt = project.plots[0].apartments[0];
-  await boot(`/?project=1961&plot=1&apt=${apt.id}&view=balcony_east&lang=en`,.6); tick();
+  await boot(`/?project=1961&plot=1&apt=${apt.id}&view=balcony_east&lang=en&plan=base`,.6); tick();
   ctrl.setAzimuthalAngle(.91); tick(4);
   camera.rotateZ(.71);
   const gaze = camera.getWorldDirection(new Vector3());
@@ -182,6 +199,7 @@ it('copies the real balcony gaze through the discreet action even when clipboard
   const field = host.querySelector<HTMLInputElement>('input[readonly]')!;
   expect(field.value).toBe(writes.mock.calls[0][0]);
   const url = new URL(field.value);
+  expect(url.searchParams.get('plan')).toBe('base');
   expect(url.searchParams.get('apt')).toBe(apt.id);
   const fields = url.searchParams.get('pose')!.split(',').map(Number);
   expect(fields).toHaveLength(10);
@@ -192,7 +210,7 @@ it('copies the real balcony gaze through the discreet action even when clipboard
   expect(camera.position.toArray()).toEqual(apt.balcony_world_3js);
   expect(camera.getWorldDirection(new Vector3()).angleTo(gaze)).toBeLessThan(.004);
   expect(camera.quaternion.angleTo(orientation)).toBeLessThan(.004);
-  expect(receiver.getState()).toMatchObject({selectedPlaceId:null,pendingSharedPin:null, nearbyPanelOpen:false, cameraPreset:'balcony_east'});
+  expect(receiver.getState()).toMatchObject({selectedPlaceId:null,pendingSharedPin:null, nearbyPanelOpen:false, cameraPreset:'balcony_east', planMode:'base_2019'});
   const next = project.plots[0].apartments[1];
   act(() => receiver.getState().selectApt(next.id,false)); tick(4);
   expect(camera.position.toArray()).toEqual(next.balcony_world_3js);

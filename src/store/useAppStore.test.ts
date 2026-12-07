@@ -8,7 +8,7 @@ it('lands on the hillside, remembers deliberate project choice, and gives an exp
   const visit=async(q:string)=>{window.history.replaceState(null,'','/'+q);vi.resetModules();return (await import('./useAppStore')).useAppStore.getState();};
   try{
     let s=await visit('');
-    expect(s).toMatchObject({chooserOpen:false,toolsOpen:false,activeProject:'both',onboardingDismissed:false});
+    expect(s).toMatchObject({chooserOpen:false,toolsOpen:false,activeProject:'both',planMode:'sheves_2026',onboardingDismissed:false});
     s.setActiveProject('1960');s=await visit('');expect(s).toMatchObject({activeProject:'1960',cameraPreset:'focus_1960',chooserOpen:false});
     s.selectPlot('29');expect(saved.get('ayelet-onboarding-v1')).toBe('1');
     expect(await visit('?plot=16')).toMatchObject({activeProject:'1961',toolsTab:'plots',toolsOpen:true});
@@ -18,7 +18,8 @@ it('lands on the hillside, remembers deliberate project choice, and gives an exp
 });
 
 it.each([
-  ['?project=1960&view=street5_eye','base_2019','walk'],
+  ['?project=1960&view=street5_eye','sheves_2026','walk'],
+  ['?project=1960&view=street5_eye&plan=base','base_2019','walk'],
   ['?project=1960&plan=sheves','sheves_2026','fly'],
 ] as const)('hydrates scenario and pace independently of project scope from %s', async (search, scenario, pace) => {
   window.history.replaceState(null,'',search);

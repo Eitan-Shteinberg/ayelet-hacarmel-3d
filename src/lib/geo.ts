@@ -228,7 +228,7 @@ export function encodeUrlState(state: ShareableUrlState): string {
   if (state.satelliteOverlay === false) params.set('sat', '0');
   else if (state.satelliteOverlay && state.explicitAerial) params.set('sat','1');
   if (state.nearbyEnabled === false) params.set('nearby','0');
-  if (state.plan && state.plan !== 'base_2019') params.set('plan', 'sheves');
+  if (state.plan === 'base_2019') params.set('plan', 'base');
   if (state.season && state.season !== 'equinox') params.set('season', state.season);
   if (state.visibilityMode === 'hazy') params.set('vis', 'hazy');
   if (state.hour !== undefined && Math.abs(state.hour - 15.5) > 0.00005) {

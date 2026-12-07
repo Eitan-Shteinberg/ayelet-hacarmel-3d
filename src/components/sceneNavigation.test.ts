@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getSeasonSolarPresets } from '../lib/solar';
+import { t } from '../i18n/translations';
 import { useAppStore } from '../store/useAppStore';
 import type { Project1961Data, SceneMetadata } from '../types';
 import { NavigationHud } from './NavigationHud';
@@ -99,6 +100,11 @@ it.each(['en','he'] as const)('handles tool tabs, grouping and focus restoration
   const [plots,nearby,sun,layers]=host.querySelectorAll<HTMLButtonElement>('[role="tablist"] [role="tab"]');
   const panel=host.querySelector('#tools-panel-layers')!;
   expect(document.activeElement).toBe(layers);
+  const scenarios = [...panel.querySelectorAll('[role="group"]')].find(g => g.getAttribute('aria-label') === t(lang,'planScenarioHeading'));
+  expect(scenarios?.textContent).toContain(t(lang,'planBothBase'));
+  expect(scenarios?.querySelector('[aria-pressed="true"]')?.textContent).toBe(t(lang,'planBothExpanded'));
+  expect(panel.textContent).toContain(t(lang,'plan1960FilingNote'));
+  expect(panel.textContent).toContain(t(lang,'planShevesNote'));
   expect(panel.querySelectorAll('fieldset')).toHaveLength(3);
   for(const group of panel.querySelectorAll('[role="group"]')) expect(group.querySelector('button[aria-pressed="true"]')).not.toBeNull();
   const key=(s:string) => act(() => {document.activeElement!.dispatchEvent(new KeyboardEvent('keydown',{key:s,bubbles:true,cancelable:true}));});
@@ -125,7 +131,7 @@ it.each([true,false])('switches walking and flying from the navigation rail (mob
 
 it('keeps statutory rights independent of scope and preserves explicitly selected scenarios', () => {
   const get = useAppStore.getState;
-  expect(get().planMode).toBe('base_2019');
+  expect(get().planMode).toBe('sheves_2026');
   for (const mode of ['base_2019','sheves_2026'] as const) {
     get().setPlanMode(mode);
     for (const scope of ['both','1960','1961'] as const) for (const welcome of [true,false]) {

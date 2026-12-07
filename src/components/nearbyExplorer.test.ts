@@ -22,7 +22,7 @@ vi.mock('../scene/SceneCanvas', () => ({SceneCanvas: ({onCoreMounted}:{onCoreMou
 vi.mock('./PhotoComparison', () => ({default:() => null}));
 const file = (name:string) => readFileSync(resolve('public','data',name),'utf8');
 const p1961: Project1961Data = JSON.parse(file('project1961-architecture.json'));
-const plot = p1961.plots.find(p => p.plot === '16')!;
+const plot = p1961.sheves_scenario!.plots.find(p => p.plot === '16')!;
 let host: HTMLDivElement, root: Root;
 let calls: string[];
 async function mount(width: number, lang: Language, state: Partial<ReturnType<typeof useAppStore.getState>> = {}) {

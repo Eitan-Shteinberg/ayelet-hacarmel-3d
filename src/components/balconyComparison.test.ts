@@ -54,7 +54,7 @@ function expectPose(q: Quaternion, eye: number[]) {
 }
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  useAppStore.setState({ ...useAppStore.getInitialState(), activeProject: '1961', lang: 'en', chooserOpen: false });
+  useAppStore.setState({ ...useAppStore.getInitialState(), planMode: 'base_2019', activeProject: '1961', lang: 'en', chooserOpen: false });
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
   roots = new Map();

@@ -246,7 +246,7 @@ export const useAppStore = create<AppState>((set) => ({
   compassDeg: 0,
   terrainMode: initialUrl.terrain ?? 'proposed',
   visualStyle: initialUrl.style ?? 'concept',
-  planMode: initialUrl.plan ?? 'base_2019',
+  planMode: initialUrl.plan ?? 'sheves_2026',
   satelliteOverlay: initialUrl.satelliteOverlay ?? !constrainedConnection(),
   aerialPreference: initialUrl.satelliteOverlay === undefined ? 'auto' : initialUrl.satelliteOverlay ? 'on' : 'off',
   aerialStatus: 'loading',
