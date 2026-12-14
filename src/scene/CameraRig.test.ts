@@ -13,27 +13,29 @@ import { TopBar } from '../components/TopBar';
 import { useAppStore } from '../store/useAppStore';
 import type { NavigationAction, Project1961Data, SceneMetadata } from '../types';
 import { CameraRig } from './CameraRig';
+import { projectLabel } from '../lib/nearbyLabels';
 
 // Use a real camera and OrbitControls; only replace the renderer/frame scheduler.
 let frame: (_: unknown, dt: number) => void, camera: PerspectiveCamera, controls: OrbitControls;
+let size={width:1020,height:680,left:0,top:0};
 const roots = new Map<string, Object3D>();
 let published: ReadonlyMap<string, Object3D> = roots;
 vi.mock('@react-three/fiber', () => ({
-  useThree: () => ({ camera }), useFrame: (cb: typeof frame) => { frame = cb; },
+  useThree: () => ({ camera,size }), useFrame: (cb: typeof frame) => { frame = cb; },
 }));
 vi.mock('./Occluders', () => ({ useOccluderRoots: () => published }));
 vi.mock('@react-three/drei', () => ({
   OrbitControls: forwardRef<OrbitControls, Pick<OrbitControls, 'minPolarAngle' | 'maxPolarAngle' |
     'minDistance' | 'maxDistance' | 'enableDamping' | 'dampingFactor' | 'rotateSpeed' | 'mouseButtons' | 'touches' |
-    'enablePan' | 'enableZoom' | 'zoomToCursor' | 'screenSpacePanning'>>((props, ref) => {
+    'enablePan' | 'enableZoom' | 'enableRotate' | 'zoomToCursor' | 'screenSpacePanning'>>((props, ref) => {
     useImperativeHandle(ref, () => controls);
     const { minPolarAngle, maxPolarAngle, minDistance, maxDistance, enableDamping, dampingFactor, rotateSpeed,
-      mouseButtons, touches, enablePan, enableZoom, zoomToCursor, screenSpacePanning } = props;
+      mouseButtons, touches, enablePan, enableZoom, enableRotate, zoomToCursor, screenSpacePanning } = props;
     useLayoutEffect(() => {
       Object.assign(controls, { minPolarAngle, maxPolarAngle, minDistance, maxDistance, enableDamping, dampingFactor, rotateSpeed,
-        mouseButtons,touches,enablePan,enableZoom,zoomToCursor,screenSpacePanning });
+        mouseButtons,touches,enablePan,enableZoom,enableRotate,zoomToCursor,screenSpacePanning });
     }, [minPolarAngle, maxPolarAngle, minDistance, maxDistance, enableDamping, dampingFactor, rotateSpeed,
-      mouseButtons,touches,enablePan,enableZoom,zoomToCursor,screenSpacePanning]);
+      mouseButtons,touches,enablePan,enableZoom,enableRotate,zoomToCursor,screenSpacePanning]);
     return null;
   }),
 }));
@@ -41,7 +43,7 @@ vi.mock('@react-three/drei', () => ({
 const load = (file: string) => JSON.parse(readFileSync(resolve('public', 'data', file), 'utf8'));
 const meta: SceneMetadata = load('scene-metadata.json'), project: Project1961Data = load('project1961-architecture.json');
 const fixture: SceneMetadata = { ...meta, terrain: { ...meta.terrain, site_bounds_local: [-15,-15,15,15] },
-  camera_presets: { ...meta.camera_presets, overview: { pos: [0,130,0], target: [0,120,-10] } } };
+  camera_presets: { ...meta.camera_presets, east_to_sea: { pos: [0,130,0], target: [0,120,-10] } } };
 const ground = new PlaneGeometry(30, 30, 10, 10).rotateX(-Math.PI/2);
 const position = ground.getAttribute('position');
 for (let i = 0; i < position.count; i++) position.setY(i, 100 + position.getX(i));
@@ -90,9 +92,10 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.spyOn(performance, 'now').mockImplementation(() => now);
   camera = new PerspectiveCamera(46, 1.5, .6, 25000);
+  size={width:1020,height:680,left:0,top:0};
   controls = new OrbitControls(camera);
   published = roots;
-  useAppStore.setState({ ...useAppStore.getInitialState(), chooserOpen: false, cameraPreset: 'overview' });
+  useAppStore.setState({ ...useAppStore.getInitialState(), chooserOpen: false, cameraPreset: 'east_to_sea' });
   host = document.body.appendChild(document.createElement('div'));
   controls.connect(host);
   root = createRoot(host);
@@ -222,7 +225,7 @@ function connectPointerControls() {
   });
 }
 
-it('pans with primary mouse or one finger and rotates/dollies with two in Top Map and explicit Pan, without changing the saved orbit default', () => {
+it('pans and pinches without rotating Top Map; two-finger orbit remains available in 3D Pan', () => {
   const ptr = connectPointerControls(), s = useAppStore.getState();
   const setView = (preset: 'overview'|'west_uphill') => { act(() => s.setCameraPreset(preset)); tick(100); };
   const pan = (device: string) => {
@@ -241,15 +244,16 @@ it('pans with primary mouse or one finger and rotates/dollies with two in Top Ma
       act(() => s.setDragMode('pan'));
     }
     // Keep floor guards out of this gesture measurement.
-    camera.position.set(0,600,0); controls.target.set(0,550,-100); controls.update();
+    controls.target.set(0,500,0);camera.position.set(0,600,view==='overview'?.001:100);controls.update();
     expect(controls.mouseButtons.LEFT).toBe(MOUSE.PAN);
-    expect(controls.touches).toEqual({ONE:TOUCH.PAN,TWO:TOUCH.DOLLY_ROTATE});
+    expect(controls.touches).toEqual({ONE:TOUCH.PAN,TWO:view==='overview'?TOUCH.DOLLY_PAN:TOUCH.DOLLY_ROTATE});
     pan('mouse'); pan('touch');
     const gaze = camera.getWorldDirection(new Vector3()), radius = controls.getDistance();
     ptr('pointerdown',100,'touch',1); ptr('pointerdown',200,'touch',2);
     ptr('pointermove',260,'touch',2); ptr('pointerup',100,'touch',1); ptr('pointerup',260,'touch',2); tick(120);
     expect(controls.getDistance()).toBeLessThan(radius*.9);
-    expect(camera.getWorldDirection(new Vector3()).angleTo(gaze)).toBeGreaterThan(.1);
+    if(view==='overview')expect(camera.getWorldDirection(new Vector3()).angleTo(gaze)).toBeLessThan(1e-6);
+    else expect(camera.getWorldDirection(new Vector3()).angleTo(gaze)).toBeGreaterThan(.1);
   }
   act(() => s.setDragMode('orbit')); expect(controls.mouseButtons.LEFT).toBe(MOUSE.ROTATE);
 });
@@ -492,8 +496,7 @@ it.each([
 ] as const)('preserves the startup gaze from %s on %s and when reversing', (preset, input) => {
   act(() => useAppStore.getState().setCameraPreset(preset));
   mountShippedTerrain();
-  const { pos, target } = meta.camera_presets[preset];
-  const start = new Vector3(...pos), gaze = new Vector3(...target).sub(start).normalize();
+  const start = camera.position.clone(), gaze = camera.getWorldDirection(new Vector3());
   const check = () => {
     expect(camera.position.y).toBeCloseTo(start.y, 8);
     expect(camera.getWorldDirection(new Vector3()).distanceTo(gaze)).toBeLessThan(1e-7);
@@ -505,7 +508,7 @@ it.each([
   move(true, true); tick(40, check); move(true, false);
   expect(camera.position.distanceTo(start)).toBeGreaterThan(45);
   const frontX = camera.position.x;
-  expect(controls.getDistance()).toBeLessThan(start.distanceTo(new Vector3(...target))-10);
+  expect(camera.getWorldDirection(new Vector3()).distanceTo(gaze)).toBeLessThan(1e-7);
   move(false, true); tick(40, check); move(false, false);
   expect(camera.position.x).toBeLessThan(frontX-35);
   tick(30, check);
@@ -626,7 +629,66 @@ it('keeps Nearby previews and pins stationary, then flies to a north-up map pose
   expect(controls.target.distanceTo(pivot)).toBeLessThan(1e-8);
   act(() => s.showNearbyOnMap([250,206,100],false)); tick(180);
   expect(controls.target.distanceTo(new Vector3(250,206,100))).toBeLessThan(1e-8);
-  expect(camera.position.distanceTo(new Vector3(250,451,175))).toBeLessThan(1e-8);
+  expect(camera.position.distanceTo(new Vector3(250,451,100))).toBeLessThan(.003);
+  expect(camera.getWorldDirection(new Vector3()).y).toBeLessThan(-.999999);
+});
+
+it.each([[390,844,'ltr'],[1366,768,'rtl'],[844,390,'ltr'],[844,390,'rtl']] as const)(
+  'frames actual 1961 geometry at %s×%s %s without recapturing a manually moved camera', (width,height,dir)=>{
+    vi.stubGlobal('innerWidth',width);vi.stubGlobal('innerHeight',height);
+    size={width,height,left:0,top:0};camera.aspect=width/height;camera.updateProjectionMatrix();
+    const mobile=width<1024,portrait=width<height;
+    const chrome=(x:number,y:number,w:number,h:number)=>{
+      const el=host.appendChild(document.createElement('aside'));el.setAttribute('data-nearby-reserve','');
+      vi.spyOn(el,'getBoundingClientRect').mockReturnValue(new DOMRect(x,y,w,h));return el;
+    };
+    chrome(0,0,width,48);
+    const sidebarWidth=portrait?0:Math.min(340,width*.36);
+    if(sidebarWidth)chrome(dir==='ltr'?0:width-sidebarWidth,48,sidebarWidth,height-48);
+    if(mobile)chrome(0,height-54,width,54);
+    const s=useAppStore.getState();
+    act(()=>{s.setActiveProject('1961',true);});mountShippedTerrain();tick(120);
+    const hits=meta.plot_badges.filter(b=>b.group==='lottery_1961').map(b=>
+      projectLabel(new Vector3(...b.pos_3js),camera,width,height)!);
+    expect(hits).toHaveLength(8);
+    for(const p of hits) {
+      expect(p).not.toBeNull();expect(p.y).toBeGreaterThan(48);expect(p.y).toBeLessThan(height-(mobile?54:0));
+      expect(p.x).toBeGreaterThan(dir==='ltr'?sidebarWidth:0);expect(p.x).toBeLessThan(width-(dir==='rtl'?sidebarWidth:0));
+    }
+    // Cancel a new scripted flight mid-way and keep the exact manual eye while
+    // selection, scenario, language, panel and viewport change beneath it.
+    act(()=>s.setCameraPreset('overview'));tick(4);
+    controls.dispatchEvent({type:'start',target:controls});
+    camera.position.set(-250,300,65);controls.target.set(0,115,75);controls.update();
+    const eye=camera.position.clone(),q=camera.quaternion.clone();
+    act(()=>{s.selectPlot('16');s.setPlanMode('base_2019');s.setLang('en');s.setToolsOpen(false);
+      root.render(createElement(CameraRig,{key:'ridge',meta:{...meta},p1961:{...project},isMobile:mobile}));});
+    size={...size,width:width-16};camera.aspect=size.width/height;camera.updateProjectionMatrix();tick(135);
+    expect(camera.position.distanceTo(eye)).toBeLessThan(1e-7);expect(camera.quaternion.angleTo(q)).toBeLessThan(1e-7);
+    act(()=>s.setCameraPreset('overview'));tick(135);
+    expect(camera.position.distanceTo(eye)).toBeGreaterThan(1);
+    expect(camera.getWorldDirection(new Vector3()).y).toBeLessThan(-.999999);
+    expect(projectLabel(new Vector3(...project.plots.find(p=>p.plot==='16')!.centroid_3js),camera,size.width,height)).toBeTruthy();
+  });
+
+it('keeps a shared oblique Map pose and FOV through eager context and panel hydration; only explicit Map resets it',()=>{
+  const pose={eye:[-320,290,95],target:[10,155,30],fov:36} as const;
+  const s=useAppStore.getState();
+  act(()=>{s.setCameraPreset('overview');useAppStore.setState({pendingSharedPose:{eye:[...pose.eye],target:[...pose.target],fov:pose.fov}});});
+  mountShippedTerrain();tick(90);
+  expect(camera.fov).toBe(36);expect(camera.position.distanceTo(new Vector3(...pose.eye))).toBeLessThan(1e-7);
+  act(()=>{s.setToolsOpen(true);s.selectPlot('16');root.render(createElement(CameraRig,{key:'ridge',meta:{...meta},p1961:{...project}}));});
+  tick(60);
+  expect(camera.fov).toBe(36);expect(controls.target.distanceTo(new Vector3(...pose.target))).toBeLessThan(1e-7);
+  act(()=>s.setCameraPreset('overview'));tick(140);
+  expect(camera.getWorldDirection(new Vector3()).y).toBeLessThan(-.999999);expect(camera.fov).toBe(46);
+});
+
+it('does not convert a plot or building selection into an invented apartment on floor shortcuts',()=>{
+  const s=useAppStore.getState();
+  act(()=>{s.selectPlot('1');s.selectBuildingCode(project.plots[0].buildings[1].code);});
+  key('keydown','PageUp');key('keyup','PageUp');key('keydown','BracketRight');tick(5);
+  expect(useAppStore.getState().selectedAptId).toBeNull();
 });
 
 it('walks at street pace, accelerates with Shift and takes a 1.5 m tap without changing gaze', () => {

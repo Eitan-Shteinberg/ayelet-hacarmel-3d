@@ -1,22 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { fetchJsonWithRetry } from '../lib/fetchRetry';
+import { useSceneAsset } from '../lib/useSceneAsset';
 import { duskEmission, lampGeometries, stoneWalkGeometry, type Infrastructure } from './infrastructureGeometry';
 
 type Props = {altitude: number; clippingPlanes: THREE.Plane[]};
 let cached: Infrastructure | null = null;
 
 export function ProposedInfrastructure(props: Props) {
-  const [data, setData] = useState(cached);
-  useEffect(() => {
-    if (data) return;
-    const controller = new AbortController();
-    const {signal} = controller;
-    fetchJsonWithRetry<Infrastructure>(`${import.meta.env.BASE_URL}data/proposed-infrastructure.json`, {signal})
-      .then(result => {if (!signal.aborted) {cached = result; setData(result);}})
-      .catch(error => {if (!signal.aborted) console.warn('Proposed infrastructure unavailable', error);});
-    return () => controller.abort();
-  }, [data]);
+  const data=useSceneAsset<Infrastructure>('proposed-infrastructure.json',true,cached);
+  useEffect(()=>{if(data)cached=data;},[data]);
   return data && <InfrastructureMeshes {...props} data={data}/>;
 }
 

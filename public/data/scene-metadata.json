@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-07T01:02:30.362882+00:00",
+  "generated_utc": "2026-12-14T20:37:02.715382+00:00",
   "site": {
     "name_he": "איילת הכרמל, טירת כרמל",
     "name_en": "Ayelet HaCarmel, Tirat Carmel",
@@ -15582,6 +15582,351 @@
   "apartment_views": {
     "asset": "apartment-views.json",
     "slots": 547,
-    "gzip_bytes": 4600
+    "gzip_bytes": 17460,
+    "version": 2,
+    "method": {
+      "water": "49 plot-rotated local-west bearings -24 to +24 degrees in 1-degree steps; offsets of 60, 250 and 500 m past the first mapped shoreline. Original seven are every eighth bearing at 60 m. Regional bounds and source WBM class 1 required for every endpoint; unknown never means unobstructed. First-hit categories use the published city audit's reference triangle scene.",
+      "extent": "Horizontal width measures the separation of adjacent open sample centers, not occupied bins. Vertical extent is the widest consecutive open run on one bearing among 45 independently tested water targets, every 10 m from 60 through 500 m offshore. No extension through blocked samples; single samples have zero width. Incomplete coverage has no reported extent. Maxima across axes need not describe the same patch. Finer gaps can be missed; not a horizon or a guaranteed view.",
+      "sun": "Direct geometric light at the modeled standing eye on June/December 21, 2026. All 96 local quarter-hour instants; geometric altitude >0.5 degrees required. Baseline structural triangles plus Carmel crest; second alternative also casts against all seven illustrative beams of each modeled concept pergola. Count of lit samples divided by four estimates hours, not irradiance.",
+      "limits": "Proposed reference scene, not current exploration toggles, survey or photographs. Does not test haze, weather, glazing, trees, fine/unmodeled structures, curvature or distant horizon. Published city roofs and positions have mixed confidence. Alternatives overlap; not separate inventories."
+    },
+    "bearing_sensitivity": {
+      "1960_base/p29-f01-n": {
+        "one_degree": {
+          "open": [
+            1,
+            10,
+            10
+          ],
+          "largest_span_deg": [
+            0.0,
+            7.0,
+            7.0
+          ],
+          "max_vertical_deg": 0.344
+        },
+        "half_degree": {
+          "open": [
+            2,
+            19,
+            19
+          ],
+          "largest_span_deg": [
+            0.5,
+            7.5,
+            7.5
+          ],
+          "max_vertical_deg": 0.346
+        }
+      },
+      "1960_base/p37-f08-s": {
+        "one_degree": {
+          "open": [
+            11,
+            36,
+            36
+          ],
+          "largest_span_deg": [
+            4.0,
+            31.0,
+            31.0
+          ],
+          "max_vertical_deg": 0.38
+        },
+        "half_degree": {
+          "open": [
+            21,
+            73,
+            73
+          ],
+          "largest_span_deg": [
+            4.0,
+            31.0,
+            31.0
+          ],
+          "max_vertical_deg": 0.38
+        }
+      },
+      "1961_base/p1-1a-f01-u1": {
+        "one_degree": {
+          "open": [
+            3,
+            24,
+            31
+          ],
+          "largest_span_deg": [
+            2.0,
+            6.0,
+            9.0
+          ],
+          "max_vertical_deg": 0.26
+        },
+        "half_degree": {
+          "open": [
+            5,
+            44,
+            62
+          ],
+          "largest_span_deg": [
+            2.0,
+            6.0,
+            9.0
+          ],
+          "max_vertical_deg": 0.26
+        }
+      },
+      "1961_base/p16-f06-n": {
+        "one_degree": {
+          "open": [
+            7,
+            34,
+            34
+          ],
+          "largest_span_deg": [
+            2.0,
+            8.0,
+            8.0
+          ],
+          "max_vertical_deg": 0.37
+        },
+        "half_degree": {
+          "open": [
+            13,
+            68,
+            68
+          ],
+          "largest_span_deg": [
+            2.0,
+            8.5,
+            8.5
+          ],
+          "max_vertical_deg": 0.37
+        }
+      },
+      "1961_base/p16-f06-s": {
+        "one_degree": {
+          "open": [
+            8,
+            34,
+            34
+          ],
+          "largest_span_deg": [
+            2.0,
+            8.0,
+            8.0
+          ],
+          "max_vertical_deg": 0.368
+        },
+        "half_degree": {
+          "open": [
+            15,
+            67,
+            67
+          ],
+          "largest_span_deg": [
+            2.5,
+            8.0,
+            8.0
+          ],
+          "max_vertical_deg": 0.369
+        }
+      },
+      "1961_base/p16-f07-s": {
+        "one_degree": {
+          "open": [
+            10,
+            33,
+            33
+          ],
+          "largest_span_deg": [
+            2.0,
+            7.0,
+            7.0
+          ],
+          "max_vertical_deg": 0.378
+        },
+        "half_degree": {
+          "open": [
+            20,
+            67,
+            67
+          ],
+          "largest_span_deg": [
+            2.5,
+            8.0,
+            8.0
+          ],
+          "max_vertical_deg": 0.379
+        }
+      },
+      "1960_alternate/sh-p29-f01-n": {
+        "one_degree": {
+          "open": [
+            1,
+            10,
+            10
+          ],
+          "largest_span_deg": [
+            0.0,
+            6.0,
+            6.0
+          ],
+          "max_vertical_deg": 0.344
+        },
+        "half_degree": {
+          "open": [
+            2,
+            20,
+            20
+          ],
+          "largest_span_deg": [
+            0.5,
+            6.5,
+            6.5
+          ],
+          "max_vertical_deg": 0.347
+        }
+      },
+      "1960_alternate/sh-p37-f09-s": {
+        "one_degree": {
+          "open": [
+            12,
+            36,
+            36
+          ],
+          "largest_span_deg": [
+            4.0,
+            31.0,
+            31.0
+          ],
+          "max_vertical_deg": 0.389
+        },
+        "half_degree": {
+          "open": [
+            23,
+            73,
+            73
+          ],
+          "largest_span_deg": [
+            4.0,
+            31.0,
+            31.0
+          ],
+          "max_vertical_deg": 0.389
+        }
+      },
+      "1961_alternate/sh-p1-1a-f01-u1": {
+        "one_degree": {
+          "open": [
+            3,
+            24,
+            31
+          ],
+          "largest_span_deg": [
+            2.0,
+            6.0,
+            9.0
+          ],
+          "max_vertical_deg": 0.26
+        },
+        "half_degree": {
+          "open": [
+            5,
+            44,
+            62
+          ],
+          "largest_span_deg": [
+            2.0,
+            6.0,
+            9.0
+          ],
+          "max_vertical_deg": 0.26
+        }
+      },
+      "1961_alternate/sh-p16-f06-n": {
+        "one_degree": {
+          "open": [
+            7,
+            34,
+            34
+          ],
+          "largest_span_deg": [
+            2.0,
+            8.0,
+            8.0
+          ],
+          "max_vertical_deg": 0.37
+        },
+        "half_degree": {
+          "open": [
+            14,
+            68,
+            68
+          ],
+          "largest_span_deg": [
+            2.0,
+            8.5,
+            8.5
+          ],
+          "max_vertical_deg": 0.37
+        }
+      },
+      "1961_alternate/sh-p16-f06-s": {
+        "one_degree": {
+          "open": [
+            8,
+            34,
+            34
+          ],
+          "largest_span_deg": [
+            2.0,
+            8.0,
+            8.0
+          ],
+          "max_vertical_deg": 0.369
+        },
+        "half_degree": {
+          "open": [
+            15,
+            67,
+            67
+          ],
+          "largest_span_deg": [
+            2.5,
+            8.0,
+            8.0
+          ],
+          "max_vertical_deg": 0.37
+        }
+      },
+      "1961_alternate/sh-p16-f08-s": {
+        "one_degree": {
+          "open": [
+            11,
+            33,
+            33
+          ],
+          "largest_span_deg": [
+            2.0,
+            7.0,
+            7.0
+          ],
+          "max_vertical_deg": 0.388
+        },
+        "half_degree": {
+          "open": [
+            21,
+            67,
+            67
+          ],
+          "largest_span_deg": [
+            2.5,
+            8.0,
+            8.0
+          ],
+          "max_vertical_deg": 0.39
+        }
+      }
+    }
   }
 }

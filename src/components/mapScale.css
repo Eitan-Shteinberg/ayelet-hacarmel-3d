@@ -1,0 +1,11 @@
+:root {
+  --scene-safe-left: env(safe-area-inset-left, 0px);
+  --scene-safe-right: env(safe-area-inset-right, 0px);
+  --scene-safe-top: env(safe-area-inset-top, 0px);
+  --scene-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+#top-map-scale {
+  position:fixed; z-index:12; pointer-events:none; padding:2px 6px 5px;
+  border-radius:5px; font-size:12px; line-height:15px; color:white; text-align:center;
+}
+#top-map-scale i {display:block; width:var(--map-ruler); height:4px; border:solid currentColor; border-width:0 1px 2px;}

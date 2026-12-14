@@ -11,6 +11,9 @@ import { ConfidenceBadge } from './ConfidenceBadge';
 import { nearbyViewAllowed } from '../lib/nearby';
 import { deckGroup,seaClass,useDeckStudy } from '../lib/apartmentViews';
 import { DeckSunTimeline } from './DeckSunTimeline';
+import {DeckWaterStudy,FloorUpStudy} from './DeckWaterStudy';
+import {StreetCut} from './StreetCut';
+import {sevenOpen,slotIdentity,scenarioName} from '../lib/deckReading';
 import './balconyExplorer.css';
 
 interface PlotInspectorCardProps {
@@ -65,6 +68,7 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
   const openNearby = useAppStore(s => s.openNearby);
   const nearbyAllowed = useAppStore(nearbyViewAllowed);
   const entryRef = useRef<HTMLButtonElement>(null);
+  const floorGrid=useRef<HTMLDivElement>(null);
   const sunsetRef = useRef<HTMLButtonElement>(null);
   const restoreFallback = useRef(fromBalcony);
   useEffect(() => {
@@ -122,19 +126,24 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
       </div>
 
       <div className="inspector-entry">
+        <p className="exact-preview">{entrySlot?<>{selectedApt?(lang==='he'?'בחירה':'Selected'):(lang==='he'?'תצוגה מקדימה':'Preview')}: {slotIdentity(entrySlot,planMode,lang)}</>:
+          (lang==='he'?'בחרו קומה ואגף':'Choose a floor and wing')}</p>
         <button ref={entryRef} type="button" disabled={!entrySlot} onClick={() => enter(false)} className="inspector-balcony">
           <Eye aria-hidden="true" />{proposed ? copy.balconyView : copy.proposedBalcony}
         </button>
         <button ref={sunsetRef} type="button" disabled={!entrySlot} onClick={() => enter(true)} className="inspector-sunset">
           <Sunset aria-hidden="true" />{proposed ? copy.sunsetView : copy.proposedSunset}
         </button>
-        {peek&&entrySlot?<p className="peek-sea-score">{t(lang,'floorWord')} {entrySlot.floor} · {lang==='he'?'מבט ממודל לים':'Modeled sea view'}:{' '}
-          {entryView&&seaClass(entryView)!=='unknown'?<><i className="view-dot" data-verdict={seaClass(entryView)}/> <bdi>{entryView.clear}/7</bdi></>:
+        {peek&&entrySlot?<p className="peek-sea-score">{lang==='he'?'מים ב־60 / 500 מ׳':'Water at 60 / 500 m'}:{' '}
+          {entryView&&seaClass(entryView)!=='unknown'?<><i className="view-dot" data-verdict={seaClass(entryView)}/> <bdi>{entryView.clear}/7 · {sevenOpen(entryView,500)??'?'}/7</bdi></>:
           (lang==='he'?'לא זמין':'Unavailable')}</p>:<p>{entrySlot ? <>{proposed ? copy.modeledView : copy.switchToBuildout} · {plot.buildings.length > 1 && <>{t(lang, 'buildingWord')} <bdi dir="ltr">{activeBldg.code}</bdi> · </>}
           {t(lang, 'floorWord')} <bdi dir="ltr">{entrySlot.floor}</bdi></> : copy.noWest}</p>}
       </div>
 
       <Fragment key={plot.plot}>
+      {!peek&&<button type="button" className="panel-action" onClick={()=>{
+        const grid=floorGrid.current; (grid?.querySelector<HTMLButtonElement>('button[aria-pressed=true]')??grid?.querySelector<HTMLButtonElement>('button'))?.focus();
+      }}>{lang==='he'?'בחירת קומה ואגף':'Choose floor & wing'}</button>}
       {!peek&&<BalconyComparison apt={entrySlot} plots={plots} />}
       <div hidden={peek} className="inspector-details p-3 space-y-2.5">
         {nearbyAllowed && <button type="button" id="nearby-open-plot" aria-haspopup="dialog" className="scene-control min-h-11 border border-slate-700"
@@ -191,10 +200,13 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
               <div className="text-xs font-bold text-white truncate">
                 {lang === 'he' ? selectedApt.label_he : selectedApt.label_en}
               </div>
-              {proposed && sightline?.aptId === selectedApt.id && <SeaViewReadout result={sightline} lang={lang} />}
             </div>
-
-            <p className="text-[10px] text-slate-400">{t(lang, 'illustrativeSlot')} · {t(lang,!proposed ? 'seaExisting' : sightline?.aptId === selectedApt.id ? 'sightDistNote' : 'sightUnavailable')}</p>
+            <p className="text-[10px] text-slate-400">{t(lang, 'illustrativeSlot')} · {scenarioName(plot.plot,planMode,lang)}</p>
+            <DeckWaterStudy plot={plot.plot} aptId={selectedApt.id}/>
+            <FloorUpStudy apt={selectedApt} plots={plots}/>
+            <StreetCut id={selectedApt.id}/>
+            {proposed&&sightline?.aptId===selectedApt.id&&<details><summary>{lang==='he'?'מה אם? רק השכבות המוצגות':'What if? Visible layers only'}</summary>
+              <SeaViewReadout result={sightline} lang={lang}/></details>}
             <div className="text-[11px] text-slate-300 flex flex-wrap gap-x-2.5 gap-y-0.5">
               <span><bdi dir="ltr">~{Math.round(selectedApt.elevation_asl_m)}</bdi> {t(lang, 'aslShort')}</span>
               <span>·</span>
@@ -234,9 +246,21 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
           </div>
         )}
 
-        <div className="space-y-1">
+        <div className="space-y-1" ref={floorGrid} onKeyDown={e=>{
+          const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-floor-slot]');
+          if(!button||e.metaKey||e.ctrlKey||e.altKey)return;
+          const current=bldgApts.find(a=>a.id===button.dataset.floorSlot);if(!current)return;
+          if(e.key==='Enter'){e.preventDefault();e.stopPropagation();setTerrainMode('proposed');selectApt(current.id,true);return;}
+          const vertical=e.key==='ArrowUp'||e.key==='ArrowDown';if(!vertical&&!['ArrowLeft','ArrowRight'].includes(e.key))return;
+          e.preventDefault();e.stopPropagation();
+          const row=bldgApts.filter(a=>a.floor===current.floor);
+          const next=vertical?bldgApts.find(a=>a.wing===current.wing&&a.floor===current.floor+(e.key==='ArrowUp'?1:-1)):
+            row[row.indexOf(current)+((e.key==='ArrowRight')===(lang==='en')?1:-1)];
+          if(next){selectApt(next.id,false);Array.from(floorGrid.current!.querySelectorAll<HTMLButtonElement>('[data-floor-slot]'))
+            .find(b=>b.dataset.floorSlot===next.id)?.focus();}
+        }}>
           <div className="flex items-center justify-between text-[11px] text-slate-400 px-0.5">
-            <span>{copy.selectSlot}</span>
+            <span>{copy.selectSlot} · {lang==='he'?'פתוחות מתוך 7, ב־60 / 500 מ׳':'Open of 7, 60 / 500 m'}</span>
             <ConfidenceBadge tier="scenario_estimate" lang={lang} />
           </div>
 
@@ -263,9 +287,10 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
                       return (
                         <button
                           key={apt.id}
+                          data-floor-slot={apt.id}
                           type="button"
                           aria-label={lang === 'he' ? apt.label_he : apt.label_en}
-                          aria-description={rated?`${v.clear}/7 ${lang==='he'?'דגימות פתוחות לים':'open nearshore samples'}`:undefined}
+                          aria-description={rated?`${lang==='he'?'מים ב־60 / 500 מ׳':'Water at 60 / 500 m'}: ${v.clear}/7 · ${sevenOpen(v,500)??'?'}/7`:undefined}
                           aria-pressed={active}
                           onClick={() => selectApt(apt.id, false)}
                           onMouseEnter={() => setHoveredApt(apt.id)}
@@ -280,10 +305,7 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
                             {apt.wing === 'N' ? copy.north : apt.wing === 'C' ? copy.center
                               : apt.wing === 'S' ? copy.south : <>{copy.unit} <bdi dir="ltr">{fNum}</bdi></>}
                           </span>
-                          {rated&&<bdi className="slot-score" dir="ltr"><i className="view-dot" data-verdict={seaClass(v)}/>{v.clear}/7</bdi>}
-                          <span className={`text-[10px] shrink-0 ${active ? 'text-slate-900' : 'text-slate-400'}`}>
-                            <bdi dir="ltr">{apt.est_rooms}</bdi> {copy.roomsShort}
-                          </span>
+                          {rated&&<bdi className="slot-score" dir="ltr">{v.clear} · {sevenOpen(v,500)??'?'}</bdi>}
                         </button>
                       );
                     })}
@@ -323,6 +345,10 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
               <span className="text-slate-400">{t(lang, 'parkingAccess')}</span>
               <span>{lang === 'he' ? plot.appendix_2019.parking_access_he : plot.appendix_2019.parking_access_en}</span>
             </div>
+            <p>{lang==='he'?'גובה ייחוס במודל הבניין':'Building grade reference'}: <bdi>{activeBldg.street_asl_m.toFixed(1)} m ASL</bdi> ·
+              {' '}{lang==='he'?'מפלס 0.00':'Design datum'}: <bdi>{activeBldg.datum_00_asl_m.toFixed(1)} m ASL</bdi>
+              {approach?.stations[0]&&<> · {lang==='he'?'סף חניה ממודל':'Modeled garage sill'}: <bdi>{approach.stations[0][2].toFixed(1)} m ASL</bdi></>}.
+              {' '}{lang==='he'?'מפלס הייחוס אינו תחנת התצפית ברחוב ואינו מדידת כניסה.':'The grade reference is not the street viewpoint or a surveyed entrance.'}</p>
             {approach && <p className="text-[11px] text-slate-300">{approach.extent === 'road_edge'
               ? t(lang,'garageModelConnection') : (lang === 'he' ? approach.limitation_he : approach.limitation_en) ?? t(lang,'garageModelLanding')}</p>}
             <p>{lang === 'he' ? 'מבט הרחוב ממוקם על שטח הדרך בתכנית, לא בכניסת חניה. מיקום הכניסות הסופי מצריך היתר וגרמושקה.' :

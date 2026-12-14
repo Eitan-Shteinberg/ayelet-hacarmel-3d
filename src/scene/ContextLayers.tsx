@@ -1,20 +1,23 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { useGLTF } from '@react-three/drei';
+import { Line, useGLTF } from '@react-three/drei';
 import type { OsmBuildingInstance, PlotBadge, Project1961Data, TreeTuple } from '../types';
 import { showApprovedNearby, useAppStore } from '../store/useAppStore';
-import { GlbErrorBoundary } from './GlbErrorBoundary';
+import { GlbAsset,GlbErrorBoundary } from './GlbErrorBoundary';
 import { useOccluder } from './Occluders';
 import { CityContext } from './CityContext';
 import { ProposedInfrastructure } from './ProposedInfrastructure';
 import { Project1961Buildings } from './Project1961Buildings';
 import { useArchTextures, type ArchTextures } from './useArchTextures';
 import { makeVegetationGeometry, plantNoise, SPECIES, type Species } from './vegetationGeometry';
+import { measureSceneViewport, type SceneViewport } from '../lib/sceneViewport';
+import { buildingOutline } from '../lib/projectFit';
+import { visiblePlotLabels, type PlotLabel } from '../lib/plotLabels';
+import { projectLabel } from '../lib/nearbyLabels';
 
 const BASE = import.meta.env.BASE_URL;
 const ApprovedNearbyLayer = lazy(() => import('./ApprovedNearbyLayer'));
-const PROJ_VEC = new THREE.Vector3();
 const WORLD_VEC = new THREE.Vector3();
 const STATIC_CONTEXT = [
   ['buildings-planned-other','otherPlanned'], ['buildings-public','publicSites'], ['retaining-walls','retainingWalls'],
@@ -143,7 +146,7 @@ function CarmelTreesInstanced({ trees, visible, clippingPlanes, existing }: {
   </group>;
 }
 
-function PlotBadgesProjector({
+export function PlotBadgesProjector({
   badges,
   elMapRef,
 }: {
@@ -151,52 +154,67 @@ function PlotBadgesProjector({
   elMapRef: MutableRefObject<Map<string, HTMLDivElement>>;
 }) {
   const byPlot = useMemo(() => new Map(badges.map((b) => [b.plot, b])), [badges]);
+  const memory=useMemo(()=>({at:-Infinity,signature:'',viewport:null as SceneViewport|null,visible:new Set<string>(),
+    hits:new Map<string,[number,number]>()}),[byPlot]);
 
-  useFrame(({ camera, size }) => {
+  useFrame(({ camera, size, clock }) => {
     const map = elMapRef.current;
     if (map.size === 0) return;
-
-    const halfW = size.width * 0.5;
-    const halfH = size.height * 0.5;
-
-    map.forEach((el, plotId) => {
-      const b = byPlot.get(plotId);
-      if (!b) return;
-      WORLD_VEC.set(b.pos_3js[0], b.pos_3js[1], b.pos_3js[2]);
-      PROJ_VEC.copy(WORLD_VEC).project(camera);
-
-      // Behind camera or clipped outside NDC frustum
-      if (PROJ_VEC.z > 1 || PROJ_VEC.z < -1) {
-        if (el.dataset.tf !== 'H') {
-          el.style.opacity = '0';
-          el.style.visibility = 'hidden';
-          el.dataset.tf = 'H';
-        }
-        return;
+    const s=useAppStore.getState(),{width,height,left,top}=size;
+    const signature=[width,height,left,top,map.size,s.lang,s.toolsOpen,s.nearbyPanelOpen,s.helpOpen,s.sheetSnap,s.selectedPlot,
+      s.chooserOpen,s.provenanceOpen,s.activeProject].join('|');
+    if(!memory.viewport||signature!==memory.signature||clock.elapsedTime-memory.at>=.1) {
+      memory.viewport=measureSceneViewport(size);memory.at=clock.elapsedTime;memory.signature=signature;
+      memory.hits.clear();
+      map.forEach((el,id)=>memory.hits.set(id,[el.offsetWidth,el.offsetHeight]));
+    }
+    camera.updateWorldMatrix(true,false);
+    const candidates:PlotLabel[]=[];
+    map.forEach((el,id)=>{
+      const b=byPlot.get(id),hit=memory.hits.get(id);
+      if(!b||!hit?.[0]||!hit[1])return;
+      const at=projectLabel(WORLD_VEC.fromArray(b.pos_3js),camera,width,height);
+      if(!at)return;
+      const rank=el.contains(document.activeElement)||el.matches(':hover,:active')?0:s.selectedPlot===id?1:
+        b.group.startsWith('lottery_')?(s.activeProject==='both'||b.group===`lottery_${s.activeProject}`?2:3):4;
+      candidates.push({id,...at,width:hit[0],height:hit[1],rank});
+    });
+    const visible=visiblePlotLabels(candidates,memory.viewport,memory.visible);
+    map.forEach((el,id)=>{
+      if(!visible.has(id)&&el.dataset.tf!=='H'){
+        el.style.visibility='hidden';el.style.opacity='0';el.dataset.tf='H';
       }
-
-      const sx = PROJ_VEC.x * halfW + halfW;
-      const sy = -PROJ_VEC.y * halfH + halfH;
-      if (sx < -60 || sx > size.width + 60 || sy < -40 || sy > size.height + 40) {
-        if (el.dataset.tf !== 'H') {
-          el.style.opacity = '0';
-          el.style.visibility = 'hidden';
-          el.dataset.tf = 'H';
-        }
-        return;
-      }
-
-      const tf = `translate3d(${sx.toFixed(1)}px,${sy.toFixed(1)}px,0) translate(-50%,-50%)`;
+    });
+    for(const p of candidates)if(visible.has(p.id)) {
+      const el=map.get(p.id)!;
+      const tf = `translate3d(${(left+p.x).toFixed(1)}px,${(top+p.y).toFixed(1)}px,0) translate(-50%,-50%)`;
       if (el.dataset.tf !== tf) {
         el.style.visibility = 'visible';
         el.style.opacity = '1';
         el.style.transform = tf;
         el.dataset.tf = tf;
       }
-    });
+    }
+    memory.visible=visible;
   });
 
   return null;
+}
+
+function MapSelection({p1960,p1961}:{p1960:Project1961Data;p1961:Project1961Data}) {
+  const selected=useAppStore(s=>s.cameraPreset==='overview'?s.selectedPlot:null);
+  const code=useAppStore(s=>s.selectedBuildingCode),apt=useAppStore(s=>s.selectedAptId);
+  const layers=useAppStore(s=>s.layers);
+  const lines=useMemo(()=>{
+    if(!selected)return [];
+    const data=[p1961,p1960].find(p=>p.plots.some(pl=>pl.plot===selected));
+    const plot=data?.plots.find(p=>p.plot===selected);
+    if(!plot||!(data===p1961?layers.p1961:layers.p1960))return [];
+    const active=code??plot.apartments.find(a=>a.id===apt)?.building;
+    return plot.buildings.filter(b=>!active||b.code===active).map(b=>({id:b.id,points:buildingOutline(b)}));
+  },[selected,code,apt,p1961,p1960,layers]);
+  return <>{lines.map(l=><Line key={l.id} name="selected-building-map-outline" points={l.points} segments
+    color="#ffffff" lineWidth={2.5} depthTest={false} depthWrite={false} renderOrder={5} raycast={()=>null}/>)}</>;
 }
 
 export function ContextLayers({
@@ -214,24 +232,22 @@ export function ContextLayers({
 
   return (
     <group name="context-layers">
-      {approvedNearby && proposed && !photoStudyOpen && loadContext && <GlbErrorBoundary>
+      {approvedNearby && proposed && !photoStudyOpen && loadContext && <GlbErrorBoundary name="approved-nearby.json">
         <Suspense fallback={null}><ApprovedNearbyLayer clippingPlanes={clippingPlanes} /></Suspense>
       </GlbErrorBoundary>}
       {proposed && <group name="proposed-buildout">
         <Project1961Buildings data={p1961} variant="1961" clippingPlanes={clippingPlanes} duskFactor={duskFactor} />
         <Project1961Buildings data={p1960} variant="1960" clippingPlanes={clippingPlanes} duskFactor={duskFactor} />
-        {loadContext && layers.proposedInfrastructure && <GlbErrorBoundary>
+        <MapSelection p1960={p1960} p1961={p1961}/>
+        {loadContext && layers.proposedInfrastructure && <GlbErrorBoundary name="proposed-infrastructure.json">
           <Suspense fallback={null}>
             <ProposedInfrastructure altitude={solarAltitude} clippingPlanes={clippingPlanes} />
           </Suspense>
         </GlbErrorBoundary>}
         {loadContext && STATIC_CONTEXT.map(([name, layer]) => {
           const url = `${BASE}data/${name}.glb`;
-          return layers[layer] && <GlbErrorBoundary key={name} glbUrl={url}>
-            <Suspense fallback={null}>
-              <StaticGlbLayer url={url} name={name} clippingPlanes={clippingPlanes} />
-            </Suspense>
-          </GlbErrorBoundary>;
+          return layers[layer] && <GlbAsset key={name} url={url}>{effective=>
+            <StaticGlbLayer url={effective} name={name} clippingPlanes={clippingPlanes}/>}</GlbAsset>;
         })}
       </group>}
       {loadContext && <><CityContext

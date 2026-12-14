@@ -99,7 +99,7 @@ it.each(['en','he'] as const)('shows altitude, floor and help shortcuts in the %
 it.each(['en','he'] as const)('handles tool tabs, grouping and focus restoration in %s', lang => {
   const meta=JSON.parse(readFileSync(resolve('public','data','scene-metadata.json'),'utf8')) as SceneMetadata;
   useAppStore.setState({lang,toolsOpen:true,toolsTab:'layers',cameraPreset:'overview'});
-  act(() => root.render(h(Fragment,null,h(TopBar,{isMobile:true}),h(ToolsDrawer,{meta,isMobile:true}),h(MobileDock))));
+  act(() => root.render(h(Fragment,null,h(TopBar,{isMobile:false}),h(ToolsDrawer,{meta,isMobile:false}))));
   const [plots,nearby,sun,layers]=host.querySelectorAll<HTMLButtonElement>('[role="tablist"] [role="tab"]');
   const panel=host.querySelector('#tools-panel-layers')!;
   expect(document.activeElement).toBe(layers);
@@ -115,7 +115,7 @@ it.each(['en','he'] as const)('handles tool tabs, grouping and focus restoration
   key(lang === 'he' ? 'ArrowLeft' : 'ArrowRight'); expect(document.activeElement).toBe(nearby);
   key(lang === 'he' ? 'ArrowLeft' : 'ArrowRight'); expect(document.activeElement).toBe(sun); expect(sun.getAttribute('aria-selected')).toBe('true');
   key('End'); expect(document.activeElement).toBe(layers);
-  key('Escape'); expect(document.activeElement?.id).toBe('dock-layers');
+  key('Escape'); expect(document.activeElement?.id).toBe('scene-tools-toggle');
 });
 
 it.each([true,false])('switches walking and flying from the navigation rail (mobile=%s)', isMobile => {

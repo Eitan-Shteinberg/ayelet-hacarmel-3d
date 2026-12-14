@@ -5,9 +5,13 @@ import { COMPARISON_LETTERS } from '../lib/balconyComparison';
 import { closeSplit, MAX_WIPE, MIN_WIPE, setSplitWipe, useBalconySplit } from '../store/balconySplit';
 import type { ApartmentSlot, Language } from '../types';
 import { SeaViewReadout } from './SeaViewReadout';
+import {DeckWaterStudy} from './DeckWaterStudy';
+import {slotIdentity} from '../lib/deckReading';
+import {useAppStore} from '../store/useAppStore';
 
 export function BalconySplitOverlay({ decks, lang }: { decks: readonly [ApartmentSlot, ApartmentSlot]; lang: Language }) {
   const wipe = useBalconySplit(s => s.wipe), evidence = useBalconySplit(s => s.evidence), he = lang === 'he';
+  const plan=useAppStore(s=>s.planMode);
   const slider = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     slider.current?.focus({ preventScroll: true });
@@ -35,9 +39,11 @@ export function BalconySplitOverlay({ decks, lang }: { decks: readonly [Apartmen
       const letter = COMPARISON_LETTERS[i], result = evidence?.[i], real = result?.aptId === apt.id ? result : null;
       return <section key={letter} className="balcony-side-card glass-panel" data-side={letter}
         aria-label={he ? `מרפסת ${letter}` : `Balcony ${letter}`}>
-        <strong><bdi>{letter}</bdi> · {t(lang,'plotWord')} <bdi>{apt.plot}</bdi> · {t(lang,'floorWord')} <bdi>{apt.floor}</bdi></strong>
+        <strong><bdi>{letter}</bdi> · {slotIdentity(apt,plan,lang)}</strong>
         <span>{t(lang,'eyeElevation')}: <bdi>{apt.eye_height_asl_m.toFixed(1)}</bdi> {t(lang,'aslShort')}</span>
-        {real ? <SeaViewReadout result={real} lang={lang}/> : <span>{he ? 'מדידת קווי מבט לים אינה זמינה' : 'Sea sightline unavailable'}</span>}
+        <DeckWaterStudy plot={apt.plot} aptId={apt.id} compact/>
+        <details><summary>{he?'מה אם? שכבות מוצגות':'What if? Visible layers'}</summary>
+          {real ? <SeaViewReadout result={real} lang={lang}/> : <span>{he ? 'מדידת קווי מבט לים אינה זמינה' : 'Sea sightline unavailable'}</span>}</details>
       </section>;
     })}
     <div ref={slider} className="balcony-wipe" role="slider" tabIndex={0} dir="ltr" aria-orientation="horizontal"

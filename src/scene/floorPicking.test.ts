@@ -87,7 +87,7 @@ it('picks the actual split slab and the correct second-building wing; hover chan
     if (apt === split) expect((slab as InstancedMesh).isInstancedMesh).toBe(true);
     pointer('pointermove');
     expect(tip().hidden).toBe(false);
-    expect(tip().textContent).toBe(`Plot ${apt.plot} · Floor ${apt.floor} · ~${Math.round(apt.elevation_asl_m)} m ASL`);
+    expect(tip().textContent).toBe(`Plot ${apt.plot} · Building ${apt.building} · Floor ${apt.floor} · ~${Math.round(apt.elevation_asl_m)} m ASL`);
     expect(slab.material).not.toBe(base);
     expect(mesh(apt)).toBe(slab); expect(slab.geometry).toBe(geometry); expect(hit()).toBe(before);
     pointer('pointerdown',400,1); pointer('pointerup'); pointer('click');
@@ -174,21 +174,29 @@ it('picks the apartment directly under each vault, including distinct north and 
   }
 });
 
-it('picks the street-entry apartment of the exact twin from shared stone, inset garage doors and joined apron faces', () => {
+it('opens the actual twin, with no apartment or floor invented, from shared stone, garage doors and joined apron faces', () => {
   for (const [i,project] of projects.entries()) {
     const plot = project.plots[0], b = plot.buildings[1];
-    const entry = plot.apartments.find(a => a.id === (i ? 'p33-33b-f01-n' : 'p1-1b-f03-u1'))!;
+    const pickBuilding = () => {
+      act(() => useAppStore.getState().selectPlot(plot.plot,plot.apartments[0].id));
+      pointer('pointermove');
+      expect(tip().textContent).toBe(`Plot ${plot.plot} · Building ${b.code}`);
+      expect(useAppStore.getState().hoveredAptId).toBeNull();
+      pointer('pointerdown',400,1); pointer('pointerup'); pointer('click');
+      expect(useAppStore.getState()).toMatchObject({selectedPlot:plot.plot, selectedBuildingCode:b.code,
+        selectedAptId:null, toolsOpen:true,toolsTab:'plots',sheetSnap:'peek'});
+    };
     const garage = b.volumes.find(v => v.garage)!, g = garage.garage!;
     const sign = garage.garage_side === 'east' ? 1 : -1;
     const door = aimAtFace(b, (sign > 0 ? garage.u1 : garage.u0)-sign*.12,
       (garage.y0+garage.y1!-.17)/2,(garage.v0+garage.v1)/2,new Vector3(sign,0,0));
     expect(door.object.name).toBe(`p${project.lottery_id}-garage`);
-    tapAndExpect(entry);
+    pickBuilding();
 
     const stone = b.volumes.find(v => v.kind === (i ? 'core' : 'foundation'))!;
     const hit = aimAtFace(b,stone.u1,(stone.y0+stone.y1!)/2,(stone.v0+stone.v1)/2,new Vector3(1,0,0));
     expect(hit.object.name).toBe(`p${project.lottery_id}-stone`);
-    tapAndExpect(entry);
+    pickBuilding();
 
     const corner = (r: number, j: number) => {
       const [u0,v0,u1,v1] = g.edges_uv[r];
@@ -197,7 +205,7 @@ it('picks the street-entry apartment of the exact twin from shared stone, inset 
     const center = corner(0,1).add(corner(1,1)).add(corner(1,2)).divideScalar(3);
     const apron = aimAtFace(b,center.x,center.y,center.z,new Vector3(0,1,0));
     expect(apron.object.name).toBe(`p${project.lottery_id}-forecourts`);
-    tapAndExpect(entry);
+    pickBuilding();
   }
 });
 

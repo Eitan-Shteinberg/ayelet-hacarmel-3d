@@ -4,6 +4,8 @@ import { act, createElement as h, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { balconyEntrySlot } from '../lib/balcony';
+import { DeckStudy } from '../lib/apartmentViews';
+import { decodeDeckIndex } from '../lib/decodeDeckIndex';
 import { getSeasonSolarPresets } from '../lib/solar';
 import { useAppStore } from '../store/useAppStore';
 import type { Project1961Data, SceneMetadata } from '../types';
@@ -59,7 +61,7 @@ describe('balcony & inspector without a scene renderer', () => {
     click(button('Sunset View'));
     expect(useAppStore.getState()).toMatchObject({ selectedAptId: top.id, cameraPreset: 'balcony_west', sunHour: getSeasonSolarPresets('winter').sunset });
     expect(host.querySelector('.balcony-eye')?.textContent).toContain(top.balcony_world_3js[1].toFixed(1));
-    click(button('Carmel · look east from this balcony'));
+    click(button('Turn around · toward the apartment'));
     expect(useAppStore.getState()).toMatchObject({ selectedAptId: top.id, cameraPreset: 'balcony_east' });
     click(button('Floor Down'));
     const lower = twin.apartments.find((a) => a.id === useAppStore.getState().selectedAptId);
@@ -67,6 +69,36 @@ describe('balcony & inspector without a scene renderer', () => {
     expect(useAppStore.getState().cameraPreset).toBe('balcony_east');
     click(button('Exit Balcony View'));
     expect(document.activeElement).toBe(button('Sunset View'));
+  });
+
+  it('identifies the center wing and disables floor stepping at its boundary; the 60 m chip keeps the full-scene measurement', () => {
+    const expanded = {...p1960,plots:p1960.sheves_scenario!.plots};
+    const central = expanded.plots.find(p => p.plot === '29')!.apartments.find(a => a.wing === 'C')!;
+    const index = decodeDeckIndex(JSON.parse(readFileSync(resolve('public','data','apartment-views.json'),'utf8')),[p1961,p1960]);
+    useAppStore.setState({selectedAptId:central.id,selectedPlot:central.plot,selectedBuildingCode:central.building,
+      planMode:'sheves_2026',cameraPreset:'balcony_west',balconyFov:31});
+    act(() => root.render(h(DeckStudy.Provider,{value:{index,error:false,retry:vi.fn()}},h(BalconyHud,{p1961:expanded}))));
+    const chip = host.querySelector('summary')!;
+    expect(chip.getAttribute('aria-label')).toContain('1960 · Plot 29 · Building 29 · Floor 1 · Wing: Center · 2026 preliminary filing');
+    expect(button('Floor Up').disabled).toBe(true);
+    click(button('Floor Up'));
+    expect(useAppStore.getState()).toMatchObject({selectedAptId:central.id,balconyFov:31,cameraPreset:'balcony_west'});
+    const clear = index['1960_alternate'].get(central.id)!.clear;
+    expect(chip.textContent).toContain(`${clear}/7`);
+    click(chip);
+    act(() => {
+      useAppStore.getState().toggleLayer('osmExisting');
+      useAppStore.getState().setSightline({aptId:central.id,clearRays:7,totalRays:7,verdict:'clear',rays:[],treesChecked:false,
+        treesInClearRays:0,nearestBlockerDistM:null,blockerSummary:null,coastDistanceKm:2});
+    });
+    expect(chip.textContent).toContain(`${clear}/7`);
+    expect(clear).not.toBe(7);
+    expect(host.querySelector('.sea-readout')?.closest('details')?.textContent).toContain('What if? · visible layers7/7');
+    act(()=>useAppStore.getState().selectApt('sh-p29-f05-n'));
+    expect(chip.querySelector('i')?.dataset.verdict).toBe('glimpse');
+    click(button('Carmel outlook · leave balcony for aerial view'));
+    expect(useAppStore.getState()).toMatchObject({selectedAptId:'sh-p29-f05-n',cameraPreset:'carmel_outlook'});
+    expect(host.querySelector('.balcony-hud')).toBeNull();
   });
 
   it('keeps current lighting and explicit floor when entering on desktop, and expires the first-entry hint at 3s', () => {
@@ -114,7 +146,7 @@ describe('balcony & inspector without a scene renderer', () => {
     act(()=>useAppStore.getState().setLang('en'));
     expect(result.textContent).toContain('Crowns on clear path');
     expect(result.querySelectorAll('i[data-in-frame=true]')).toHaveLength(3);
-    click(button('Carmel · look east from this balcony'));
+    click(button('Turn around · toward the apartment'));
     act(() => useAppStore.getState().setSightlineFrame(0));
     expect(result.textContent).toContain('4/7 open to sea');
     expect(result.textContent).toContain('No samples in frame');

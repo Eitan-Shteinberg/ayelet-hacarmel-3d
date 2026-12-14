@@ -17,7 +17,16 @@ it.each(['1960','1961'])('resolves every roof to the supporting dwelling in both
     }
     // Missing slot data must never borrow a twin's dwelling or manufacture an ID.
     const unresolved = buildingPickOwners({...p,apartments:p.apartments.filter(a => a.building !== b.code)},b);
-    expect(unresolved.entry).toBeUndefined();
-    expect(b.volumes.every(vol => !unresolved.forVolume(vol))).toBe(true);
+    expect(unresolved.shared).toEqual({plot:p.plot,building:b.code});
+    expect(b.volumes.every(vol => unresolved.forVolume(vol) === unresolved.shared)).toBe(true);
   }
+});
+
+it('treats a shared vault as building-only even if just one of its supporting floors has a known apartment identity', () => {
+  const project: Project1961Data = JSON.parse(readFileSync(resolve('public','data','project1960-architecture.json'),'utf8'));
+  const p = project.plots.find(plot => plot.plot === '33')!, b = p.buildings[1];
+  const roofs = b.volumes.filter(v => v.kind === 'vault_roof');
+  const roof = {...roofs[0],v0:Math.min(...roofs.map(r => r.v0)),v1:Math.max(...roofs.map(r => r.v1))};
+  const owners = buildingPickOwners({...p,apartments:p.apartments.filter(a => a.wing !== 'N')},b);
+  expect(owners.forVolume(roof)).toBe(owners.shared);
 });

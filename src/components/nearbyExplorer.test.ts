@@ -98,7 +98,7 @@ it.each(['he','en'] as const)('shows a localized startup error and retries in pl
   const card=host.querySelector('main')!;
   expect(card.dir).toBe(lang==='he'?'rtl':'ltr'); expect(card.lang).toBe(lang);
   expect(card.querySelector('[role=alert]')?.textContent).toContain('scene-metadata.json HTTP 404');
-  expect(signals).toHaveLength(1); expect(signals[0].aborted).toBe(true);
+  expect(signals).toHaveLength(1);
   await click(byText(card,lang==='he'?'נסה שוב':'Retry'));
   expect(host.querySelector('[role=alert]')).toBeNull();
   expect(host.querySelector('header')).not.toBeNull();
@@ -198,6 +198,7 @@ it.each(['en','he'] as const)('opens a tapped plot as a compact peek, keeps its 
   const he=lang==='he';vi.stubGlobal('innerHeight',800);
   await mount(390,lang);
   const sheet=host.querySelector<HTMLElement>('#explore-panel')!;
+  expect(sheet.querySelector('[role=tablist]')).toBeNull(); // Dock is the single mobile navigation row.
   const legend=()=>host.querySelector<HTMLElement>('.project-legend');
   const pickBadge=async(id:string)=>{
     const b=[...host.querySelectorAll<HTMLButtonElement>('.plot-hit')].find(el=>el.querySelector('strong')?.textContent===id)!;

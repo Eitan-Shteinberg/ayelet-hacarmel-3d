@@ -1,5 +1,5 @@
 import { lazy,Suspense,useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, Eye, Hand, Minus, Mountain, Plus, Waves, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, Eye, Hand, Minus, Mountain, Plus, RotateCw, Waves, X } from 'lucide-react';
 import type { ApartmentSlot, Language, Plot1961, Project1961Data } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { t } from '../i18n/translations';
@@ -8,6 +8,11 @@ import { adjacentBalconySlot, balconyLocation } from '../lib/balcony';
 import { BALCONY_LENS, magnifyBalcony } from '../lib/balconyLens';
 import { LightingPill } from './LightingPill';
 import { SeaViewReadout } from './SeaViewReadout';
+import { DeckWaterStudy, FloorUpStudy } from './DeckWaterStudy';
+import { deckGroup, seaClass, useDeckStudy } from '../lib/apartmentViews';
+import { inferProjectForPlot } from '../lib/geo';
+import { scenarioName, sevenOpen } from '../lib/deckReading';
+import { useCloseRequest } from '../lib/useCloseRequest';
 import { BalconyComparison } from './BalconyComparison';
 import { CopyViewAction } from './CopyViewAction';
 import { closeSplit, resolveSplit, useBalconySplit } from '../store/balconySplit';
@@ -34,7 +39,7 @@ function BalconyHint({ seen, lang }: { seen: RefObject<boolean>; lang: Language 
   return visible ? <p role="status" className="balcony-hint"><Hand aria-hidden="true" />{balconyCopy[lang].hint}</p> : null;
 }
 
-type Tool = 'down' | 'up' | 'sea' | 'carmel';
+type Tool = 'down' | 'up' | 'sea' | 'reverse';
 
 function BalconyControls({ plots, plot, apt, west, hintSeen, mobile }: {
   plots: Plot1961[]; plot: Plot1961; apt: ApartmentSlot; west: boolean; hintSeen: RefObject<boolean>; mobile: boolean;
@@ -50,18 +55,28 @@ function BalconyControls({ plots, plot, apt, west, hintSeen, mobile }: {
   const frame = useAppStore(s => s.sightlineFrame);
   const proposed = useAppStore(s => s.terrainMode === 'proposed');
   const pair = useBalconySplit(s => s.pair), plan = useAppStore(s => s.planMode);
+  const projectId = inferProjectForPlot(apt.plot);
+  const view = deckGroup(useDeckStudy().index,projectId,plan)?.get(apt.id);
+  const clear = view ? sevenOpen(view,60) : null;
   const decks = !mobile && pair ? resolveSplit(pair, plan, plots) : null;
   const [managementHost, setManagementHost] = useState<HTMLDivElement | null>(null);
+  const [managing, setManaging] = useState(false), [statusOpen,setStatusOpen] = useState(false);
+  const statusRef = useRef<HTMLDetailsElement>(null);
+  useCloseRequest(mobile && !managing && !statusOpen, () => exitBalcony(apt));
+  useCloseRequest(mobile && !managing && statusOpen, () => {
+    statusRef.current?.querySelector('summary')?.focus({preventScroll:true});
+    setStatusOpen(false);
+  });
   useLayoutEffect(() => { if (pair && !decks) closeSplit(); }, [pair, decks]);
   useLayoutEffect(() => () => closeSplit(), []);
   const exitRef = useRef<HTMLButtonElement>(null);
-  const [activeTool, setActiveTool] = useState<Tool>(west ? 'sea' : 'carmel');
+  const [activeTool, setActiveTool] = useState<Tool>(west ? 'sea' : 'reverse');
   useEffect(() => { exitRef.current?.focus({ preventScroll: true }); }, []);
 
   const lower = adjacentBalconySlot(plot.apartments, apt, -1);
   const upper = adjacentBalconySlot(plot.apartments, apt, 1);
   const tabStop = (activeTool === 'up' && (mobile || !upper)) || (activeTool === 'down' && (mobile || !lower))
-    ? (west ? 'sea' : 'carmel') : activeTool;
+    ? (west ? 'sea' : 'reverse') : activeTool;
   const toolProps = (tool: Tool) => ({ tabIndex: tabStop === tool ? 0 : -1, onFocus: () => setActiveTool(tool) });
 
   const navigateToolbar = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -83,20 +98,22 @@ function BalconyControls({ plots, plot, apt, west, hintSeen, mobile }: {
     .map(({ tool, slot, Icon, shortcut, label }) => <button key={tool} type="button" className="balcony-step"
       {...(!mobile && toolProps(tool))} disabled={!slot} onClick={() => slot && selectApt(slot.id, false)}
       title={label} aria-label={label} aria-keyshortcuts={shortcut}><Icon aria-hidden="true" /></button>);
+  const wingName = {N:copy.north,S:copy.south,C:copy.center,full:copy.fullWing}[apt.wing];
+  const identity = `${copy.standingAt} · ${projectId} · ${t(lang,'plotWord')} ${plot.plot} · ${t(lang,'buildingWord')} ${apt.building} · ${t(lang,'floorWord')} ${apt.floor} · ${apt.wing === 'full' ? wingName : `${copy.wing}: ${wingName}`} · ${scenarioName(plot.plot,plan,lang)}`;
   const location = <><strong>{t(lang, 'plotWord')} <bdi dir="ltr">{plot.plot}</bdi></strong>
+    <span>{t(lang,'buildingWord')} <bdi dir="ltr">{apt.building}</bdi></span>
     <span className="balcony-floor" title={lang === 'he' ? apt.label_he : apt.label_en}>
       <span className="balcony-floor-full">{t(lang, 'floorWord')} </span>
       <span className="balcony-floor-short" aria-hidden="true">{copy.shortFloor}</span>
       <bdi dir="ltr">{apt.floor}</bdi>
-    </span></>;
+    </span>{apt.wing !== 'full' && <span>{wingName}</span>}</>;
   const elevation = <span className="balcony-eye" title={eyeLabel}>
     <Eye aria-hidden="true"/><span className="sr-only">{t(lang, 'eyeElevation')} </span>
     <bdi dir="ltr">{eye}</bdi> {t(lang, 'aslShort')}</span>;
   const sea = rays && proposed ? <SeaViewReadout lang={lang} result={rays} frame={frame}/> :
     <span className="balcony-rays">{proposed ? copy.noEstimate : t(lang,'seaExisting')}</span>;
-  const estimate = proposed && rays && rays.totalRays > 0 ? rays : null;
-  const ratio = estimate ? `${estimate.clearRays}/${estimate.totalRays}` : null;
-  const seaLabel = ratio ? `${ratio} ${t(lang,'seaSector')}` : copy.noEstimate;
+  const ratio = clear === null ? copy.noEstimate : `${clear}/7`;
+  const seaLabel = `${copy.nearshore}: ${ratio}`;
   const ExitIcon = !mobile ? X : lang === 'he' ? ArrowRight : ArrowLeft;
   const exitLabel = mobile ? copy.backFromBalcony : t(lang,'exitBalcony');
 
@@ -107,20 +124,24 @@ function BalconyControls({ plots, plot, apt, west, hintSeen, mobile }: {
           title={exitLabel} aria-label={exitLabel} aria-keyshortcuts="Escape">
           <ExitIcon aria-hidden="true" /><span>{mobile ? copy.back : copy.exit}</span>
         </button>
-        {mobile ? <details className="balcony-mobile-status glass-panel">
-          <summary aria-label={`${copy.balcony} · ${lang === 'he' ? apt.label_he : apt.label_en} · ${eyeLabel} · ${seaLabel}`}>
-            <span>{location}</span>
-            <span className="balcony-sea-summary" title={seaLabel}><i aria-hidden="true" data-verdict={estimate?.verdict ?? 'unavailable'}/>
-              {ratio ? <bdi dir="ltr">{ratio}</bdi> : copy.noEstimate}</span>
+        <details ref={statusRef} open={statusOpen}
+          className={`${mobile ? 'balcony-mobile-status' : 'balcony-desktop-status'} glass-panel`}>
+          <summary aria-label={`${identity} · ${eyeLabel} · ${seaLabel}`} onClick={e=>{e.preventDefault();setStatusOpen(v=>!v);}}>
+            <span><bdi dir="ltr">#{projectId}</bdi>{location}<small>{plan === 'base_2019' ? '2019' : '2026'}</small></span>
+            <span className="balcony-sea-summary" title={seaLabel}><i aria-hidden="true" data-verdict={view && clear !== null ? seaClass(view) : 'unavailable'}/>
+              <bdi>{ratio}</bdi>{' · '}<bdi>60 m</bdi></span>
             <ChevronDown aria-hidden="true"/>
           </summary>
-          <div className="balcony-mobile-evidence glass-panel">{elevation}{sea}</div>
-        </details> : <div className="balcony-status-strip">
-          <div className="balcony-status-info" role="status" aria-live="polite" aria-atomic="true">
-            <span className="balcony-mode">{decks ? (lang === 'he' ? 'המבט לשיתוף ולחזרה' : 'Share / return view') : copy.balcony}</span>
-            {location}{elevation}{!decks && sea}
+          <div className="balcony-mobile-evidence glass-panel">
+            <p>{identity}</p>{elevation}
+            {decks && <small>{lang === 'he' ? 'המבט לשיתוף ולחזרה' : 'Share / return view'}</small>}
+            <DeckWaterStudy plot={apt.plot} aptId={apt.id} compact/>
+            <FloorUpStudy apt={apt} plots={plots}/>
+            {!decks && <details><summary>{copy.whatIf}</summary>{sea}</details>}
+            <button type="button" className="scene-control" onClick={()=>setCameraPreset('carmel_outlook')}>
+              <Mountain size={16} aria-hidden="true"/>{copy.aerialCarmel}</button>
           </div>
-        </div>}
+        </details>
         <div className="balcony-head-actions glass-panel">
           <CopyViewAction className="balcony-share"/><div ref={setManagementHost}/>
         </div>
@@ -142,12 +163,12 @@ function BalconyControls({ plots, plot, apt, west, hintSeen, mobile }: {
             <div className="balcony-aspects">
               <button type="button" {...toolProps('sea')} aria-pressed={west} aria-label={copy.seaAspect} title={copy.seaAspect}
                 onClick={() => setCameraPreset('balcony_west')}><Waves aria-hidden="true" /><span>{copy.sea}</span></button>
-              <button type="button" {...toolProps('carmel')} aria-pressed={!west} aria-label={copy.carmelAspect} title={copy.carmelAspect}
-                onClick={() => setCameraPreset('balcony_east')}><Mountain aria-hidden="true" /><span>{copy.carmel}</span></button>
+              <button type="button" {...toolProps('reverse')} aria-pressed={!west} aria-label={copy.reverseAspect} title={copy.reverseAspect}
+                onClick={() => setCameraPreset('balcony_east')}><RotateCw aria-hidden="true" /><span>{copy.reverse}</span></button>
             </div>
           </div>
           <LightingPill compact />
-          <BalconyComparison plots={plots} apt={apt} balcony mobile={mobile} managementHost={managementHost}/>
+          <BalconyComparison plots={plots} apt={apt} balcony mobile={mobile} managementHost={managementHost} onManaging={setManaging}/>
           {mobile && <Suspense fallback={null}><BalconyGyroButton lang={lang}/></Suspense>}
         </div>
       </div>

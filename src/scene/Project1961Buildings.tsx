@@ -1,13 +1,14 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { ThreeElements, ThreeEvent } from '@react-three/fiber';
-import type { ApartmentSlot, BuildingVolume, Project1961Data, ProjectId } from '../types';
+import type { BuildingVolume, Project1961Data, ProjectId } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { sameModeledFloor, useFloorPointer } from '../components/FloorPointerSurface';
 import { useArchTextures, type ArchTextures } from './useArchTextures';
 import { useOccluder } from './Occluders';
 import { bayFinishes, boxParts, commonAreaFinishes, facadeDetails, garageAprons, greenRoofDetails, prototypeFamily } from './buildingGeometry';
-import { buildingPickOwners } from './buildingPickOwners';
+import { buildingPickOwners, type BuildingPick } from './buildingPickOwners';
+import { pergolaBeams } from '../lib/pergola';
 
 interface Project1961BuildingsProps {
   data: Project1961Data;
@@ -21,12 +22,12 @@ interface BoxInstance {
   scale: [number, number, number];
   rotY: number;
   tint?: string;
-  owner?: ApartmentSlot;
+  owner?: BuildingPick;
 }
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 type SlotHandlers = Pick<ThreeElements['mesh'], 'onPointerDown' | 'onClick' | 'onPointerMove' | 'onPointerOut'>;
-type HitOwner = (hit: ThreeEvent<MouseEvent>) => ApartmentSlot | undefined;
+type HitOwner = (hit: ThreeEvent<MouseEvent>) => BuildingPick | undefined;
 
 // BoxGeometry UVs span 0..1 even after the mesh/instance is scaled. Pass face
 // dimensions in metres to both maps without cloning textures per facade.
@@ -134,7 +135,7 @@ function InstancedBoxes({
   useLayoutEffect(() => {
     const mesh = ref.current;
     if (!mesh || !highlighted) return;
-    const accent = new THREE.Color('#38bdf8'), base = new THREE.Color('white');
+    const accent = new THREE.Color('#c0e0e5'), base = new THREE.Color('white');
     for (let i = 0; i < items.length; i++) mesh.setColorAt(i, highlighted.has(items[i].owner?.id ?? '') ? accent : base);
     mesh.instanceColor!.needsUpdate = true;
   }, [items, highlighted]);
@@ -149,7 +150,6 @@ function InstancedBoxes({
       material={material}
       castShadow={castShadow}
       receiveShadow={receiveShadow}
-      frustumCulled={false}
       {...handlers}
     />
   );
@@ -222,14 +222,14 @@ function VaultRoofMesh({
 interface InteractiveSlab {
   plotId: string;
   slotId: string;
-  owner?: ApartmentSlot;
+  owner: BuildingPick;
   isZoneG: boolean;
   boxes: BoxInstance[];
 }
 
 interface RoofItem {
   key: string;
-  owner?: ApartmentSlot;
+  owner: BuildingPick;
   vol: BuildingVolume;
   cx: number;
   cn: number;
@@ -262,8 +262,8 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
   const highlighted = useMemo(() => new Set([...slots.values()].filter(apt => sameModeledFloor(hoveredFloor, apt))
     .map(apt => apt.id)), [slots, hoveredFloor]);
   useEffect(() => () => {
-    if (floorPointer?.hover && slots.has(floorPointer.hover.id)) floorPointer.reset();
-  }, [floorPointer, slots]);
+    if (floorPointer?.hover && data.plots.some(p => p.plot === floorPointer.hover!.plot)) floorPointer.reset();
+  }, [floorPointer, data]);
 
   const isZoning = visualStyle === 'zoning';
   const is1960 = variant === '1960';
@@ -302,16 +302,16 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
         roughness: 0.72,
       }),
       wallHovered: mkStd({
-        color: '#38bdf8',
-        emissive: '#0284c7',
-        emissiveIntensity: 0.22,
-        roughness: 0.5,
+        color: isZoning?'#38bdf8':'#e9e9df',
+        map:isZoning?null:textures.plaster,
+        emissive: '#0284c7', emissiveIntensity: isZoning?.22:.035,
+        roughness: isZoning?.5:.78,
       }),
       wallSelected: mkStd({
-        color: '#0284c7',
-        emissive: '#0369a1',
-        emissiveIntensity: 0.35,
-        roughness: 0.45,
+        color: isZoning?'#0284c7':'#e2e8dd',
+        map:isZoning?null:textures.plaster,
+        emissive: '#0369a1', emissiveIntensity: isZoning?.35:.055,
+        roughness: isZoning?.45:.78,
       }),
       cornice: mkStd({ color: is1960 ? '#dfd2bc' : '#e0d8c8', roughness: 0.7 }),
       deck: mkStd({
@@ -340,7 +340,7 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
         metalness: isZoning ? 0.1 : 0.22,
       }),
     };
-    for (const mat of [materials.stone, materials.wallBase, materials.wallBaseG, materials.wallPlotSelected, materials.deck]) {
+    for (const mat of [materials.stone, materials.wallBase, materials.wallBaseG, materials.wallPlotSelected, materials.wallHovered, materials.wallSelected, materials.deck]) {
       metreBoxMapping(mat);
     }
     return materials;
@@ -482,15 +482,7 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
             push(cornice, bUc, vol.y0 + 0.55, vol.v1 - 0.1, bDu, 1.1, 0.2);
             push(cornice, bUc, vol.y0 + 0.55, vol.v0 + 0.1, bDu, 1.1, 0.2);
 
-            if (!isZoning && vol.has_pergola) {
-              push(frame, vol.u0 - bDu * 0.72, y1 - 0.1, vc, 0.14, 0.16, dv * 0.86);
-              for (const sf of [-0.43, 0.43]) {
-                push(frame, vol.u0 - bDu * 0.36, y1 - 0.1, vc + sf * dv, bDu * 0.74, 0.16, 0.14);
-              }
-              for (const lf of [0.16, 0.34, 0.52, 0.68]) {
-                push(frame, vol.u0 - bDu * lf, y1 - 0.08, vc, 0.1, 0.1, dv * 0.84);
-              }
-            }
+            if (!isZoning) for (const beam of pergolaBeams(vol)) push(frame, ...beam);
           }
         });
       }
@@ -513,9 +505,9 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
     };
   }, [data, isZoning, pickOwners]);
   const approach = useMemo(() => {
-    const ranges: { end: number; owner?: ApartmentSlot }[] = [];
+    const ranges: { end: number; owner: BuildingPick }[] = [];
     const geometry = garageAprons([...pickOwners.keys()], (building, end) =>
-      ranges.push({ end, owner: pickOwners.get(building)!.entry }));
+      ranges.push({ end, owner: pickOwners.get(building)!.shared }));
     const owner: HitOwner = ({ faceIndex }) => faceIndex == null ? undefined : ranges.find(r => faceIndex < r.end)?.owner;
     return { geometry, owner };
   }, [pickOwners]);
@@ -523,7 +515,7 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
 
   const visibleHit = (e: ThreeEvent<MouseEvent>) => !clippingPlanes.some(p => p.distanceToPoint(e.point) < 0);
   // Resolve the frontmost visible surface itself; a slab behind it may be a different dwelling.
-  function slotHandlers(slot: ApartmentSlot | BoxInstance[] | HitOwner | undefined): SlotHandlers | undefined {
+  function slotHandlers(slot: BuildingPick | BoxInstance[] | HitOwner | undefined): SlotHandlers | undefined {
     if (!slot || !floorPointer) return;
     const owner: HitOwner = typeof slot === 'function' ? slot :
       Array.isArray(slot) ? e => slot[e.instanceId ?? -1]?.owner : () => slot;
@@ -589,7 +581,7 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
       {compiled.slabs.map((s) => {
         const apt = s.owner;
         const isSel = s.slotId === selectedAptId;
-        const isHov = s.slotId === hoveredAptId || sameModeledFloor(hoveredFloor, apt);
+        const isHov = s.slotId === hoveredAptId || sameModeledFloor(hoveredFloor, apt.id ? apt : undefined);
         const mat = isHov
           ? mats.wallHovered
           : isSel

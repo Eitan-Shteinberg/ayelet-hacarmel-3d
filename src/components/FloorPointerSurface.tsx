@@ -3,6 +3,7 @@ import type { ApartmentSlot } from '../types';
 import { t } from '../i18n/translations';
 import { useAppStore } from '../store/useAppStore';
 import { isSpacePanPress } from '../scene/spacePan';
+import type { BuildingPick } from '../scene/buildingPickOwners';
 import './floorPointer.css';
 
 type Point = Pick<MouseEvent, 'clientX' | 'clientY'>;
@@ -10,17 +11,17 @@ const sceneBlocked = (s: ReturnType<typeof useAppStore.getState>) =>
   s.cameraPreset.startsWith('balcony') || s.chooserOpen || s.provenanceOpen;
 
 class FloorPointer {
-  hover: ApartmentSlot | null = null;
-  private press: { apt: ApartmentSlot; down: PointerEvent } | null = null;
-  constructor(private display: (apt: ApartmentSlot | null) => void, private position: (p: Point) => void) {}
+  hover: BuildingPick | null = null;
+  private press: { apt: BuildingPick; down: PointerEvent } | null = null;
+  constructor(private display: (apt: BuildingPick | null) => void, private position: (p: Point) => void) {}
 
-  over(apt: ApartmentSlot, e: PointerEvent) {
+  over(apt: BuildingPick, e: PointerEvent) {
     if (e.buttons || e.pointerType === 'touch' || sceneBlocked(useAppStore.getState())) return;
     this.position(e);
     if (this.hover === apt) return;
     this.hover = apt;
     this.display(apt);
-    useAppStore.getState().setHoveredApt(apt.id);
+    useAppStore.getState().setHoveredApt(apt.id ?? null);
   }
   out(apt = this.hover) {
     if (!apt || this.hover !== apt) return;
@@ -29,7 +30,7 @@ class FloorPointer {
     const s = useAppStore.getState();
     if (s.hoveredAptId === apt.id) s.setHoveredApt(null);
   }
-  down(apt: ApartmentSlot, e: PointerEvent) {
+  down(apt: BuildingPick, e: PointerEvent) {
     if (e.button === 0 && e.isPrimary && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey &&
         !isSpacePanPress(e) && !sceneBlocked(useAppStore.getState())) this.press = { apt, down: e };
   }
@@ -40,13 +41,12 @@ class FloorPointer {
   readonly move = (e: PointerEvent) => {
     if (this.press?.down.pointerId === e.pointerId && this.moved(e)) this.press = null;
   };
-  click(apt: ApartmentSlot, e: MouseEvent) {
+  click(apt: BuildingPick, e: MouseEvent) {
     const pick = this.press?.apt === apt && e.button === 0 && !this.moved(e) && !sceneBlocked(useAppStore.getState());
     this.reset();
     if (!pick) return;
     const s = useAppStore.getState();
-    s.selectPlotFromScene(apt.plot, apt.id);
-    s.selectBuildingCode(apt.building);
+    s.selectPlotFromScene(apt.plot, apt.id ?? null, apt.building);
   }
   readonly reset = () => { this.press = null; this.out(); };
 }
@@ -59,7 +59,7 @@ export function sameModeledFloor(a?: ApartmentSlot, b?: ApartmentSlot) {
 
 export function FloorPointerSurface({ children }: { children: ReactNode }) {
   const lang = useAppStore(s => s.lang);
-  const [apt, setApt] = useState<ApartmentSlot | null>(null);
+  const [apt, setApt] = useState<BuildingPick | null>(null);
   const tip = useRef<HTMLDivElement>(null);
   const input = useMemo(() => new FloorPointer(setApt, p => {
     const el = tip.current;
@@ -105,8 +105,8 @@ export function FloorPointerSurface({ children }: { children: ReactNode }) {
       {children}
       <div aria-live="polite" aria-atomic="true"><div id="modeled-floor-tooltip" role="tooltip" hidden={!apt}
         ref={tip} className="floor-pointer-tip" dir={lang === 'he' ? 'rtl' : 'ltr'}>
-        {apt && <>{t(lang, 'plotWord')} <bdi>{apt.plot}</bdi> · {t(lang, 'floorWord')} <bdi>{apt.floor}</bdi>
-          {' · '}<bdi dir="ltr">~{Math.round(apt.elevation_asl_m)}</bdi> {t(lang, 'aslShort')}</>}
+        {apt && <>{t(lang, 'plotWord')} <bdi>{apt.plot}</bdi> · {t(lang,'buildingWord')} <bdi>{apt.building}</bdi>
+          {apt.id && <> · {t(lang, 'floorWord')} <bdi>{apt.floor}</bdi> · <bdi dir="ltr">~{Math.round(apt.elevation_asl_m)}</bdi> {t(lang,'aslShort')}</>}</>}
       </div></div>
     </div>
   </FloorPointerContext.Provider>;

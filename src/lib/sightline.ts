@@ -90,9 +90,10 @@ export function analyzeSightline(apt: ApartmentSlot, coast: Coast, roots: Readon
   return withFutureSightlineRisk({ rays, result: {
     aptId: apt.id, clearRays, totalRays: rays.length, rays: statuses, treesChecked: trees !== null,
     treesInClearRays: statuses.filter(r => r.treeOnClearRay).length,
-    verdict: clearRays >= 5 ? 'clear' : clearRays >= 2 ? 'partial' : 'blocked',
+    verdict: seaCategory(clearRays),
     nearestBlockerDistM: nearest ? Math.round(nearest.distance) : null,
     blockerSummary: nearest?.object.name ?? null,
     coastDistanceKm: targets[FAN_DEGREES.indexOf(0)]!.distance / 1000,
   } }, statutoryCells);
 }
+import {seaCategory} from './seaCategory';

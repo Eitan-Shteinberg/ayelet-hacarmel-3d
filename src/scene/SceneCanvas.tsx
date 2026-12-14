@@ -21,7 +21,8 @@ import { SolarAtmosphere } from './SolarAtmosphere';
 import { TerrainSunProbe } from './TerrainSunProbe';
 import type { NearbyDirectory } from '../lib/nearby';
 import { NearbyProjector } from './NearbyProjector';
-import { t } from '../i18n/translations';
+import { RendererUnavailable } from '../components/SceneRecovery';
+import {FrontageCutProbe} from './FrontageCutProbe';
 import { useConstrainedConnection } from '../lib/devicePreferences';
 import { useBalconySplit } from '../store/balconySplit';
 import type { PhotoReference } from '../lib/photoMatch';
@@ -178,6 +179,7 @@ function SceneContents({
       <primitive object={light} color={solar.sunColor} intensity={direct * 1.15} castShadow={direct > 0} />
 
       <Occluders>
+        <FrontageCutProbe project={combinedProjects} terrain={meta.terrain}/>
         <TerrainSunProbe meta={meta} project={combinedProjects} />
         <TerrainLayer terrain={meta.terrain} clippingPlanes={clippingPlanes} solar={solar} isMobile={isMobile} reference={reference}
           loadContext={loadContext || reference} onCoreMounted={onCoreMounted}/>
@@ -215,16 +217,7 @@ export function SceneCanvas(props: SceneCanvasProps) {
   const [contextLost, setContextLost] = useState(false);
   if (contextLost) {
     return (
-      <div className="w-full h-full flex flex-col items-center justify-center bg-slate-950 text-slate-200 p-6 text-center gap-4">
-        <p className="text-sm max-w-xs">{t(lang, 'webglLost')}</p>
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold"
-        >
-          {t(lang, 'reloadBtn')}
-        </button>
-      </div>
+      <RendererUnavailable retry={()=>setContextLost(false)}/>
     );
   }
   return (

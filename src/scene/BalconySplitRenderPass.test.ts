@@ -13,10 +13,11 @@ import { useAppStore } from '../store/useAppStore';
 import { closeSplit, MAX_WIPE, MIN_WIPE, useBalconySplit } from '../store/balconySplit';
 import { BalconySplitRenderPass, drawBalconySplit, splitScratch } from './BalconySplitRenderPass';
 
-const a = { id: 'a', plot: '1', building: 'X', floor: 3, eye_height_asl_m: 101.6,
+const a = { id: 'a', plot: '1', building: 'X', wing:'N', floor: 3, elevation_asl_m:100, eye_height_asl_m: 101.6,
   balcony_world_3js: [0,101.6,0], label_en:'Unit A' } as ApartmentSlot;
-const b = { ...a, id: 'b', plot: '16', floor: 5, eye_height_asl_m: 89.6, balcony_world_3js: [0,89.6,140], label_en:'Unit B' } as ApartmentSlot;
-const project = { plots: [a,b].map(apt => ({ plot: apt.plot, ew_angle_deg: 0, apartments: [apt] })) } as Project1961Data;
+const b = { ...a, id: 'b', plot: '16', floor: 5, elevation_asl_m:88, eye_height_asl_m: 89.6, balcony_world_3js: [0,89.6,140], label_en:'Unit B' } as ApartmentSlot;
+const project = { plots: [a,b].map(apt => ({ plot: apt.plot, ew_angle_deg: 0,
+  buildings:[{code:apt.building,datum_00_asl_m:75}], apartments: [apt] })) } as Project1961Data;
 const coast: Coast = [[-1000,-1800],[-1000,1800]];
 const get = useAppStore.getState;
 let roots: Map<string,Object3D>, root: Root, host: HTMLDivElement;

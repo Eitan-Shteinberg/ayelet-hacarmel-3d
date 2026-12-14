@@ -8,6 +8,7 @@ import type {
   LayerVisibility,
   PlanMode,
   Plot1961,
+  Project1961Data,
   ProjectScope,
   SeasonId,
   SidebarTab,
@@ -19,8 +20,9 @@ import type {
   VisibilityMode,
 } from '../types';
 import type { ActiveTerrainSunStudy } from '../lib/terrainHorizon';
-import { isBookmarked, resolveComparisonSlot, type ComparisonLetter, type ComparisonSlots, type ComparisonTrip } from '../lib/balconyComparison';
+import { isBookmarked, resolveComparisonSlot, validatedComparisonSlots, type ComparisonLetter, type ComparisonSlots, type ComparisonTrip } from '../lib/balconyComparison';
 import { DEFAULT_LAYERS, decodeUrlState, inferProjectForPlot } from '../lib/geo';
+import { needsCatalogLink, resolveCatalogLink } from '../lib/catalogLink';
 import { constrainedConnection, prefersReducedMotion } from '../lib/devicePreferences';
 import { readCameraPose, type CameraPose } from '../lib/cameraPose';
 import { BALCONY_LENS, clampBalconyFov } from '../lib/balconyLens';
@@ -29,6 +31,7 @@ import { isNavigationAction, isStreetPreset, presetForSelection, presetPace } fr
 import { getSeasonSolarPresets, selectedMood, SUNSET_PLAYBACK_MS, MIN_SOLAR_HOUR, MAX_SOLAR_HOUR, type LightingMood } from '../lib/solar';
 
 interface AppState {
+  catalogLinkStatus: 'pending' | 'unidentified' | 'ready';
   lang: Language;
   activeProject: ProjectScope;
   chooserOpen: boolean;
@@ -119,8 +122,8 @@ interface AppState {
   toggleLang: () => void;
   setActiveProject: (project: ProjectScope, fromWelcome?: boolean) => void;
   setChooserOpen: (open: boolean) => void;
-  selectPlot: (plot: string | null, defaultAptId?: string | null, snap?: SheetSnap) => void;
-  selectPlotFromScene: (plot: string, aptId?: string | null) => void;
+  selectPlot: (plot: string | null, defaultAptId?: string | null, snap?: SheetSnap, building?: string | null) => void;
+  selectPlotFromScene: (plot: string, aptId?: string | null, building?: string) => void;
   selectBuildingCode: (code: string | null) => void;
   selectApt: (aptId: string | null, flyToBalcony?: boolean) => void;
   setHoveredApt: (aptId: string | null) => void;
@@ -145,7 +148,9 @@ interface AppState {
   setSightline: (res: SightlineResult | null) => void;
 }
 
-const initialUrl = typeof window !== 'undefined' ? decodeUrlState(window.location.search) : {};
+const initialSearch = typeof window !== 'undefined' ? window.location.search : '';
+const initialUrl = decodeUrlState(initialSearch);
+let catalogPlots: Record<PlanMode, Plot1961[]> | undefined;
 const hasDeepLink = Boolean(initialUrl.project || initialUrl.plot || initialUrl.apt || initialUrl.view || initialUrl.pose || initialUrl.pin);
 function readPreference(key:string) {
   try { return typeof window === 'undefined' ? null : window.localStorage?.getItem(key); }
@@ -188,6 +193,11 @@ export function presetForProject(scope: ProjectScope): CameraPresetId {
  * Comparison browsing is a detour within a visit, not a new return destination. */
 function balconyTransition(s: AppState, next: Partial<AppState>): Partial<AppState> {
   if (s === next) return next;
+  const moving = (next.cameraSeq !== undefined && next.cameraSeq !== s.cameraSeq) || !!next.focusPoint || !!next.cameraAction ||
+    (next.activeProject !== undefined && next.activeProject !== s.activeProject) ||
+    (next.selectedPlot !== undefined && next.selectedPlot !== s.selectedPlot) ||
+    (next.selectedAptId !== undefined && next.selectedAptId !== s.selectedAptId);
+  if (moving && (s.pendingSharedPose || s.pendingSharedPin)) next = {...next,pendingSharedPose:null,pendingSharedPin:null};
   // Don't install a late return after the user has already started another move.
   if (s.balconyExit && !next.balconyExit && (next.focusPoint || next.cameraAction || next.cameraPreset || next.selectedPlot !== undefined))
     next = {...next,balconyExit:null};
@@ -195,9 +205,9 @@ function balconyTransition(s: AppState, next: Partial<AppState>): Partial<AppSta
   const view = next.cameraPreset ?? s.cameraPreset;
   const was = s.cameraPreset.startsWith('balcony'), is = view.startsWith('balcony');
   if (!was && !is) return next;
-  if (was === is && s.cameraPreset === view && (next.selectedPlot === undefined || next.selectedPlot === s.selectedPlot)) return next;
+  if (was === is && s.cameraPreset === view) return next;
   const resuming = next.comparisonTrip?.kind === 'resume';
-  return { ...next, balconyFov: BALCONY_LENS.normal, pendingSharedPose: null,
+  return { ...next, balconyFov: next.balconyFov ?? BALCONY_LENS.normal, pendingSharedPose: null,
     balconyReturn: !was && is && !resuming
       ? { preset:s.cameraPreset, pose:readCameraPose(), pace:s.travelPace, section:s.sectionEnabled }
       : is || next.comparisonTrip?.kind === 'browse' ? s.balconyReturn : null };
@@ -205,6 +215,7 @@ function balconyTransition(s: AppState, next: Partial<AppState>): Partial<AppSta
 
 type Patch = Partial<AppState> | ((s: AppState) => Partial<AppState>);
 const initialState = (set: (patch: Patch) => void): AppState => ({
+  catalogLinkStatus: needsCatalogLink(initialSearch) ? 'pending' : 'ready',
   lang: initialUrl.lang ?? 'he',
   activeProject: initialProject,
   chooserOpen: false,
@@ -212,19 +223,24 @@ const initialState = (set: (patch: Patch) => void): AppState => ({
   dismissOnboarding: () => {writePreference('ayelet-onboarding-v1','1');set({onboardingDismissed:true});},
   timelineOpen:false,
   setTimelineOpen:timelineOpen=>set({timelineOpen}),
-  selectedPlot: initialUrl.plot ?? null,
-  selectedBuildingCode: initialUrl.building ?? null,
-  selectedAptId: initialUrl.apt ?? null,
+  selectedPlot: null,
+  selectedBuildingCode: null,
+  selectedAptId: null,
   hoveredAptId: null,
   comparisonSlots: { A: null, B: null },
   comparisonTrip: null,
   saveComparisonSlot: (letter, apt) => set(s => {
+    const pin = { plot:apt.plot, aptId:apt.id, plan:s.planMode };
+    if (catalogPlots) {
+      const current = resolveComparisonSlot(pin,s.planMode,catalogPlots[s.planMode]);
+      if (!current || current.building !== apt.building || current.wing !== apt.wing) return s;
+    }
     if (isBookmarked(s.comparisonSlots.A, apt, s.planMode) || isBookmarked(s.comparisonSlots.B, apt, s.planMode))
       return s.sunsetPlayback === 'playing' ? freezeComparisonLight(s) : s;
-    return { ...freezeComparisonLight(s), comparisonSlots: { ...s.comparisonSlots, [letter]: { plot: apt.plot, aptId: apt.id, plan: s.planMode } } };
+    return { ...freezeComparisonLight(s), comparisonSlots: { ...s.comparisonSlots, [letter]: pin } };
   }),
   clearComparisonSlot: letter => set(s => s.comparisonSlots[letter]
-    ? { comparisonSlots: { ...s.comparisonSlots, [letter]: null } } : s),
+    ? { ...freezeComparisonLight(s), comparisonSlots: { ...s.comparisonSlots, [letter]: null } } : s),
   showComparisonSlot: (letter, plots) => set(s => {
     const apt = resolveComparisonSlot(s.comparisonSlots[letter], s.planMode, plots);
     if (!apt) return s;
@@ -237,6 +253,7 @@ const initialState = (set: (patch: Patch) => void): AppState => ({
       selectedPlot: apt.plot, selectedBuildingCode: apt.building, selectedAptId: apt.id, hoveredAptId: null,
       cameraPreset: balcony ? s.cameraPreset : browse?.aspect ?? 'balcony_west', cameraSeq: balcony ? s.cameraSeq : s.cameraSeq + 1,
       comparisonTrip: browse ? { kind: 'resume', seq: s.cameraSeq+1 } : null,
+      ...(browse && {balconyFov:browse.fov}),
       terrainMode: balcony ? s.terrainMode : 'proposed',
       ...freezeComparisonLight(s),
       chooserOpen: false, toolsOpen: false, helpOpen: false, sectionEnabled: false,
@@ -247,10 +264,11 @@ const initialState = (set: (patch: Patch) => void): AppState => ({
     ...freezeComparisonLight(s),
     activeProject: 'both', selectedPlot: apt.plot, selectedBuildingCode: apt.building, selectedAptId: apt.id,
     cameraPreset: 'west_uphill', cameraSeq: s.cameraSeq + 1, travelPace: 'fly', sectionEnabled: false,
-    comparisonTrip: { kind: 'browse', aspect: s.cameraPreset === 'balcony_east' ? 'balcony_east' : 'balcony_west', seq: s.cameraSeq+1 },
+    comparisonTrip: { kind: 'browse', aspect: s.cameraPreset === 'balcony_east' ? 'balcony_east' : 'balcony_west', seq: s.cameraSeq+1, fov:s.balconyFov },
     chooserOpen: false, toolsOpen: true, toolsTab:'plots', helpOpen: false, ...dismissNearby, sightlineFrame: null,
   })),
-  cameraPreset: presetForSelection(initialUrl.view ?? presetForProject(initialProject), initialUrl.plot ?? null),
+  cameraPreset: initialUrl.view?.startsWith('balcony') ? presetForProject(initialProject) :
+    presetForSelection(initialUrl.view ?? presetForProject(initialProject), initialUrl.plot ?? null),
   dragMode: 'orbit',
   setDragMode: dragMode => set({dragMode}),
   balconyReturn: null, balconyExit: null,
@@ -376,8 +394,8 @@ const initialState = (set: (patch: Patch) => void): AppState => ({
   setChooserOpen: (chooserOpen) => set(s => ({
     chooserOpen, ...(chooserOpen && dismissNearby), sunsetPlayback: chooserOpen && s.sunsetPlayback === 'playing' ? 'paused' : s.sunsetPlayback,
   })),
-  selectPlotFromScene: (plot, aptId) => useAppStore.getState().selectPlot(plot,aptId,'peek'),
-  selectPlot: (plot, defaultAptId = null, sheetSnap = 'half') => {
+  selectPlotFromScene: (plot, aptId, building) => useAppStore.getState().selectPlot(plot,aptId,'peek',building),
+  selectPlot: (plot, defaultAptId = null, sheetSnap = 'half', building = null) => {
     if (plot && !useAppStore.getState().onboardingDismissed) writePreference('ayelet-onboarding-v1','1');
     set((s) => ({
       chooserOpen: false,
@@ -391,19 +409,21 @@ const initialState = (set: (patch: Patch) => void): AppState => ({
       selectedPlot: plot,
       ...dismissNearby,
       travelPace: plot !== s.selectedPlot && plot !== null ? 'fly' : s.travelPace,
-      selectedBuildingCode: null,
+      selectedBuildingCode: building,
       selectedAptId: defaultAptId,
       toolsOpen: true, toolsTab:'plots', sheetSnap, helpOpen:false,
       ...((plot !== s.selectedPlot || defaultAptId !== s.selectedAptId) && emptySightline),
       cameraPreset:
         plot && plot !== s.selectedPlot && isStreetPreset(s.cameraPreset)
           ? presetForProject(s.activeProject === 'both' ? 'both' : inferProjectForPlot(plot))
-          : plot === null && s.cameraPreset.startsWith('balcony')
+          : !defaultAptId && s.cameraPreset.startsWith('balcony')
             ? presetForProject(s.activeProject)
             : s.cameraPreset,
     }));
   },
-  selectBuildingCode: (code) => set({ selectedBuildingCode: code }),
+  selectBuildingCode: code => set(s => ({ selectedBuildingCode: code,
+    ...(code && s.selectedAptId && catalogPlots && selectedCatalogSlot(s)?.building !== code
+      && {selectedAptId:null, ...emptySightline}) })),
   selectApt: (aptId, flyToBalcony = false) =>
     set((s) => ({
       selectedAptId: aptId,
@@ -442,7 +462,8 @@ const initialState = (set: (patch: Patch) => void): AppState => ({
     set((s) => planMode === s.planMode ? s : ({
       planMode,
       selectedAptId: null,
-      comparisonSlots: { A: null, B: null }, comparisonTrip: null, ...emptySightline,
+      comparisonSlots: { A: null, B: null }, comparisonTrip: null, pendingSharedPose:null, ...emptySightline,
+      ...((s.comparisonSlots.A || s.comparisonSlots.B) && freezeComparisonLight(s)),
       cameraPreset: s.cameraPreset.startsWith('balcony') ? 'west_uphill' : s.cameraPreset,
       cameraSeq: s.cameraPreset.startsWith('balcony') ? s.cameraSeq + 1 : s.cameraSeq,
     })),
@@ -502,3 +523,39 @@ const initialState = (set: (patch: Patch) => void): AppState => ({
 
 export const useAppStore = create<AppState>(commit => initialState(patch =>
   commit(s => balconyTransition(s, typeof patch === 'function' ? patch(s) : patch))));
+
+function selectedCatalogSlot(s:AppState) {
+  if (!catalogPlots || !s.selectedPlot || !s.selectedAptId) return;
+  return resolveComparisonSlot({plan:s.planMode,plot:s.selectedPlot,aptId:s.selectedAptId},s.planMode,catalogPlots[s.planMode]);
+}
+
+export function sharedCatalogSelection(s: AppState) {
+  if (!catalogPlots) return {apt:s.selectedAptId,building:s.selectedBuildingCode,comparisonSlots:s.comparisonSlots};
+  const slot = selectedCatalogSlot(s);
+  const apt = slot && (!s.selectedBuildingCode || s.selectedBuildingCode === slot.building) ? slot : null;
+  return {apt:apt?.id, building:apt?.building ?? s.selectedBuildingCode, wing:apt?.wing,
+    comparisonSlots:validatedComparisonSlots(s.comparisonSlots,s.planMode,catalogPlots[s.planMode])};
+}
+
+/** Called once both catalogs are available, before mounting the scene. Do not treat hydration as a camera move. */
+export function hydrateCatalogLink(projects: readonly [Project1961Data, Project1961Data]) {
+  catalogPlots = {base_2019:projects.flatMap(p => p.plots),sheves_2026:projects.flatMap(p => p.sheves_scenario?.plots ?? [])};
+  if (useAppStore.getState().catalogLinkStatus !== 'pending') return;
+  const found = resolveCatalogLink(initialSearch,projects,initialProject);
+  if (!found) {
+    useAppStore.setState({catalogLinkStatus:'unidentified', pendingSharedPose:null, pendingSharedPin:null,
+      sectionEnabled:false, balconyFov:BALCONY_LENS.normal, travelPace:'fly'});
+    return;
+  }
+  useAppStore.setState({catalogLinkStatus:'ready', planMode:found.plan, activeProject:found.project,
+    selectedPlot:found.plot, selectedBuildingCode:found.building, selectedAptId:found.apt?.id ?? null,
+    cameraPreset:presetForSelection(initialUrl.view ?? presetForProject(found.project),found.plot),
+    toolsOpen:!!found.plot, comparisonSlots:found.comparisonSlots});
+}
+
+export function browseAfterUnidentifiedLink() {
+  const s = useAppStore.getState();
+  if (s.catalogLinkStatus !== 'unidentified') return;
+  useAppStore.setState({catalogLinkStatus:'ready', cameraPreset:presetForProject(s.activeProject), selectedPlot:null,
+    selectedAptId:null, selectedBuildingCode:null, toolsOpen:true,toolsTab:'plots',onboardingDismissed:true});
+}

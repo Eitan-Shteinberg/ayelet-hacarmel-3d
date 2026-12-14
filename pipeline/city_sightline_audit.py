@@ -89,7 +89,7 @@ class FirstHitIndex:
         return owner
 
 
-def nearshore_endpoint(eye, angle_deg, coast):
+def nearshore_endpoint(eye, angle_deg, coast, offshore_m=60):
     """Intersect the rotated west bearing with mapped coast segments, never extrapolate."""
     origin = np.array([eye[0], -eye[2]])
     angle = math.radians(angle_deg)
@@ -104,7 +104,7 @@ def nearshore_endpoint(eye, angle_deg, coast):
     candidates = t[good & (t > 0) & (u >= 0) & (u <= 1)]
     if not len(candidates):
         return None
-    x, n = origin + (candidates.min() + 60) * bearing
+    x, n = origin + (candidates.min() + offshore_m) * bearing
     return (x, SEA_SURFACE_Y, -n)
 
 
@@ -118,8 +118,9 @@ def ocean_test(mask_path, origin_itm):
 
     def is_ocean(x, n):
         lon, lat = tf.transform(x + origin_itm["E0"], n + origin_itm["N0"])
-        row, col = round((north-lat)/sy), round((lon-west)/sx)
-        return 0 <= row < mask.shape[0] and 0 <= col < mask.shape[1] and mask[row, col] == 1
+        row, col = np.rint((north-lat)/sy).astype(np.intp), np.rint((lon-west)/sx).astype(np.intp)
+        valid = (row >= 0) & (row < mask.shape[0]) & (col >= 0) & (col < mask.shape[1])
+        return valid & (mask[row.clip(0, mask.shape[0]-1), col.clip(0, mask.shape[1]-1)] == 1)
 
     return is_ocean
 

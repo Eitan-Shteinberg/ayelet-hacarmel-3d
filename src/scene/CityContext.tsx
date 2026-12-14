@@ -1,8 +1,9 @@
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OsmBuildingInstance } from '../types';
-import { GlbErrorBoundary } from './GlbErrorBoundary';
+import { GlbAsset } from './GlbErrorBoundary';
+import {versionedAsset} from '../lib/assetRevision';
 import { useOccluder } from './Occluders';
 import { registerCityFaces, registerCityInstances, type CityFaceRange } from '../lib/cityEvidence';
 
@@ -166,8 +167,8 @@ function CityInstances({ buildings, map, clippingPlanes }: CityMaterialProps & {
   </group>;
 }
 
-function CityFootprints({ map, clippingPlanes }: CityMaterialProps) {
-  const { scene } = useGLTF(CITY_GLB);
+function CityFootprints({url, map, clippingPlanes }: CityMaterialProps & {url:string}) {
+  const { scene } = useGLTF(url);
   const occluder = useOccluder('osm-complex-buildings');
   const { clone, walls, roofs } = useMemo(() => {
     const walls = new THREE.MeshStandardMaterial({ roughness: .9, flatShading: true, vertexColors: true });
@@ -203,7 +204,7 @@ export function CityContext({ buildings, visible, clippingPlanes }: {
   const [map, setMap] = useState<THREE.Texture | null>(null);
   useEffect(() => {
     let active = true;
-    const texture = new THREE.TextureLoader().load(`${DATA}textures/city-facade.webp`, tex => {
+    const texture = new THREE.TextureLoader().load(versionedAsset(`${DATA}textures/city-facade.webp`), tex => {
       if (!active) return;
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -215,8 +216,6 @@ export function CityContext({ buildings, visible, clippingPlanes }: {
   if (!visible) return null;
   return <>
     {buildings.length > 0 && <CityInstances buildings={buildings} map={map} clippingPlanes={clippingPlanes} />}
-    <GlbErrorBoundary glbUrl={CITY_GLB}><Suspense fallback={null}>
-      <CityFootprints map={map} clippingPlanes={clippingPlanes} />
-    </Suspense></GlbErrorBoundary>
+    <GlbAsset url={CITY_GLB}>{url=><CityFootprints url={url} map={map} clippingPlanes={clippingPlanes}/>}</GlbAsset>
   </>;
 }

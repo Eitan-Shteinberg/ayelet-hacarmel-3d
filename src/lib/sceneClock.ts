@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { decodeUrlState, encodeUrlState } from './geo';
 import { readCameraPose, type CameraPose } from './cameraPose';
 import { nearbyViewAllowed, type NearbyDirectory } from './nearby';
-import { openedNearbyGuide, useAppStore } from '../store/useAppStore';
+import { openedNearbyGuide, sharedCatalogSelection, useAppStore } from '../store/useAppStore';
 import { useReducedMotion } from './devicePreferences';
 
 type SceneState = ReturnType<typeof useAppStore.getState>;
@@ -24,10 +24,10 @@ export function resolveSharedPin(directory: NearbyDirectory | null) {
 }
 
 export function shareQuery(s: SceneState, pose?: CameraPose, retainIncoming = false) {
-  return encodeUrlState({ lang: s.lang, project: s.activeProject, plot: s.selectedPlot, apt: s.selectedAptId,
+  return encodeUrlState({ lang: s.lang, project: s.activeProject, plot: s.selectedPlot, ...sharedCatalogSelection(s),
     view: s.cameraPreset, pose, pin: sharePin(s, retainIncoming), category:s.nearbyEnabled ? s.nearbyFilter : undefined,
     guideOpen:s.nearbyPanelOpen || (retainIncoming && s.pendingSharedPin?.guideOpen),
-    pace:s.travelPace, building:s.selectedBuildingCode,
+    pace:s.travelPace,
     layers:s.layers, approvedNearby:s.approvedNearby, futureSightlineRisk:s.futureSightlineRisk,
     section:s.sectionEnabled ? {id:s.sectionId, z:s.sectionZ} : undefined,
     terrain: s.terrainMode, style: s.visualStyle, satelliteOverlay: s.aerialPreference === 'auto' ? undefined : s.satelliteOverlay,
@@ -45,6 +45,7 @@ function replaceQuery(location: Location, history: History, search: string) {
 }
 
 export async function copyViewLink(): Promise<CopyViewResult> {
+  if (useAppStore.getState().catalogLinkStatus !== 'ready') return {status:'unavailable'};
   const pose = readCameraPose();
   if (!pose) return {status:'unavailable'};
   const s = useAppStore.getState();
@@ -63,7 +64,7 @@ export async function copyViewLink(): Promise<CopyViewResult> {
 
 /** Skip all transient playback frames; on pause/selection the settled share URL is written once. */
 export function syncShareUrl(s: SceneState, location: Location, history: History, pose?: CameraPose) {
-  if (s.chooserOpen || s.sunsetPlayback === 'playing') return;
+  if (s.catalogLinkStatus !== 'ready' || s.chooserOpen || s.sunsetPlayback === 'playing') return;
   replaceQuery(location, history, shareQuery(s, pose, true));
 }
 
@@ -76,6 +77,8 @@ export function useSceneClock(suspended = false) {
     sync(useAppStore.getState(), decodeUrlState(window.location.search).pose);
     // Compass/hover and per-frame sunlight changes are not navigation events.
     return useAppStore.subscribe((s, prev) => {
+      if (s.catalogLinkStatus !== 'ready') return;
+      if (prev.catalogLinkStatus !== 'ready') {sync(s, s.pendingSharedPose ?? undefined); return;}
       const navigated = s.cameraSeq !== prev.cameraSeq || s.activeProject !== prev.activeProject ||
         s.selectedPlot !== prev.selectedPlot || s.selectedAptId !== prev.selectedAptId || s.focusPoint !== prev.focusPoint ||
         s.cameraAction !== prev.cameraAction || s.sectionZ !== prev.sectionZ || s.terrainMode !== prev.terrainMode;
@@ -85,16 +88,20 @@ export function useSceneClock(suspended = false) {
         sharePin(s, true) !== sharePin(prev, true);
       const guideChanged = s.nearbyPanelOpen !== prev.nearbyPanelOpen && !!sharePin(s, true);
       const recordsChanged = s.approvedNearby !== prev.approvedNearby || s.futureSightlineRisk !== prev.futureSightlineRisk;
+      const slotsChanged = s.comparisonSlots !== prev.comparisonSlots;
       if (s.chooserOpen !== prev.chooserOpen || s.sunsetPlayback !== prev.sunsetPlayback ||
           s.lang !== prev.lang || s.activeProject !== prev.activeProject || s.selectedPlot !== prev.selectedPlot ||
-          s.selectedAptId !== prev.selectedAptId || s.cameraPreset !== prev.cameraPreset || s.terrainMode !== prev.terrainMode ||
+          s.selectedAptId !== prev.selectedAptId || s.cameraSeq !== prev.cameraSeq || s.cameraPreset !== prev.cameraPreset || s.terrainMode !== prev.terrainMode ||
           s.visualStyle !== prev.visualStyle || s.aerialPreference !== prev.aerialPreference || s.satelliteOverlay !== prev.satelliteOverlay ||
           s.visibilityMode !== prev.visibilityMode || s.nearbyEnabled !== prev.nearbyEnabled || s.nearbyFilter !== prev.nearbyFilter || pinChanged || guideChanged ||
-          recordsChanged || s.layers !== prev.layers || s.sectionEnabled !== prev.sectionEnabled || s.sectionId !== prev.sectionId ||
+          recordsChanged || slotsChanged || s.layers !== prev.layers || s.sectionEnabled !== prev.sectionEnabled || s.sectionId !== prev.sectionId ||
           s.sectionZ !== prev.sectionZ || s.travelPace !== prev.travelPace || s.selectedBuildingCode !== prev.selectedBuildingCode ||
           s.planMode !== prev.planMode || s.season !== prev.season || s.sunHour !== prev.sunHour) {
         const keepPose = !navigated && (recordsChanged || pinChanged || guideChanged || (prev.pendingSharedPin && !s.pendingSharedPin));
-        sync(s, keepPose ? decodeUrlState(window.location.search).pose : undefined);
+        const pose = !navigated && slotsChanged && s.planMode === prev.planMode
+          ? s.pendingSharedPose ?? readCameraPose() ?? decodeUrlState(window.location.search).pose
+          : keepPose ? decodeUrlState(window.location.search).pose : undefined;
+        sync(s, pose);
       }
     });
   }, []);

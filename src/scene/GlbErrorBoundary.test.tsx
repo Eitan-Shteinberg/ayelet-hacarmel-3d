@@ -1,7 +1,8 @@
 import {act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
-import {GlbErrorBoundary} from './GlbErrorBoundary';
+import {GlbAsset,GlbErrorBoundary} from './GlbErrorBoundary';
+import {useSceneIssues} from '../lib/sceneIssues';
 
 const {clear} = vi.hoisted(() => ({clear:vi.fn()}));
 vi.mock('@react-three/drei', () => ({useGLTF:{clear}}));
@@ -37,7 +38,24 @@ it('does not retry a 404 and cancels pending retries when the terrain URL change
     draw('existing.glb',503); expect(vi.getTimerCount()).toBe(1);
     draw('proposed.glb',404); act(()=>vi.runAllTimers());
     expect(clear).not.toHaveBeenCalled();
+    expect(useSceneIssues.getState().layers.has('proposed.glb')).toBe(true);
+    act(()=>useSceneIssues.getState().layers.get('proposed.glb')!());
+    expect(clear.mock.calls).toEqual([['proposed.glb']]);
     draw('existing.glb',503); expect(vi.getTimerCount()).toBe(1);
   } finally {act(()=>root.unmount());}
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it('allows a deliberate new request when a GLB stays suspended without throwing an error',async()=>{
+  const deferred=new Promise<never>(()=>{}),url='/data/terrain-site-proposed.glb';
+  const host=document.createElement('div'),root=createRoot(host);
+  function Mesh({src}:{src:string}){if(src===url)throw deferred;return <span>{src}</span>;}
+  try{
+    await act(async()=>root.render(<GlbAsset url={url}>{src=><Mesh src={src}/>}</GlbAsset>));
+    act(()=>vi.advanceTimersByTime(15_000));
+    const retry=useSceneIssues.getState().layers.get('terrain-site-proposed.glb');
+    expect(retry).toBeTypeOf('function');await act(async()=>retry!());
+    expect(clear).toHaveBeenCalledWith(url);expect(host.textContent).toBe(`${url}?retry=1`);
+    expect(useSceneIssues.getState().layers.size).toBe(0);
+  }finally{act(()=>root.unmount());}
 });

@@ -6,6 +6,7 @@ import { directoryAllowed } from '../lib/nearby';
 import { LayersTab } from './LayersTab';
 import { MobileSheet } from './MobileSheet';
 import { t } from '../i18n/translations';
+import {useCloseRequest} from '../lib/useCloseRequest';
 
 const tabs=['plots','nearby','sun','layers'] as const;
 const AnalysisTab=lazy(()=>import('./AnalysisTab').then(m=>({default:m.AnalysisTab})));
@@ -32,9 +33,14 @@ export function ToolsDrawer({meta,isMobile,onPhotoStudy,plots,nearby}:{meta:Scen
     if(inNearby)get().closeNearby();
     get().setToolsOpen(false);
   }
+  useCloseRequest(isMobile&&open,()=>{
+    const back=active==='plots'?panes.current?.querySelector<HTMLButtonElement>('.back-results'):null;
+    if(back&&!back.closest('[hidden]'))back.click();else collapse();
+  });
   useLayoutEffect(()=>{
     if(open&&!wasOpen.current&&!inNearby&&!wasHidden.current){
-      const target=plotPeek?document.querySelector<HTMLButtonElement>('#explore-panel .sheet-handle'):tabsEl.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+      const target=isMobile?(plotPeek?document.querySelector<HTMLButtonElement>('#explore-panel .sheet-handle'):
+        document.getElementById(active==='plots'?'scene-tools-toggle':`dock-${active}`)):tabsEl.current?.querySelector<HTMLElement>('[aria-selected="true"]');
       target?.focus({preventScroll:true});
     }
     if(!open && !hidden && restore.current){document.getElementById(isMobile && lastTab.current!=='plots' ? `dock-${lastTab.current}` : 'scene-tools-toggle')?.focus({preventScroll:true});restore.current=false;}
@@ -53,7 +59,7 @@ export function ToolsDrawer({meta,isMobile,onPhotoStudy,plots,nearby}:{meta:Scen
       disabled={id==='nearby'&&!allowed} tabIndex={active===id?0:-1} aria-controls={`tools-panel-${id}`} onClick={()=>choose(id)}>{labels[lang][i]}</button>)}</div>;
   const content=<div ref={panes} className="explore-panes custom-scroll">
     {tabs.map((id,i)=><div key={id} id={`tools-panel-${id}`} role="tabpanel"
-      aria-labelledby={plotPeek?undefined:`tools-tab-${id}`} aria-label={plotPeek?labels[lang][i]:undefined} hidden={!open||active!==id}>
+      aria-labelledby={isMobile?undefined:`tools-tab-${id}`} aria-label={isMobile?labels[lang][i]:undefined} hidden={!open||active!==id}>
       {id==='plots' ? plots : id==='nearby' ? nearby : open&&active===id&&(id==='sun'?<>
         {!isMobile&&<button type="button" className="panel-action" onClick={()=>get().setTimelineOpen(true)}>{he?'פתיחת ציר הזמן':'Open sun timeline'}</button>}
         <Suspense fallback={<p role="status">{he?'טוען…':'Loading…'}</p>}><AnalysisTab meta={meta}/></Suspense></>:<>
@@ -64,7 +70,7 @@ export function ToolsDrawer({meta,isMobile,onPhotoStudy,plots,nearby}:{meta:Scen
   return <div onKeyDown={e=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();e.stopPropagation();collapse();}}}>
     {!isMobile&&!open&&!hidden&&<button type="button" id="scene-tools-toggle" className="explore-reopen ux-surface" data-nearby-reserve="" aria-expanded={false}
       aria-controls="explore-panel" onClick={()=>choose(lastTab.current==='nearby'&&!allowed?'plots':lastTab.current)}><PanelLeftOpen size={17} aria-hidden="true"/>{he?'מגרשים ונוף':'Plots & Views'}</button>}
-    {isMobile?<MobileSheet he={he} header={header} open={open} plotPeek={plotPeek} onDismiss={collapse}>{content}</MobileSheet>:
+    {isMobile?<MobileSheet he={he} header={<strong>{labels[lang][tabs.indexOf(active)]}</strong>} open={open} plotPeek={plotPeek} onDismiss={collapse}>{content}</MobileSheet>:
       <aside hidden={!open} id="explore-panel" className="explore-sidebar ux-surface" data-nearby-reserve="" aria-label={he?'חלונית סיור':'Explorer panel'}>
         <div className="panel-heading">{header}<button type="button" className="panel-close" aria-label={he?'סגירת חלונית':'Close panel'}
           onClick={collapse}><X aria-hidden="true" size={17}/></button></div>{content}

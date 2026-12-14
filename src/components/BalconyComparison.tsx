@@ -5,7 +5,9 @@ import type { ApartmentSlot, Plot1961 } from '../types';
 import { COMPARISON_LETTERS, isBookmarked, resolveComparisonSlot } from '../lib/balconyComparison';
 import { useAppStore } from '../store/useAppStore';
 import { closeSplit, startSplit, useBalconySplit } from '../store/balconySplit';
+import { useCloseRequest } from '../lib/useCloseRequest';
 import './balconyComparison.css';
+import {PinnedDecks} from './PinnedDecks';
 
 const words = {
   en: {
@@ -25,8 +27,9 @@ const words = {
 };
 
 /** Both entry points use the inspector's actual selected/default slot, not a second picker. */
-export function BalconyComparison({ apt, plots, balcony = false, mobile = false, managementHost }: {
+export function BalconyComparison({ apt, plots, balcony = false, mobile = false, managementHost, onManaging }: {
   apt?: ApartmentSlot; plots: readonly Plot1961[]; balcony?: boolean; mobile?: boolean; managementHost?: HTMLElement | null;
+  onManaging?: (open:boolean) => void;
 }) {
   const slots = useAppStore(s => s.comparisonSlots);
   const plan = useAppStore(s => s.planMode), lang = useAppStore(s => s.lang), text = words[lang];
@@ -36,6 +39,8 @@ export function BalconyComparison({ apt, plots, balcony = false, mobile = false,
   const clear = useAppStore(s => s.clearComparisonSlot), browse = useAppStore(s => s.browseComparisonSlots);
   const [open, setOpen] = useState(false);
   const panelId = useId(), trigger = useRef<HTMLButtonElement>(null), manager = useRef<HTMLDivElement>(null);
+  useEffect(() => {onManaging?.(open);}, [onManaging,open]);
+  useCloseRequest(mobile && balcony && open, () => {setOpen(false); trigger.current?.focus({preventScroll:true});});
   const splitting = useBalconySplit(s => s.pair === slots);
   const label = (a: ApartmentSlot) => lang === 'he' ? a.label_he : a.label_en;
   const canSave = apt && !COMPARISON_LETTERS.some(letter => isBookmarked(slots[letter], apt, plan));
@@ -67,6 +72,7 @@ export function BalconyComparison({ apt, plots, balcony = false, mobile = false,
     <div className={`ab-panel custom-scroll ${balcony ? 'glass-panel' : ''}`} id={panelId} hidden={!open}>
       <p>{text.help}</p>
       {apt && <p>{text.current}: {label(apt)}</p>}
+      <PinnedDecks plots={plots}/>
       {entries.map(({ letter, saved, description }) =>
         <div key={letter} className="ab-manage">
           <span><bdi>{letter}</bdi> · {saved ? description : text.empty}</span>

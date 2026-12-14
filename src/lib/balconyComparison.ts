@@ -9,13 +9,25 @@ export interface BalconyBookmark {
 }
 export type ComparisonSlots = Record<ComparisonLetter, BalconyBookmark | null>;
 export type ComparisonTrip =
-  | { kind: 'browse'; seq: number; aspect: 'balcony_west' | 'balcony_east' }
+  | { kind: 'browse'; seq: number; aspect: 'balcony_west' | 'balcony_east'; fov:number }
   | { kind: 'resume'; seq: number };
 
 /** Unlike a bare balcony preset, a bookmark must never fall back to another floor. */
 export function resolveComparisonSlot(bookmark: BalconyBookmark | null, plan: PlanMode, plots: readonly Plot1961[]) {
   if (!bookmark || bookmark.plan !== plan) return undefined;
-  return plots.find(p => p.plot === bookmark.plot)?.apartments.find(a => a.id === bookmark.aptId);
+  const found = plots.filter(p => p.plot === bookmark.plot)
+    .flatMap(p => p.apartments.filter(a => a.plot === bookmark.plot && a.id === bookmark.aptId));
+  return found.length === 1 ? found[0] : undefined;
+}
+
+export function validatedComparisonSlots(slots: ComparisonSlots | undefined, plan: PlanMode, plots: readonly Plot1961[]): ComparisonSlots {
+  const result: ComparisonSlots = {A:null,B:null};
+  for (const letter of COMPARISON_LETTERS) {
+    const pin = slots?.[letter];
+    if (pin && resolveComparisonSlot(pin,plan,plots) && !(result.A?.plot === pin.plot && result.A.aptId === pin.aptId))
+      result[letter] = pin;
+  }
+  return result;
 }
 
 export function isBookmarked(bookmark: BalconyBookmark | null, apt: ApartmentSlot | undefined, plan: PlanMode) {

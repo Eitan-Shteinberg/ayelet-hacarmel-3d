@@ -7,11 +7,13 @@ import type {
   TreeTuple,
   VisibilityMode,
 } from './types';
-import { useAppStore } from './store/useAppStore';
+import { browseAfterUnidentifiedLink, hydrateCatalogLink, useAppStore } from './store/useAppStore';
 import { t } from './i18n/translations';
 import { ESRI_WORLD_IMAGERY, resolveActiveProject1961 } from './lib/geo';
 import { resolveSharedPin, useSceneClock } from './lib/sceneClock';
 import { SceneCanvas } from './scene/SceneCanvas';
+import { CanvasRecovery, LayerRecovery } from './components/SceneRecovery';
+import { useSceneAsset } from './lib/useSceneAsset';
 import { TopBar, MobileDock } from './components/TopBar';
 import { WelcomeChooser } from './components/WelcomeChooser';
 import { PlotBadgesOverlay } from './components/PlotBadgesOverlay';
@@ -31,6 +33,7 @@ import { SceneAnnouncement } from './components/SceneAnnouncement';
 import './components/explorer.css';
 
 const BASE = import.meta.env.BASE_URL;
+const NO_BUILDINGS:OsmBuildingInstance[]=[];
 const BalconyHud=lazy(()=>import('./components/BalconyHud').then(m=>({default:m.BalconyHud})));
 const NearbyPanel=lazy(()=>import('./components/NearbyPanel').then(m=>({default:m.NearbyPanel})));
 const PhotoComparison = lazy(() => import('./components/PhotoComparison'));
@@ -63,6 +66,7 @@ export function App() {
   useSceneClock(studyOpen);
   const lang = useAppStore((s) => s.lang);
   const planMode = useAppStore((s) => s.planMode);
+  const linkStatus = useAppStore(s => s.catalogLinkStatus);
   const selectedPlot = useAppStore(s => s.selectedPlot);
   const nearbyActive = useAppStore(s => s.nearbyEnabled && nearbyViewAllowed(s));
   const guideOpen=useAppStore(s=>s.nearbyPanelOpen);
@@ -74,16 +78,16 @@ export function App() {
   const [meta, setMeta] = useState<SceneMetadata | null>(null);
   const [p1961, setP1961] = useState<Project1961Data | null>(null);
   const [p1960, setP1960] = useState<Project1961Data | null>(null);
-  const {onCoreMounted,loadContext} = useCoreLoading(Boolean(meta && p1960 && p1961),studyOpen);
+  const {onCoreMounted,loadContext} = useCoreLoading(Boolean(meta && p1960 && p1961 && linkStatus === 'ready'),studyOpen);
   const deckStudyActive=useAppStore(s=>s.cameraPreset.startsWith('balcony')||!!s.selectedAptId||
     (s.toolsOpen&&(['plots','sun','sections'].includes(s.toolsTab))));
   const deckStudy=useLoadDeckStudy(loadContext&&!studyOpen&&deckStudyActive,p1961,p1960);
   const {state: nearbyState, retry: retryNearby} = useNearbyDirectory(loadContext && (nearbyActive||guideOpen) && !studyOpen);
   const nearby = nearbyActive && nearbyState.status === 'ready' && nearbyState.geometry === 'ready' ? nearbyState.directory : null;
   const directory = nearbyState.status === 'ready' ? nearbyState.directory : null;
-  useEffect(() => { resolveSharedPin(directory); }, [nearbyActive, directory]);
-  const [osmBuildings, setOsmBuildings] = useState<OsmBuildingInstance[]>([]);
-  const [trees, setTrees] = useState<TreeTuple[] | null>(null);
+  useEffect(() => { if (linkStatus === 'ready') resolveSharedPin(directory); }, [linkStatus, nearbyActive, directory]);
+  const osmBuildings=useSceneAsset<OsmBuildingInstance[]>('osm-buildings.json',loadContext)??NO_BUILDINGS;
+  const trees=useSceneAsset<TreeTuple[]>('carmel-trees.json',loadContext);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const badgeElMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -116,6 +120,7 @@ export function App() {
         fetchJsonWithRetry<Project1961Data>(`${BASE}data/project1960-architecture.json`, options),
       ]);
       if (signal.aborted) return;
+      hydrateCatalogLink([p61,p60]);
       setMeta(m);
       setP1961(p61);
       setP1960(p60);
@@ -126,21 +131,6 @@ export function App() {
     });
     return () => controller.abort();
   }, [loadAttempt]);
-
-  useEffect(() => {
-    if (!loadContext) return;
-    const controller = new AbortController();
-    const {signal} = controller;
-    fetchJsonWithRetry<OsmBuildingInstance[]>(`${BASE}data/osm-buildings.json`, {signal})
-      .then(d => !signal.aborted && setOsmBuildings(d))
-      .catch(err => { if (!signal.aborted) console.warn('OSM context unavailable; withholding enabled-layer sightlines.', err); });
-
-    fetchJsonWithRetry<TreeTuple[]>(`${BASE}data/carmel-trees.json`, {signal})
-      .then(d => !signal.aborted && setTrees(d))
-      .catch(err => { if (!signal.aborted) console.warn('Tree crowns unavailable; vegetation checks are unavailable.', err); });
-
-    return () => controller.abort();
-  }, [loadContext]);
 
   const activeP1961 = useMemo(
     () => (p1961 ? resolveActiveProject1961(p1961, planMode) : null),
@@ -202,7 +192,24 @@ export function App() {
     );
   }
 
-  if (!activeMeta || !activeP1961 || !activeP1960 || !combinedProjects) {
+  if (linkStatus === 'unidentified') {
+    const he = lang === 'he';
+    return <main lang={lang} dir={he ? 'rtl' : 'ltr'} className="grid min-h-dvh place-items-center bg-slate-950 p-6">
+      <section className="ux-surface w-full max-w-sm space-y-3 rounded-xl p-5">
+        <div role="alert">
+          <h1 className="text-lg font-semibold">{he ? 'לא ניתן לזהות את המיקום בקישור' : 'This link does not identify a modeled location'}</h1>
+          <p>{he ? 'פרטי הקישור אינם תואמים למיקום יחיד בקטלוג התכנון. לא נבחרה דירה חלופית.' :
+            'The link’s details do not match one location in the plan catalog. No substitute apartment was selected.'}</p>
+        </div>
+        <button type="button" className="scene-control min-h-11" onClick={browseAfterUnidentifiedLink}>
+          {he ? 'בחירת מגרש ודירה' : 'Choose a plot and apartment'}</button>{' '}
+        <button type="button" lang={he ? 'en' : 'he'} className="scene-control min-h-11" onClick={useAppStore.getState().toggleLang}>
+          {he ? 'English' : 'עברית'}</button>
+      </section>
+    </main>;
+  }
+
+  if (linkStatus !== 'ready' || !activeMeta || !activeP1961 || !activeP1960 || !combinedProjects) {
     return (
       <div role="status" className="w-full h-full flex flex-col items-center justify-center bg-slate-950 text-slate-200 gap-3">
         <Loader2 aria-hidden="true" className="w-8 h-8 text-sky-400 animate-spin" />
@@ -215,7 +222,7 @@ export function App() {
     <DeckStudy.Provider value={deckStudy}><div className="relative w-full h-[100dvh] overflow-hidden bg-slate-950">
       {/* Unobstructed Full-Bleed Interactive 3D Viewport */}
       <main className="w-full h-full">
-        <SceneCanvas
+        <CanvasRecovery><SceneCanvas
           meta={activeMeta}
           p1961={activeP1961}
           p1960={activeP1960}
@@ -230,7 +237,8 @@ export function App() {
           photoStudyOpen={studyOpen}
           onCoreMounted={onCoreMounted}
           photoStudy={photo ? {photo,air:photoAir,frame:photoFrame,onReady:setReadyPhoto} : undefined}
-        />
+        /></CanvasRecovery>
+        <LayerRecovery/>
         {!studyOpen && aerialVisible && <div className="absolute start-2 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-10">
           <a href={ESRI_WORLD_IMAGERY} target="_blank" rel="noreferrer" dir="ltr" className="glass-panel px-1.5 rounded text-[10px] text-slate-200">
             © Esri World Imagery · Vantor

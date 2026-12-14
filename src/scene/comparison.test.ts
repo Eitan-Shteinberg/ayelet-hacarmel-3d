@@ -109,7 +109,8 @@ it.each(['records','future risk'])('requests and draws the separate annotation g
   const fetcher=vi.fn(async () => ({ok:true,json:async () => raw}));
   vi.stubGlobal('fetch',fetcher);
   const host=document.createElement('div'), root=createRoot(host);
-  const props={p1961:{} as Project1961Data,p1960:{} as Project1961Data,duskFactor:0,solarAltitude:30,
+  const project=(id:string):Project1961Data=>JSON.parse(readFileSync(resolve('public','data',`project${id}-architecture.json`),'utf8'));
+  const props={p1961:project('1961'),p1960:project('1960'),duskFactor:0,solarAltitude:30,
     trees:[],osmBuildings:[],badges:[],badgeElMapRef:{current:new Map()},clippingPlanes:[]};
   const baseline = analyzeSightline({id:'apt',balcony_world_3js:[0,70,0]} as ApartmentSlot,[[-100,-100],[-100,100]],new Map(),[])!.result;
   const draw=async (loadContext=true, reference=false, photoStudyOpen=false) => {

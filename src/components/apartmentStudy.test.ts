@@ -41,6 +41,7 @@ it('joins scores only to the exact scenario and project, and rejects missing slo
 it.each(['en','he'] as const)('displays real plot counts, filters slots and enters the selected deck in %s',async lang=>{
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);useAppStore.setState({...useAppStore.getInitialState(),lang,activeProject:'both',planMode:'base_2019',chooserOpen:false});
   const rootEl=document.body.appendChild(document.createElement('div')),root=createRoot(rootEl);
+  rootEl.className='explore-panes';
   try{
     const draw=()=>h(DeckStudy.Provider,{value:{index,error:false,retry:()=>{}}},h(ApartmentPlots,{p1961:projects[0],p1960:projects[1],isMobile:lang==='he'}));
     await act(async()=>{root.render(draw());});
@@ -67,15 +68,20 @@ it.each(['en','he'] as const)('displays real plot counts, filters slots and ente
     expect(results().length).toBe(Math.min(expected.length,24));
     act(()=>{filters[0].value='partial';filters[0].dispatchEvent(new Event('change',{bubbles:true}));});
     const top=rankSlots(projects,'both','base_2019',index,{...base,sea:'partial'})[0];
+    rootEl.scrollTop=224;
     await act(async()=>{results()[0].click();});await act(async()=>{await vi.dynamicImportSettled();});
     expect(useAppStore.getState()).toMatchObject({selectedPlot:top.apt.plot,selectedBuildingCode:top.apt.building,selectedAptId:top.apt.id,cameraPreset:'balcony_west'});
     act(()=>{useAppStore.getState().setCameraPreset('west_uphill');});
     const timeline=rootEl.querySelector('.deck-sun')!;
     expect(timeline.querySelector('b')!.textContent).toContain(String(top.view.winterQuarters/4));
-    expect(timeline.querySelectorAll('.deck-sun-strip i[data-lit=true]').length).toBe(top.view.winterMask.toString(2).split('1').length-1);
+    expect(timeline.querySelectorAll('.deck-sun-strip i[data-lit=true]').length).toBe(top.view.winterQuarters);
     act(()=>timeline.querySelectorAll('button')[1].click());
     expect(timeline.querySelector('b')!.textContent).toContain(String(top.view.summerQuarters/4));
     expect(rootEl.querySelectorAll('.slot-score').length).toBeGreaterThan(0);
+    rootEl.scrollTop=0;act(()=>rootEl.querySelector<HTMLButtonElement>('.back-results')!.click());
+    expect(rootEl.scrollTop).toBe(224);
+    expect(filters[0].value).toBe('partial');
+    expect((document.activeElement as HTMLElement).dataset.resultId).toBe(top.apt.id);
     act(()=>{useAppStore.getState().selectPlotFromScene(top.apt.plot);});
     if(lang==='he')act(()=>useAppStore.getState().setSheetSnap('half'));
     await act(async()=>rootEl.querySelectorAll<HTMLButtonElement>('.apt-views-switch button')[1].click());

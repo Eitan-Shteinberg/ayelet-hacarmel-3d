@@ -14,6 +14,7 @@ export type SheetSnap = 'peek' | 'half' | 'full';
 export type CameraPresetId =
   | 'overview'
   | 'west_uphill'
+  | 'carmel_outlook'
   | 'focus_1961'
   | 'focus_1960'
   | 'east_to_sea'
@@ -393,7 +394,7 @@ export interface SightlineResult {
   rays: SightlineRay[];
   treesChecked: boolean;
   treesInClearRays: number;
-  verdict: 'clear' | 'partial' | 'blocked';
+  verdict: 'clear' | 'partial' | 'glimpse' | 'blocked';
   clearRays: number;
   totalRays: number;
   nearestBlockerDistM: number | null;

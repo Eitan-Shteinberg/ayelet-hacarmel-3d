@@ -18,6 +18,9 @@ import { useReducedMotion } from '../lib/devicePreferences';
 import { applyCameraPose, registerCameraPose, type CameraPose } from '../lib/cameraPose';
 import type { BalconyGyroLook } from '../lib/balconyGyro';
 import { installSpacePan } from './spacePan';
+import { carmelOutlook, fitPlots, fitProject, TOP_BACK } from '../lib/projectFit';
+import { clearSceneRect, measureSceneViewport } from '../lib/sceneViewport';
+import { paintMapScale } from '../components/MapScale';
 
 interface CameraRigProps {
   meta: SceneMetadata;
@@ -68,26 +71,28 @@ export function CameraRig({ meta, p1961, paused = false, isMobile = false }: Cam
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const isPaused = useRef(paused);
   useLayoutEffect(() => { isPaused.current=paused; },[paused]);
-  const { camera } = useThree();
+  const { camera, size } = useThree();
 
   const cameraPreset = useAppStore((s) => s.cameraPreset);
-  const isBalcony = cameraPreset === 'balcony_west' || cameraPreset === 'balcony_east';
+  const isMap=cameraPreset==='overview';
+  const requestedBalcony = cameraPreset === 'balcony_west' || cameraPreset === 'balcony_east';
+  const selectedPlot = useAppStore((s) => s.selectedPlot);
+  const balconyAptId = useAppStore(s => s.cameraPreset.startsWith('balcony') ? s.selectedAptId : null);
+  const deck = useMemo(() => requestedBalcony ? balconyLocation(p1961,selectedPlot,balconyAptId) : null,
+    [requestedBalcony,p1961,selectedPlot,balconyAptId]);
+  const isBalcony=!!deck?.apt;
   const dragMode = useAppStore(s => s.dragMode);
   const panPrimary = !isBalcony && (cameraPreset === 'overview' || dragMode === 'pan');
   const mouseButtons = useMemo(() => ({LEFT: panPrimary ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE,
-    MIDDLE: THREE.MOUSE.DOLLY, RIGHT: panPrimary ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN}), [panPrimary]);
+    MIDDLE: THREE.MOUSE.DOLLY, RIGHT: panPrimary&&!isMap ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN}), [panPrimary,isMap]);
   // Two fingers on a balcony belong to the optical lens, never OrbitControls' dolly.
   const touches = useMemo(() => ({ONE: panPrimary ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE,
-    TWO: isBalcony ? undefined : panPrimary ? THREE.TOUCH.DOLLY_ROTATE : THREE.TOUCH.DOLLY_PAN}), [isBalcony,panPrimary]);
+    TWO: isBalcony ? undefined : panPrimary&&!isMap ? THREE.TOUCH.DOLLY_ROTATE : THREE.TOUCH.DOLLY_PAN}), [isBalcony,panPrimary,isMap]);
   const wheel = useMemo(() => new CursorDolly(), []);
   const cameraSeq = useAppStore((s) => s.cameraSeq);
   const cameraAction = useAppStore((s) => s.cameraAction);
   const focusPoint = useAppStore((s) => s.focusPoint);
-  const selectedPlot = useAppStore((s) => s.selectedPlot);
   const frontage = useStreetFrontage(isStreetPreset(cameraPreset) ? p1961 : null);
-  const balconyAptId = useAppStore(s => s.cameraPreset.startsWith('balcony') ? s.selectedAptId : null);
-  const deck = useMemo(() => isBalcony ? balconyLocation(p1961,selectedPlot,balconyAptId) : null,
-    [isBalcony,p1961,selectedPlot,balconyAptId]);
   const deckEye = useMemo(() => deck?.apt ? new THREE.Vector3(...deck.apt.balcony_world_3js) : null, [deck]);
   const balconyFov = useAppStore(s => s.balconyFov);
   const lensWasBalcony = useRef(false);
@@ -123,6 +128,7 @@ export function CameraRig({ meta, p1961, paused = false, isMobile = false }: Cam
   const keysDown = useRef<Set<string>>(new Set());
   const altitudePresses = useRef(new Map<string, { at: number; direction: 1 | -1 }>());
   const lastCompassRef = useRef<number>(0);
+  const lastScale=useRef(-Infinity);
 
   const comparedMode = useRef(terrainMode);
   const comparison = useRef<{ eye: THREE.Vector3; pivot: THREE.Vector3; safeEye: THREE.Vector3; gaze: THREE.Vector3 } | null>(null);
@@ -175,9 +181,22 @@ export function CameraRig({ meta, p1961, paused = false, isMobile = false }: Cam
   } | null>(null);
   const browsingLook = useRef<ReturnType<typeof readBalconyLook> | null>(null);
   const sharedFreeBasis = useRef(false);
-  const prevPlotRef = useRef<string | null>(selectedPlot);
+  const lastViewRequest=useRef('');
   // Place the eye before painting a new slot's label or sampling its in-frame rays.
   useLayoutEffect(() => {
+    if(paused)return;
+    const fitPreset=isMap||cameraPreset==='focus_1961'||cameraPreset==='focus_1960'||cameraPreset==='west_uphill';
+    const s=useAppStore.getState();
+    if(requestedBalcony&&!isBalcony){animating.current=false;return;}
+    if(!isBalcony) {
+      // Geometry, viewport, modal and language may all change after entry. Only a
+      // deliberate request takes ownership of a free camera (never a live exact pose).
+      const request=[cameraPreset,cameraSeq,cameraPreset==='section'?sectionZ:'',
+        isStreetPreset(cameraPreset)?`${s.selectedPlot}:${s.selectedBuildingCode}:${frontage?.x}:${frontage?.z}`:''].join('|');
+      if(lastViewRequest.current===request)return;
+      lastViewRequest.current=request;
+      if(s.pendingSharedPose)return;
+    }else lastViewRequest.current='';
     if (sharedFreeBasis.current) { camera.up.copy(UP); sharedFreeBasis.current = false; }
     const snapNow = !initialized.current;
     initialized.current = true;
@@ -227,17 +246,29 @@ export function CameraRig({ meta, p1961, paused = false, isMobile = false }: Cam
       lastBalcony.current = null;
     }
     if (balconyExit?.seq === cameraSeq) {
-      prevPlotRef.current = selectedPlot;
       if (balconyExit.pose && installPose(balconyExit.pose)) return;
-      if (!balconyExit.pose) {
-        useAppStore.setState({balconyExit:null});
-        const plot = balconyExit.focusPlot && p1961.plots.find(p => p.plot === selectedPlot);
-        if (plot) {
-          const [x,y,z] = plot.centroid_3js;
-          applyCameraTarget([x-125,y+62,z+68],[x,y+9,z],true);
-          return;
-        }
+      if (!balconyExit.pose) useAppStore.setState({balconyExit:null});
+      else return; // Real terrain/controls may not be ready to restore it yet.
+    }
+    if(fitPreset) {
+      // Capture any outgoing balcony gaze and process exact returns even when the
+      // canvas has not been measured. Defer only the fit itself until the first size.
+      if(!(camera instanceof THREE.PerspectiveCamera)||!size?.width||!size.height){lastViewRequest.current='';return;}
+      const scope=cameraPreset==='focus_1961'?'1961':cameraPreset==='focus_1960'?'1960':s.activeProject;
+      const clear=clearSceneRect(measureSceneViewport(size,document.getElementById('top-map-scale')));
+      const pose=clear&&fitProject(fitPlots(p1961.plots,scope,selectedPlot),meta.plot_badges,size,clear,isMap,BALCONY_LENS.normal);
+      if(pose){
+        if(ctrl)flushOrbitDamping(ctrl);
+        setOpticalLens(camera,pose.fov);
+        applyCameraTarget(pose.pos,pose.target,isMap||snapNow);
       }
+      return;
+    }
+    if(cameraPreset==='carmel_outlook') {
+      const pose=carmelOutlook(meta.terrain.carmel_crest);
+      if(camera instanceof THREE.PerspectiveCamera)setOpticalLens(camera,BALCONY_LENS.normal);
+      applyCameraTarget(pose.pos,pose.target,snapNow);
+      return;
     }
     if (cameraPreset === 'section') {
       applyCameraTarget([10, 142, sectionZ + 255], [10, 102, sectionZ], snapNow);
@@ -255,25 +286,7 @@ export function CameraRig({ meta, p1961, paused = false, isMobile = false }: Cam
     if (presetCfg) {
       applyCameraTarget(presetCfg.pos, presetCfg.target, snapNow);
     }
-  }, [cameraPreset, cameraSeq, balconyAptId, selectedPlot, sectionZ, meta, p1961, frontage]);
-
-  // Smoothly focus newly selected plot when browsing in 3D/overview modes
-  useEffect(() => {
-    if (
-      selectedPlot &&
-      selectedPlot !== prevPlotRef.current &&
-      !cameraPreset.startsWith('balcony') &&
-      !isStreetPreset(cameraPreset) &&
-      cameraPreset !== 'section'
-    ) {
-      const plot = p1961.plots.find((p) => p.plot === selectedPlot);
-      if (plot) {
-        const [px, py, pz] = plot.centroid_3js;
-        applyCameraTarget([px - 125, py + 62, pz + 68], [px, py + 9, pz], false);
-      }
-    }
-    prevPlotRef.current = selectedPlot;
-  }, [selectedPlot, cameraPreset, p1961]);
+  }, [cameraPreset, cameraSeq, balconyAptId, selectedPlot, sectionZ, meta, p1961, frontage, paused, size?.width, size?.height]);
 
   // Double-click anywhere on terrain -> smoothly glide & zoom onto that exact spot!
   useEffect(() => {
@@ -283,8 +296,9 @@ export function CameraRig({ meta, p1961, paused = false, isMobile = false }: Cam
     const ctrl = controlsRef.current;
     if (!ctrl) return;
     const [fx, fy, fz] = focusPoint.pos;
-    if (focusPoint.map) {
-      applyCameraTarget([fx,fy+245,fz+75],[fx,fy,fz],false);
+    if (focusPoint.map||isMap) {
+      const range=focusPoint.map?245:THREE.MathUtils.clamp(ctrl.getDistance()*.62,75,240);
+      applyCameraTarget([fx,fy+range*TOP_BACK.y,fz+range*TOP_BACK.z],[fx,fy,fz],false);
       return;
     }
     OFFSET.copy(camera.position).sub(ctrl.target);
@@ -296,7 +310,7 @@ export function CameraRig({ meta, p1961, paused = false, isMobile = false }: Cam
   function installPose(pose: CameraPose) {
     const ctrl = controlsRef.current, s = useAppStore.getState();
     if (!ctrl || !(camera instanceof THREE.PerspectiveCamera) || !activeTerrain.ready ||
-        !Number.isFinite(camera.aspect) || camera.aspect <= 0 || s.cameraPreset !== cameraPreset || (isBalcony && !deckEye)) return false;
+        !Number.isFinite(camera.aspect) || camera.aspect <= 0 || s.cameraPreset !== cameraPreset || (requestedBalcony && !deckEye)) return false;
     const [west,south,east,north] = meta.terrain.carmel_crest.bounds_local;
     if (!deckEye && !roots.has('terrain-carmel-crest') && [pose.eye,pose.target].some(([x,,z]) =>
       x >= west && x <= east && -z >= south && -z <= north)) return false;
@@ -312,6 +326,7 @@ export function CameraRig({ meta, p1961, paused = false, isMobile = false }: Cam
     else guardFreeOrbit(activeTerrain, camera, ctrl, 0, cameraPreset === 'section', cameraNearRadius(camera));
     camera.lookAt(ctrl.target); camera.updateMatrixWorld();
     desiredPos.current.copy(camera.position); desiredTarget.current.copy(ctrl.target);
+    initialized.current=true;
     comparison.current = null;
     if (s.pendingSharedPose || s.balconyExit) useAppStore.setState({pendingSharedPose:null,balconyExit:null});
     return true;
@@ -378,6 +393,9 @@ export function CameraRig({ meta, p1961, paused = false, isMobile = false }: Cam
         [ctrl.target.x, ctrl.target.y, ctrl.target.z],
         false
       );
+    } else if (cameraAction.type === 'alignNorth'&&isMap) {
+      const range=ctrl.getDistance(),p=ctrl.target;
+      applyCameraTarget([p.x,p.y+range*TOP_BACK.y,p.z+range*TOP_BACK.z],p.toArray(),false);
     } else if (cameraAction.type === 'alignNorth') {
       OFFSET.copy(camera.position).sub(ctrl.target);
       const horizDist = Math.max(20, Math.hypot(OFFSET.x, OFFSET.z));
@@ -410,9 +428,8 @@ export function CameraRig({ meta, p1961, paused = false, isMobile = false }: Cam
     };
     const stepFloor = (delta: 1 | -1) => {
       const state = useAppStore.getState();
-      const plot = p1961.plots.find((p) => p.plot === state.selectedPlot);
-      const location = state.cameraPreset.startsWith('balcony') ? balconyLocation(p1961,state.selectedPlot,state.selectedAptId) :
-        { plot, apt: plot?.apartments.find(a => a.id === state.selectedAptId) ?? plot?.apartments[0] };
+      if(!state.selectedAptId)return;
+      const location = balconyLocation(p1961,state.selectedPlot,state.selectedAptId);
       if (!location.plot || !location.apt) return;
       const next = adjacentBalconySlot(location.plot.apartments, location.apt, delta);
       if (next) state.selectApt(next.id, false);
@@ -613,7 +630,7 @@ export function CameraRig({ meta, p1961, paused = false, isMobile = false }: Cam
         Number(keys.has('KeyE') || (!isBalcony && pad.has('rotateRight')));
       if (rotDir) s.yaw = 0;
       const yawAngle = rotDir * TURN_SPEED * fast * dt + (isBalcony ? 0 : takeStep(s, 'yaw', ease));
-      if (yawAngle !== 0) {
+      if (yawAngle !== 0&&!isMap) {
         if (isBalcony) {
           // Turn gaze around eye position on balcony
           OFFSET.copy(ctrl.target).sub(camera.position).applyAxisAngle(UP, yawAngle);
@@ -688,12 +705,16 @@ export function CameraRig({ meta, p1961, paused = false, isMobile = false }: Cam
 
     // 4) Update live North compass heading (throttled to >1.5° change -> zero needless React renders)
     camera.getWorldDirection(FORWARD);
+    if(isMap&&size&&now-lastScale.current>=120&&camera instanceof THREE.PerspectiveCamera) {
+      paintMapScale(camera,ctrl.getDistance(),size,FORWARD.y<-.99999);
+      lastScale.current=now;
+    }
     const heading = ((Math.atan2(FORWARD.x, -FORWARD.z) * 180) / Math.PI + 360) % 360;
     if (Math.abs(heading - lastCompassRef.current) > 1.5) {
       lastCompassRef.current = heading;
       setCompassDeg(Math.round(heading));
     }
-  });
+  },-.5); // After OrbitControls, before screen-space label projection.
 
   return (
     <><OrbitControls
@@ -706,6 +727,7 @@ export function CameraRig({ meta, p1961, paused = false, isMobile = false }: Cam
       screenSpacePanning={false}
       zoomToCursor={!isBalcony}
       enablePan={!isBalcony}
+      enableRotate={!isMap}
       enableZoom={!isBalcony}
       rotateSpeed={isBalcony ? -0.36 : 0.65}
       zoomSpeed={0.85}
@@ -713,7 +735,7 @@ export function CameraRig({ meta, p1961, paused = false, isMobile = false }: Cam
       minDistance={isBalcony ? BALCONY_ORBIT.minDistance : FREE_MIN_DISTANCE}
       maxDistance={isBalcony ? BALCONY_ORBIT.maxDistance : 1650}
       maxPolarAngle={isBalcony ? BALCONY_ORBIT.maxPolarAngle : FREE_MAX_POLAR}
-      minPolarAngle={isBalcony ? BALCONY_ORBIT.minPolarAngle : 0.08}
+      minPolarAngle={isBalcony ? BALCONY_ORBIT.minPolarAngle : isMap?0:0.08}
       mouseButtons={mouseButtons}
       touches={touches}
     />

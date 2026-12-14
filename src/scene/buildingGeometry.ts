@@ -44,13 +44,19 @@ export function bayFinishes(family: PrototypeFamily, s: BuildingVolume): Detail[
       [face,(windowHead+head)/2,bedV,.23,head-windowHead,bedW,p.stone],
       [face-.025,windowSill-.035,bedV,.33,.07,bedW+.10,p.stone]);
     for (const v of [doorV-doorW/2,doorV,doorV+doorW/2]) out.push([face+.04,y,v,.095,head-bottom,.065,metal]);
+    // Illustrative sliding-door track in the existing opening, not another structural occluder.
+    out.push([face-.025,bottom+.014,doorV,.11,.028,doorW,metal]);
     const hand = bedV > doorV ? 1 : -1;
     for (const f of [.12,.24,.36]) out.push([face-.025,(windowSill+windowHead)/2,bedV+hand*f*bedW,
       .19,windowHead-windowSill,.075,metal]);
   }
   if (s.balcony_u0 !== undefined) {
     const du = s.u0-s.balcony_u0, dv = s.v1-s.v0, n = Math.ceil(dv/p.rail);
-    for (let i=0; i<=n; i++) out.push([s.balcony_u0+.12,s.y0+.68,s.v0+.10+(dv-.20)*i/n,.075,.80,.055,metal]);
+    for (let i=0; i<=n; i++) {
+      const z=s.v0+.10+(dv-.20)*i/n;
+      out.push([s.balcony_u0+.12,s.y0+.68,z,.075,.80,.055,metal]);
+      if(i===0||i===n)out.push([s.balcony_u0+.12,s.y0+.29,z,.13,.025,.11,metal]);
+    }
     const coping = du*(family === 'E' ? .74 : family === 'A' ? .55 : .40);
     for (const v of [s.v0+.1,s.v1-.1]) out.push([s.balcony_u0+coping/2,s.y0+1.13,v,coping,.06,.24,p.stone]);
   }

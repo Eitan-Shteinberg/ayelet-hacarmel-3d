@@ -1,16 +1,16 @@
-import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useGLTF } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useAppStore } from '../store/useAppStore';
 import { MediterraneanSea } from './MediterraneanSea';
-import { GlbErrorBoundary } from './GlbErrorBoundary';
+import { GlbAsset } from './GlbErrorBoundary';
 import { useOccluder } from './Occluders';
 import { AERIAL_PIXELS_PER_METRE, detailWindow, groundPresentation, imageryExport, regionalPixelsPerMetre, type BoundsEN } from '../lib/geo';
 import { setTerrainNormals, terrainMaps, terrainSurface } from './terrainMaps';
 import type { SceneMetadata } from '../types';
 import type { SolarPosition3D } from '../lib/solar';
-import { fetchWithRetry } from '../lib/fetchRetry';
+import { fetchBlobWithRetry } from '../lib/fetchRetry';
 
 const BASE = import.meta.env.BASE_URL;
 const DATA = `${BASE}data/`;
@@ -32,20 +32,25 @@ function useExternalTexture(url: string | null, relief = false) {
   useEffect(() => {
     if (!url) return;
     const controller = new AbortController();
+    const local=url.startsWith(DATA);
+    let active=true;
+    const aerialTimeout=local?null:window.setTimeout(()=>controller.abort(new DOMException('Aerial imagery timed out','TimeoutError')),12_000);
     let texture: THREE.Texture | null = null;
     let objectUrl: string | null = null;
     (async () => {
       // Keep remote imagery best-effort; do not repeatedly request a failed Esri tile.
-      const request = url.startsWith(DATA) ? fetchWithRetry : fetch;
-      const response = await request(url, {signal: controller.signal});
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const bytes = await response.blob();
-      if (controller.signal.aborted) return;
+      const bytes = local ? await fetchBlobWithRetry(url, {signal: controller.signal}) :
+        await fetch(url, {signal:controller.signal}).then(response=>{
+          if(!response.ok)throw new Error(`HTTP ${response.status}`);
+          return response.blob();
+        });
+      if (!active) return;
       objectUrl = URL.createObjectURL(bytes);
       const image = new Image();
       image.src = objectUrl;
       await image.decode();
-      if (controller.signal.aborted) return;
+      if (!active) return;
+      if (controller.signal.aborted) throw controller.signal.reason;
       texture = new THREE.Texture(image);
       texture.flipY = false;
       if (relief) texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
@@ -54,14 +59,17 @@ function useExternalTexture(url: string | null, relief = false) {
       texture.needsUpdate = true;
       setResult({ url, texture, failed: false });
     })().catch(error => {
-      if (controller.signal.aborted) return;
+      if (!active) return;
       console.warn(`Terrain texture unavailable: ${url}`, error);
       setResult({ url, texture: null, failed: true });
     }).finally(() => {
+      if(aerialTimeout!==null)clearTimeout(aerialTimeout);
       if (objectUrl) URL.revokeObjectURL(objectUrl);
       objectUrl = null;
     });
     return () => {
+      active=false;
+      if(aerialTimeout!==null)clearTimeout(aerialTimeout);
       controller.abort();
       texture?.dispose();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -166,8 +174,8 @@ function TexturedTerrainMesh({
   );
 }
 
-function RoundaboutsMesh({ clippingPlanes }: { clippingPlanes: THREE.Plane[] }) {
-  const gltf = useGLTF(ROUNDABOUTS);
+function RoundaboutsMesh({url, clippingPlanes }: {url:string; clippingPlanes: THREE.Plane[] }) {
+  const gltf = useGLTF(url);
   const occluder = useOccluder('roundabouts');
   const cloned = useMemo(() => {
     const c = gltf.scene.clone(true);
@@ -217,7 +225,8 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isM
   const setAerialStatus = useAppStore(s => s.setAerialStatus);
   const relief = useExternalTexture(style === 'zoning' ? null : `${BASE}data/textures/terrain-detail-bump.webp`, true)?.texture ?? null;
   const roads = useExternalTexture(needsRoads ? `${BASE}data/roads-overlay.webp` : null);
-  const site = useExternalTexture(aerial ? imageryExport(terrain.site_bounds_local, AERIAL_PIXELS_PER_METRE, maxSize) : null);
+  // Keep the site overview below ~9 MiB RGBA8 before mipmaps on phones.
+  const site = useExternalTexture(aerial ? imageryExport(terrain.site_bounds_local, AERIAL_PIXELS_PER_METRE, isMobile?Math.min(maxSize,2048):maxSize) : null);
   const region = useExternalTexture(aerial ? imageryExport(terrain.regional_bounds_local, regionalPixelsPerMetre(isMobile), maxSize) : null);
   const crestPhoto = useExternalTexture(aerial ? imageryExport(crest.bounds_local, regionalPixelsPerMetre(isMobile)/2, maxSize) : null);
   const tile = useDetailWindow(aerial, terrain.site_bounds_local, terrain.regional_bounds_local);
@@ -233,12 +242,11 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isM
 
   return (
     <>
-      <GlbErrorBoundary glbUrl={siteGlb}>
-        <Suspense fallback={null}>
+      <GlbAsset key={siteGlb} url={siteGlb}>{url=>
           <TexturedTerrainMesh
             name={`site-${terrainMode}`}
             onMounted={onCoreMounted}
-            glbUrl={siteGlb}
+            glbUrl={url}
             baseTex={siteGround?.texture ?? null}
             satelliteTex={site?.texture ?? null}
             needsRoads={needsRoads}
@@ -247,22 +255,16 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isM
             bumpTex={relief}
             clippingPlanes={clippingPlanes}
           />
-        </Suspense>
-      </GlbErrorBoundary>
+      }</GlbAsset>
 
       {loadContext && terrainMode === 'proposed' && (
-        <GlbErrorBoundary glbUrl={ROUNDABOUTS}>
-          <Suspense fallback={null}>
-            <RoundaboutsMesh clippingPlanes={clippingPlanes} />
-          </Suspense>
-        </GlbErrorBoundary>
+        <GlbAsset url={ROUNDABOUTS}>{url=><RoundaboutsMesh url={url} clippingPlanes={clippingPlanes}/>}</GlbAsset>
       )}
 
-      {loadContext && <><GlbErrorBoundary glbUrl={REGIONAL}>
-        <Suspense fallback={null}>
+      {loadContext && <><GlbAsset url={REGIONAL}>{url=>
           <TexturedTerrainMesh
             name="terrain-regional"
-            glbUrl={REGIONAL}
+            glbUrl={url}
             baseTex={regionalGround?.texture ?? null}
             satelliteTex={region?.texture ?? null}
             needsRoads={needsRoads}
@@ -273,22 +275,19 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isM
             bumpTex={relief}
             clippingPlanes={clippingPlanes}
           />
-        </Suspense>
-      </GlbErrorBoundary>
+      }</GlbAsset>
 
-      <GlbErrorBoundary glbUrl={crestGlb}>
-        <Suspense fallback={null}>
+      <GlbAsset url={crestGlb}>{url=>
           <TexturedTerrainMesh
             name="terrain-carmel-crest"
-            glbUrl={crestGlb}
+            glbUrl={url}
             baseTex={crestGround?.texture ?? null}
             satelliteTex={crestPhoto?.texture ?? null}
             needsRoads={false} roadTex={null}
             joinImage={joinImage} joinNatural={joinImage === regionalBaseMap}
             terrain={terrain} bumpTex={relief} clippingPlanes={clippingPlanes}
           />
-        </Suspense>
-      </GlbErrorBoundary></>}
+      }</GlbAsset></>}
     </>
   );
 });

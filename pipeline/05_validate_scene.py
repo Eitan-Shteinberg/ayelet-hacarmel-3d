@@ -56,8 +56,15 @@ def main() -> int:
     errors.extend(deck_errors)
     if not deck_errors:
         summary = meta["apartment_views"]
-        scope = "replayed seven nearshore rays per slot" if mask.is_file() else "WBM absent: checked counts only, no nearshore geometry replay"
-        print(f"Apartment study: {summary['slots']} slots, {summary['gzip_bytes']:,} gzip bytes; {scope}; replayed both solstices.")
+        scope = ("replayed original seven and 49 bearings × 45 offshore distances, plus half-degree sensitivity"
+                 if mask.is_file() else "WBM absent: checked shipped water profiles only, no water geometry replay")
+        print(f"Apartment study v{summary['version']}: {summary['slots']} slots, {summary['gzip_bytes']:,} gzip bytes; "
+              f"{scope}; replayed quarter-hour exposure at both solstices with and without pergola beams.")
+        cases = summary["bearing_sensitivity"].values()
+        deltas = [abs(b-a) for case in cases for a,b in zip(case["one_degree"]["largest_span_deg"],
+                  case["half_degree"]["largest_span_deg"]) if a is not None and b is not None]
+        print(f"  1 vs 0.5 degrees: {len(cases)} representative slots; largest complete horizontal span change "
+              f"{max(deltas):g} degrees." if deltas else "  No complete sensitivity comparison.")
     osm = json.loads((OUT_DATA / "osm-buildings.json").read_text(encoding="utf-8"))
     city = meta["osm_city"]
     binary = (OUT_DATA / "osm-complex.glb").read_bytes()
@@ -407,8 +414,12 @@ def main() -> int:
         errors.append("Missing offline reference photo or license credits")
     reference_bytes = sum(len(gzip.compress(p.read_bytes(), compresslevel=6))
                           for p in reference_dir.rglob("*") if p.is_file())
-    combined_bytes = round(total_gz_kb * 1024) + reference_bytes
-    print(f"  Optional photographic references: {reference_bytes:,} gzip bytes; scene + references: {combined_bytes:,} bytes")
+    other_bytes = sum(len(gzip.compress(p.read_bytes(), compresslevel=6))
+                      for p in OUT_DATA.parent.rglob("*") if p.is_file()
+                      and OUT_DATA not in p.parents and reference_dir not in p.parents)
+    combined_bytes = round(total_gz_kb * 1024) + reference_bytes + other_bytes
+    print(f"  Optional photographic references: {reference_bytes:,} gzip bytes; other public files: {other_bytes:,}; "
+          f"all delivered assets: {combined_bytes:,} bytes")
     if combined_bytes > 5_200_000:
         errors.append(f"Combined scene and reference payload ({combined_bytes:,} gzip bytes) exceeds 5.2 MB target")
 

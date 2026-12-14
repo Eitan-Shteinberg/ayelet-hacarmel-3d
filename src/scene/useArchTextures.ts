@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as THREE from 'three';
+import {versionedAsset} from '../lib/assetRevision';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -20,7 +21,7 @@ function loadTileable(
 ): Promise<THREE.Texture | null> {
   return new Promise((resolve) => {
     loader.load(
-      url,
+      versionedAsset(url),
       (tex) => {
         tex.wrapS = THREE.RepeatWrapping;
         tex.wrapT = THREE.RepeatWrapping;
@@ -31,7 +32,7 @@ function loadTileable(
         resolve(tex);
       },
       undefined,
-      () => resolve(null)
+      error => {console.warn(`Architectural finish unavailable: ${url}`,error);resolve(null);}
     );
   });
 }

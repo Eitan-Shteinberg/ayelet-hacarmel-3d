@@ -8,6 +8,7 @@ import type { CopyViewResult } from '../lib/sceneClock';
 import { LightingPill } from './LightingPill';
 import { CopyViewAction } from './CopyViewAction';
 import './sceneNavigation.css';
+import {useCloseRequest} from '../lib/useCloseRequest';
 
 export function ProjectFocus() {
   const lang=useAppStore(s=>s.lang), selected=useAppStore(s=>s.activeProject), choose=useAppStore(s=>s.setActiveProject);
@@ -43,6 +44,7 @@ export function MobileDock() {
   const hidden=useAppStore(s=>s.chooserOpen || s.cameraPreset.startsWith('balcony'));
   const [views,setViews]=useState(false), viewButton=useRef<HTMLButtonElement>(null), dock=useRef<HTMLElement>(null);
   const closeViews=()=>{setViews(false);viewButton.current?.focus({preventScroll:true});};
+  useCloseRequest(views&&!hidden,closeViews);
   useEffect(()=>{if(hidden)setViews(false);},[hidden]);
   useEffect(()=>{
     if(!views) return;

@@ -26,7 +26,7 @@ const get = useAppStore.getState;
 let camera: PerspectiveCamera, controls: OrbitControls, frame: (s: unknown, dt: number) => void;
 let roots: Map<string, Object3D>, root: Root, host: HTMLElement;
 vi.mock('@react-three/fiber', () => ({
-  useThree: () => ({ camera }), useFrame: (cb: typeof frame) => { frame = cb; },
+  useThree: () => ({ camera,size:{width:426,height:600} }), useFrame: (cb: typeof frame) => { frame = cb; },
 }));
 vi.mock('../scene/Occluders', () => ({ useOccluderRoots: () => roots }));
 vi.mock('@react-three/drei', () => ({
@@ -84,9 +84,10 @@ it('offers a direction-aware Back, real optical stops and a compact mobile summa
   expect(camera.position.toArray()).toEqual(a.balcony_world_3js);
   act(() => get().setSightline({aptId:a.id,clearRays:0,totalRays:7,verdict:'blocked',rays:[],treesChecked:false,
     treesInClearRays:0,nearestBlockerDistM:null,blockerSummary:null,coastDistanceKm:2}));
-  expect(summary.textContent).toContain('0/7'); expect(summary.querySelector('i')?.dataset.verdict).toBe('blocked');
+  expect(summary.textContent).toContain('No estimate'); expect(summary.querySelector('i')?.dataset.verdict).toBe('unavailable');
   act(() => get().setSightline({...get().sightline!,clearRays:5,verdict:'partial'}));
-  expect(summary.getAttribute('aria-label')).toContain('5/7 open to sea');
+  expect(summary.getAttribute('aria-label')).not.toContain('5/7');
+  expect(host.querySelector('.sea-readout')?.closest('details')?.querySelector('summary')?.textContent).toBe('What if? · visible layers');
   act(() => summary.click()); expect(summary.closest('details')?.open).toBe(true);
   act(() => { get().setTerrainMode('existing'); get().setLang('he'); });
   expect(summary.querySelector('i')?.dataset.verdict).toBe('unavailable');
@@ -96,15 +97,47 @@ it('offers a direction-aware Back, real optical stops and a compact mobile summa
   expect(get()).toMatchObject({cameraPreset:'east_to_sea',selectedPlot:a.plot,selectedAptId:a.id,toolsOpen:true});
 });
 
+it('uses supported mobile system Back for the pin manager, deck details and finally the balcony, without adding history', async () => {
+  const watchers = new Set<EventTarget>();
+  vi.stubGlobal('CloseWatcher',class extends EventTarget {
+    constructor(){super(); watchers.add(this);}
+    destroy(){watchers.delete(this);}
+  });
+  const back = () => {
+    expect(watchers.size).toBe(1);
+    const [watcher] = watchers;
+    watchers.delete(watcher);
+    act(() => {watcher.dispatchEvent(new Event('close'));});
+  };
+  const prev = location.href;
+  get().selectPlot(a.plot,a.id); get().selectApt(a.id,true);
+  await act(async () => root.render(h(BalconyHud,{p1961:project,isMobile:true})));
+  const status = host.querySelector<HTMLDetailsElement>('.balcony-mobile-status')!;
+  act(() => status.querySelector('summary')!.click());
+  tap('Manage balcony comparison');
+  back();
+  expect(button('Manage balcony comparison').getAttribute('aria-expanded')).toBe('false');
+  expect(status.open).toBe(true);
+  back();
+  expect(status.open).toBe(false);expect(document.activeElement).toBe(status.querySelector('summary'));
+  expect(get().cameraPreset).toBe('balcony_west');
+  back();
+  expect(get()).toMatchObject({selectedAptId:a.id,toolsOpen:true,toolsTab:'plots'});
+  expect(get().cameraPreset.startsWith('balcony')).toBe(false);
+  expect(watchers.size).toBe(0);
+  expect(location.href).toBe(prev);
+});
+
 it('chooses real floors through the mobile picker and carries the live rolled gaze through browsing and repeated cross-project switches', () => {
   act(() => root.render(h(Fragment, null,
     h(CameraRig, { meta, p1961: project }), h(BalconyHud, { p1961: project, isMobile: true }),
     h(PlotInspectorCard, { p1961, p1960, isMobile: true }), h(PlotPicker, { p1961, p1960, isMobile: true }))));
   tap(`Plot ${a.plot} · 1961`); tap(a.label_en);
-  tap(`Save A: ${a.label_en}`); tap('Balcony View'); tap('Carmel · look east from this balcony');
+  tap(`Save A: ${a.label_en}`); tap('Balcony View'); tap('Turn around · toward the apartment');
   camera.rotation.set(.21, -1.32, .13, 'YXZ');
   controls.target.set(0,0,-.45).applyQuaternion(camera.quaternion).add(camera.position);
   tap('Zoom in'); expect(camera.fov).toBeLessThan(46);
+  const savedFov = camera.fov;
   camera.updateMatrixWorld();
   const original = camera.quaternion.clone();
   act(() => { get().setSunHour(16.375); get().setVisibilityMode('hazy'); });
@@ -122,7 +155,7 @@ it('chooses real floors through the mobile picker and carries the live rolled ga
     expect(get().activeProject).toBe('1961');
     tap(`View B: ${b.label_en}`); tick(); expectPose(live, b.balcony_world_3js);
   }
-  expect(camera.fov).toBe(46); expect(camera.zoom).toBe(1);
+  expect(camera.fov).toBe(savedFov); expect(camera.zoom).toBe(1);
   expect(get()).toMatchObject({ activeProject:'1960', selectedPlot:b.plot, selectedBuildingCode:b.building,
     selectedAptId:b.id, cameraPreset:'balcony_east', sunHour:16.375, visibilityMode:'hazy' });
   expect(button(`View B: ${b.label_en}`).getAttribute('aria-pressed')).toBe('true');

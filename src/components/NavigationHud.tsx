@@ -3,6 +3,7 @@ import { ArrowDown, ArrowDownFromLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpFr
 import { presetForProject, useAppStore } from '../store/useAppStore';
 import type { Language, NavigationAction } from '../types';
 import { isStreetPreset, NAV_BINDINGS, NAV_HOLD_MS } from '../lib/navigation';
+import { MapScale } from './MapScale';
 
 const PAD: ReadonlyArray<[NavigationAction, LucideIcon, string, string]> = [
   ['rotateLeft', RotateCcw, 'Rotate left', 'סיבוב שמאלה'],
@@ -20,7 +21,7 @@ function outsideButton(e: PointerEvent<HTMLButtonElement>) {
   return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
 }
 
-function NavigationPad({ lang, label, showKeys }: { lang: Language; label: string; showKeys: boolean }) {
+function NavigationPad({ lang, label, showKeys, northUp }: { lang: Language; label: string; showKeys: boolean; northUp:boolean }) {
   const presses = useRef(new Map<NavigationAction, { pointer: number; timer: number; held: boolean }>());
   const setHeld = useAppStore(s => s.setNavigationHeld);
   const step = useAppStore(s => s.triggerCameraAction);
@@ -56,7 +57,9 @@ function NavigationPad({ lang, label, showKeys }: { lang: Language; label: strin
     {PAD.map(([action, Icon, en, he]) => {
       const { key } = NAV_BINDINGS[action];
       const title = `${lang === 'he' ? he : en} (${key})`;
-      return <button key={action} type="button" aria-label={title} title={title} aria-keyshortcuts={key}
+      const locked=northUp&&action.startsWith('rotate');
+      return <button key={action} type="button" aria-label={title} title={locked?(lang==='he'?'צפון תמיד למעלה במפה':'North stays up in Top Map'):title}
+        disabled={locked} aria-keyshortcuts={key}
         className={`scene-control relative size-10 touch-none select-none rounded-xl ${action.startsWith('altitude') ? 'border-s border-current/20' : ''}`}
         onContextMenu={e => e.preventDefault()}
         onPointerDown={e => {
@@ -145,12 +148,14 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
   const padOpen = showTravel && openByDevice[device] && !helpOpen && !sheetOpen;
 
   // Hide while first-visit chooser is open, or on mobile while an inspector/tools sheet occupies the lower half
-  if (chooserOpen || provenanceOpen || balcony || sheetOpen) {
+  if (chooserOpen || provenanceOpen || balcony) {
     return null;
   }
+  if(sheetOpen)return map?<MapScale he={he}/>:null;
 
   return (
     <>
+      {map&&<MapScale he={he}/>}
       {/* Compact bottom-end navigation cluster (like Google Earth / Apple Maps) */}
       <div
         className={`navigation-hud fixed z-20 end-3 flex flex-col gap-1.5 ${
@@ -158,7 +163,7 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
         }`}
       >
         {padOpen && <div className={`absolute end-full me-1.5 w-max ${isMobile ? 'bottom-0' : 'bottom-14'}`}>
-          <NavigationPad key={device} lang={lang} label={padLabel} showKeys={!isMobile} />
+          <NavigationPad key={device} lang={lang} label={padLabel} showKeys={!isMobile} northUp={map} />
         </div>}
         <div className="glass-panel rounded-2xl p-1 flex flex-col items-center gap-0.5 shadow-xl">
           {/* Live rotating North compass (click to align North) */}
@@ -285,6 +290,15 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
             'Scroll to zoom toward the pointer. Click a project building to inspect it, or double-click the ground to fly to a spot.')}</p>
           <p>{he?'במרפסת, גררו כדי להביט סביב. גלילה או צביטה משנה את הזום האופטי בלי להזיז את נקודת העמידה.':
             'On a balcony, drag to look around. Scroll or pinch for optical zoom without moving your standing point.'}</p>
+          <div className="flex flex-wrap gap-1">
+            <button type="button" className="scene-control" onClick={()=>{
+              const s=useAppStore.getState();s.setHelpOpen(false);
+              s.setCameraPreset(map?'overview':presetForProject(s.activeProject));
+            }}>{he?'התאמת המבט לבחירה':'Fit selection in view'}</button>
+            <button type="button" className="scene-control" onClick={()=>{
+              const s=useAppStore.getState();s.setHelpOpen(false);s.setCameraPreset('carmel_outlook');
+            }}>{he?'תצפית אווירית לכרמל':'Carmel aerial outlook'}</button>
+          </div>
           {isMobile?<details><summary>{he?'קיצורי מקלדת':'Keyboard shortcuts'}</summary><ShortcutList lang={lang}/></details>:
             <div className="pt-1.5 border-t border-slate-700/60"><strong>{he?'מקלדת':'Keyboard'}</strong><ShortcutList lang={lang}/></div>}
         </div>

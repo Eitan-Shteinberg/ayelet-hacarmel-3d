@@ -1,0 +1,36 @@
+import {Component, useState, type ReactNode} from 'react';
+import {useSceneIssues} from '../lib/sceneIssues';
+import {useAppStore} from '../store/useAppStore';
+
+class CanvasBoundary extends Component<{children:ReactNode;fallback:ReactNode},{failed:boolean}> {
+  state={failed:false};
+  static getDerivedStateFromError(){return {failed:true};}
+  componentDidCatch(error:Error){console.warn('3D view unavailable',error);}
+  render(){return this.state.failed?this.props.fallback:this.props.children;}
+}
+
+export function CanvasRecovery({children}:{children:ReactNode}){
+  const [generation,retry]=useState(0);
+  return <CanvasBoundary key={generation} fallback={<RendererUnavailable retry={()=>retry(n=>n+1)}/>}>{children}</CanvasBoundary>;
+}
+
+export function RendererUnavailable({retry}:{retry:()=>void}){
+  const he=useAppStore(s=>s.lang==='he');
+  return <section className="scene-fallback ux-surface" aria-live="polite">
+    <strong>{he?'התצוגה התלת־ממדית אינה זמינה':'3D view unavailable'}</strong>
+    <p>{he?'אפשר לעיין במגרשים ובחישובי הים והשמש גם בלי תלת־ממד.':'You can still browse the plots and their precomputed water and sun studies.'}</p>
+    <button type="button" onClick={()=>{const s=useAppStore.getState();if(s.cameraPreset.startsWith('balcony'))s.exitBalcony();s.setToolsTab('plots');}}>
+      {he?'עיון במגרשים ללא תלת־ממד':'Browse plots in 2D'}</button>
+    <button type="button" onClick={retry}>{he?'ניסיון נוסף בתלת־ממד':'Retry 3D'}</button>
+  </section>;
+}
+
+export function LayerRecovery(){
+  const layers=useSceneIssues(s=>s.layers),he=useAppStore(s=>s.lang==='he');
+  if(!layers.size)return null;
+  return <aside className="layer-recovery ux-surface" aria-live="polite">
+    <strong>{he?'חסרות שכבות בתצוגה החיה':'Layers missing from the live view'}</strong>
+    <p>{he?'הדירוג המחושב מראש לא השתנה.':'The precomputed ratings have not changed.'}</p>
+    {[...layers].map(([file,retry])=><button type="button" key={file} onClick={retry}>{he?'ניסיון נוסף':'Retry'} · <bdi>{file}</bdi></button>)}
+  </aside>;
+}

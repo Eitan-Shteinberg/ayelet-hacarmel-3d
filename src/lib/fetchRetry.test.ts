@@ -74,3 +74,15 @@ it('does not retry aborted fetches or malformed JSON', async () => {
   expect(fetcher).toHaveBeenCalledTimes(2);
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it('aborts a stalled GET and eventually recovers within the same retry budget',async()=>{
+  const fetcher=vi.fn().mockImplementationOnce((_url,init:RequestInit)=>new Promise((_,reject)=>{
+    init.signal!.addEventListener('abort',()=>reject(init.signal!.reason),{once:true});
+  })).mockResolvedValueOnce(new Response('42'));
+  vi.stubGlobal('fetch',fetcher);
+  const request=fetchJsonWithRetry(url);
+  await vi.advanceTimersByTimeAsync(12_000);
+  expect(fetcher.mock.calls[0][1].signal.aborted).toBe(true);
+  await vi.advanceTimersByTimeAsync(400);
+  await expect(request).resolves.toBe(42);expect(fetcher).toHaveBeenCalledTimes(2);
+});

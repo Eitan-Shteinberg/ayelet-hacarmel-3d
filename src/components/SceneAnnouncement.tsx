@@ -4,6 +4,7 @@ import type { CameraPresetId, Project1961Data } from '../types';
 const views: Record<CameraPresetId, [string,string]> = {
   overview:['Map','מפה'], west_uphill:['Uphill view','מבט במעלה ההר'], east_to_sea:['Sea view','מבט לים'],
   focus_1960:['Project 1960 view','מבט לפרויקט 1960'], focus_1961:['Project 1961 view','מבט לפרויקט 1961'],
+  carmel_outlook:['Carmel aerial outlook, not a balcony','תצפית אווירית לכרמל, לא ממרפסת'],
   street3_eye:['Street 3','רחוב 3'], street5_eye:['Street 5','רחוב 5'], section:['Section','חתך'],
   balcony_west:['West balcony view','מבט מערבה מהמרפסת'], balcony_east:['East-facing view from the balcony','מבט מזרחה מהמרפסת'],
 };

@@ -5,7 +5,7 @@ from math import asin, atan2, cos, degrees, radians, sin, tan
 import numpy as np
 from scipy.spatial import cKDTree
 
-from city_sightline_audit import face_intersections
+from city_sightline_audit import UNIT_BOX, _world, face_intersections
 
 
 SITE_LAT, SITE_LON = 32.7513, 34.9776
@@ -58,10 +58,11 @@ class SolarIndex:
     LEAF = 12
     PACKET = 64
 
-    def __init__(self, triangles):
+    def __init__(self, triangles, owners=None):
         triangles = np.asarray(triangles, dtype=np.float64)
         order = cKDTree(triangles.mean(axis=1), leafsize=self.LEAF).indices
         tri = triangles[order]
+        self.owners = None if owners is None else np.asarray(owners)[order]
         self.a = tri[:, 0].copy()
         self.e1, self.e2 = tri[:, 1] - self.a, tri[:, 2] - self.a
         starts = np.arange(0, len(tri), self.LEAF)
@@ -112,13 +113,49 @@ class SolarIndex:
                                for i in range(0, len(origins), self.PACKET)])
 
 
+def pergola_beams(v):
+    """Local boxes from the renderer's pergolaBeams; cross-language fixture checks all dimensions."""
+    if v["kind"] != "unit_slab" or not v.get("has_pergola") or "balcony_u0" not in v or "balcony_u1" not in v:
+        return []
+    du, dv, vc = v["balcony_u1"]-v["balcony_u0"], v["v1"]-v["v0"], (v["v1"]+v["v0"])/2
+    if du <= .5:
+        return []
+    u, y = v["u0"], v["y1"] if v.get("y1") is not None else v["y0"]+3
+    return [(u-du*.72, y-.1, vc, .14, .16, dv*.86),
+            *((u-du*.36, y-.1, vc+sf*dv, du*.74, .16, .14) for sf in (-.43, .43)),
+            *((u-du*lf, y-.08, vc, .1, .1, dv*.84) for lf in (.16, .34, .52, .68))]
+
+
+def pergola_triangles(groups):
+    world = []
+    for plots in groups.values():
+        for plot in plots:
+            for b in plot["buildings"]:
+                boxes = [UNIT_BOX*np.maximum([w,h,d], .02)+[u,y,-v] for vol in b["volumes"]
+                         for u,y,v,w,h,d in pergola_beams(vol)]
+                if boxes:
+                    cx, cn = b["center_local"]
+                    world.append(_world(np.concatenate(boxes), [cx,0,-cn], b["angle_rad"]))
+    return np.concatenate(world) if world else np.empty((0,3,3))
+
+
+def solar_exposure(index, eyes, samples, beams=None):
+    """Both alternatives cast the same ray from the same eye. A beam can remove light, never add it."""
+    eyes = np.asarray(eyes)
+    baseline = np.zeros((len(eyes), 96), dtype=bool)
+    with_beams = baseline.copy()
+    for q, direction, _ in samples:
+        lit = baseline[:, q] = ~index.blocked(eyes, direction)
+        if beams is not None and lit.any():
+            with_beams[lit, q] = ~beams.blocked(eyes[lit], direction)
+        else:
+            with_beams[:, q] = lit
+    return baseline, with_beams
+
+
+def legacy_solar(exposure):
+    return exposure.sum(axis=1), exposure[:, 24:80:2].astype(np.int32) @ (1 << np.arange(28))
+
+
 def sunlight(index, eyes, samples):
-    """Count lit quarter-hours; a set mask bit is an instant at HH:00/HH:30, not a lit interval."""
-    counts = np.zeros(len(eyes), dtype=np.int32)
-    masks = counts.copy()
-    for _, direction, bit in samples:
-        lit = ~index.blocked(eyes, direction)
-        counts += lit
-        if bit:
-            masks[lit] |= bit
-    return counts, masks
+    return legacy_solar(solar_exposure(index, eyes, samples)[0])

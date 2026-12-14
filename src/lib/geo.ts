@@ -16,6 +16,7 @@ import { MIN_SOLAR_HOUR, MAX_SOLAR_HOUR } from './solar';
 import { decodeCameraPose, encodeCameraPose, type CameraPose } from './cameraPose';
 import { presetPace } from './navigation';
 import type { NearbyFilter } from './nearby';
+import { COMPARISON_LETTERS, type ComparisonSlots } from './balconyComparison';
 
 export const ITM_ORIGIN = { E0: 198193.0, N0: 739794.0, Z0: 0.0 } as const;
 export type BoundsEN = [west: number, south: number, east: number, north: number];
@@ -74,6 +75,8 @@ export interface ShareableUrlState {
   plot?: string | null;
   apt?: string | null;
   building?: string | null;
+  wing?: string;
+  comparisonSlots?: ComparisonSlots;
   view?: CameraPresetId;
   pose?: CameraPose;
   pace?: TravelPace;
@@ -128,6 +131,7 @@ export function resolveActiveProject1961(data: Project1961Data, mode: PlanMode):
 const VALID_VIEWS = new Set<CameraPresetId>([
   'overview',
   'west_uphill',
+  'carmel_outlook',
   'focus_1961',
   'focus_1960',
   'east_to_sea',
@@ -154,6 +158,16 @@ export function decodeUrlState(search: string): ShareableUrlState {
   if (sceneId(apt)) out.apt = apt;
   const building = params.get('building');
   if (sceneId(building)) out.building = building;
+  const wing = params.get('wing');
+  if (wing === 'N' || wing === 'S' || wing === 'C' || wing === 'full') out.wing = wing;
+  for (const letter of COMPARISON_LETTERS) {
+    const values = params.getAll(`slot${letter}`);
+    if (values.length !== 1) continue;
+    const [scenario, plotId, aptId, ...rest] = values[0].split(',');
+    const plan = scenario === 'base' ? 'base_2019' : scenario === 'sheves' ? 'sheves_2026' : null;
+    if (!plan || !VALID_INTERACTIVE_PLOTS.has(plotId) || !sceneId(aptId) || rest.length) continue;
+    (out.comparisonSlots ??= {A:null, B:null})[letter] = {plan,plot:plotId,aptId};
+  }
   const view = params.get('view') as CameraPresetId | null;
   if (view && VALID_VIEWS.has(view)) out.view = view;
   const pose = decodeCameraPose(params.get('pose'));
@@ -209,6 +223,12 @@ export function encodeUrlState(state: ShareableUrlState): string {
   if (state.plot) params.set('plot', state.plot);
   if (sceneId(state.apt)) params.set('apt', state.apt);
   if (sceneId(state.building)) params.set('building', state.building);
+  if (state.wing) params.set('wing',state.wing);
+  for (const letter of COMPARISON_LETTERS) {
+    const pin = state.comparisonSlots?.[letter];
+    if (pin && pin.plan === state.plan && VALID_INTERACTIVE_PLOTS.has(pin.plot) && sceneId(pin.aptId))
+      params.set(`slot${letter}`,`${pin.plan === 'base_2019' ? 'base' : 'sheves'},${pin.plot},${pin.aptId}`);
+  }
   // An absent view means project default on legacy links, not Top Map.
   if (state.view) params.set('view', state.view);
   const pose = state.pose && encodeCameraPose(state.pose);
@@ -228,7 +248,7 @@ export function encodeUrlState(state: ShareableUrlState): string {
   if (state.satelliteOverlay === false) params.set('sat', '0');
   else if (state.satelliteOverlay && state.explicitAerial) params.set('sat','1');
   if (state.nearbyEnabled === false) params.set('nearby','0');
-  if (state.plan === 'base_2019') params.set('plan', 'base');
+  if (state.plan) params.set('plan', state.plan === 'base_2019' ? 'base' : 'sheves');
   if (state.season && state.season !== 'equinox') params.set('season', state.season);
   if (state.visibilityMode === 'hazy') params.set('vis', 'hazy');
   if (state.hour !== undefined && Math.abs(state.hour - 15.5) > 0.00005) {

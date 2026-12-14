@@ -35,7 +35,7 @@ from worldcover import CREDIT, MAP_URL, S2_URL
 from infrastructure import export_infrastructure, PROVENANCE as INFRA_PROVENANCE
 from wayfinding import export_wayfinding
 from approved_nearby import build_approved_nearby
-from apartment_views import build_apartment_views
+from apartment_views import build_apartment_views, PRIVATE_OUT as PRIVATE_DECK_OUT, refresh_delivered_study
 from garage_geometry import fit_garage, outside_box, wall_footprint
 from garage_routes import apartment_neighbors, fixture_mask, plan_masks, ShippedGround
 
@@ -1579,6 +1579,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--private-gba", action="store_true",
                         help="rebuild the full noncommercial research viewer in ignored pipeline/work only")
+    parser.add_argument("--apartment-study-only", action="store_true",
+                        help="rebuild the versioned water/solar study against the already compiled project scene")
     parser.add_argument("--roof-manifest", type=pathlib.Path, help="optional local, rights-cleared photograph and acquisition manifest")
     args = parser.parse_args()
-    sys.exit(main(private_gba=args.private_gba, roof_manifest=args.roof_manifest))
+    if args.apartment_study_only:
+        if args.roof_manifest:
+            parser.error("--roof-manifest requires a full scene build")
+        out = PRIVATE_DECK_OUT if args.private_gba else OUT_DATA
+        info = refresh_delivered_study(out)
+        print(f"Built {info['slots']} apartment profiles, {info['gzip_bytes']:,} gzip bytes.")
+    else:
+        sys.exit(main(private_gba=args.private_gba, roof_manifest=args.roof_manifest))

@@ -200,6 +200,7 @@ describe('URL state serialization', () => {
       lang: 'he',
       project: 'both',
       view: 'focus_1960',
+      plan: 'sheves_2026',
     });
 
     const sanitized = decodeUrlState('?plot=999&view=invalid&hour=42');
@@ -208,14 +209,14 @@ describe('URL state serialization', () => {
     expect(sanitized.hour).toBeUndefined();
   });
 
-  it('canonicalizes both spellings of each scenario without serializing the expanded default', () => {
+  it('canonicalizes both spellings and explicitly shares either scenario', () => {
     for (const alias of ['base', 'base_2019']) {
       expect(encodeUrlState(decodeUrlState(`?plan=${alias}`))).toBe('?plan=base');
     }
     for (const alias of ['sheves', 'sheves_2026']) {
       const state = decodeUrlState(`?plan=${alias}`);
       expect(state.plan).toBe('sheves_2026');
-      expect(encodeUrlState(state)).toBe('');
+      expect(encodeUrlState(state)).toBe('?plan=sheves');
     }
   });
 });
