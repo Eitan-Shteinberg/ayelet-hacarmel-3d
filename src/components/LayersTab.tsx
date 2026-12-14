@@ -171,7 +171,7 @@ export function LayersTab() {
         <p className="text-[10px] text-slate-400 mt-1">{t(lang, 'satelliteNote')}</p>
         {dataSaver && <p className="text-[11px] text-slate-300 mt-1">{t(lang,'aerialDataSaver')}</p>}
         {(visualStyle === 'zoning' || satelliteOverlay) && <p role="status" className="text-[10px] mt-1 text-slate-300">
-          {t(lang, visualStyle === 'zoning' ? 'aerialZoning' : aerialStatus === 'fallback' ? 'aerialFallback' : aerialStatus === 'loading' ? 'aerialLoading'
+          {t(lang, visualStyle === 'zoning' ? 'aerialZoning' : aerialStatus === 'fallback' ? 'aerialFallback' : aerialStatus === 'preview' ? 'aerialPreview' : aerialStatus === 'loading' ? 'aerialLoading'
             : terrainMode === 'proposed' ? 'aerialProposed' : 'aerialExisting')}
         </p>}
       </div>

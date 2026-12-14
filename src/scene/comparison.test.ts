@@ -1,10 +1,11 @@
-import { act, createElement as h, Fragment } from 'react';
-import { createRoot } from 'react-dom/client';
+import { act, createElement as h, Fragment, StrictMode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
+import { Blob as FetchBlob } from 'node:buffer';
 import { resolve } from 'node:path';
-import { Group, Mesh, PlaneGeometry } from 'three';
-import { expect, it, vi } from 'vitest';
+import { Group, Mesh, MeshStandardMaterial, PlaneGeometry, Texture } from 'three';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ContextLayers } from './ContextLayers';
 import { TerrainLayer } from './TerrainLayer';
 import { computeSolarPosition } from '../lib/solar';
@@ -13,11 +14,13 @@ import { usePlanningRecords } from '../lib/approvedNearby';
 import { useAppStore } from '../store/useAppStore';
 import { SeaViewReadout } from '../components/SeaViewReadout';
 import { analyzeSightline } from '../lib/sightline';
+import { imageryExport, regionalPixelsPerMetre, REGIONAL_PREVIEW_PIXELS_PER_METRE } from '../lib/geo';
 
 // Exercise the real layer composition; only the mesh loaders/rendering leaves are stubs.
 const setTerrain = (terrainMode:TerrainMode) => useAppStore.setState({terrainMode});
 const requests: string[] = [];
 const drawn = new Map<string, Group>();
+let maxTextureSize=4096;
 vi.mock('../store/useAppStore', async load => {
   const original = await load<typeof import('../store/useAppStore')>(), store = original.useAppStore;
   // Static-render probes should also observe the test's current site mode rather than the boot snapshot.
@@ -25,7 +28,7 @@ vi.mock('../store/useAppStore', async load => {
   const select = <T>(read:(s:ReturnType<typeof store.getState>)=>T) => useStore(api,read);
   return {...original,useAppStore:Object.assign(select,store)};
 });
-vi.mock('@react-three/fiber', () => ({ useFrame: () => {}, useThree: (read: (s: unknown) => unknown) => read({gl:{capabilities:{maxTextureSize:4096}}}) }));
+vi.mock('@react-three/fiber', () => ({ useFrame: () => {}, useThree: (read: (s: unknown) => unknown) => read({gl:{capabilities:{maxTextureSize}}}) }));
 vi.mock('@react-three/drei', () => ({ useGLTF: (path: string) => {
   const file = path.split('/').pop()!;
   requests.push(file);
@@ -94,13 +97,157 @@ it('gates regional maps, retries bundled albedos and leaves failed Esri tiles on
     setTerrain('proposed'); draw(false);
     expect(urls().some(url=>url.endsWith('ground-proposed.webp'))).toBe(true);
     expect(urls().some(url=>url.includes('regional') || url.startsWith('https:'))).toBe(false);
-    draw(true);
-    expect(urls().filter(url=>url.startsWith('https:') && url.includes('World_Imagery'))).toHaveLength(3);
+    draw(true); await act(async()=>{});
+    expect(urls().filter(url=>url.startsWith('https:') && url.includes('World_Imagery'))).toHaveLength(4);
     await act(async()=>{await vi.advanceTimersByTimeAsync(3100);});
     expect(urls().filter(url=>url.endsWith('ground-proposed.webp'))).toHaveLength(4);
-    expect(urls().filter(url=>url.startsWith('https:'))).toHaveLength(3);
+    expect(urls().filter(url=>url.startsWith('https:'))).toHaveLength(4);
     expect(useAppStore.getState().aerialStatus).toBe('fallback');
   } finally {act(()=>root.unmount()); warn.mockRestore(); vi.useRealTimers(); vi.unstubAllGlobals();}
+});
+
+describe('progressive regional satellite imagery',()=>{
+  const {terrain}:SceneMetadata=JSON.parse(readFileSync(resolve('public','data','scene-metadata.json'),'utf8'));
+  let root:Root, holdRoads:boolean, pauseDecode:string|null, resumeDecode:(()=>void)|null;
+  type Request = {signal:AbortSignal; reply:(status?:number)=>void};
+  let pending:Map<string,Request[]>, blobs:Map<string,Blob>, revoked:string[];
+  const state=useAppStore.getState;
+  beforeEach(()=>{
+    vi.useFakeTimers();vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+    pending=new Map();blobs=new Map();revoked=[];holdRoads=false;pauseDecode=null;resumeDecode=null;drawn.clear();
+    useAppStore.setState({terrainMode:'proposed',visualStyle:'concept',satelliteOverlay:true});
+    vi.stubGlobal('Blob',FetchBlob);
+    vi.spyOn(console,'warn').mockImplementation(()=>{});
+    let serial=0;
+    vi.stubGlobal('URL',class extends URL {
+      static createObjectURL(blob:Blob){const key=`blob:test-${++serial}`;blobs.set(key,blob);return key;}
+      static revokeObjectURL(key:string){blobs.delete(key);revoked.push(key);}
+    });
+    vi.stubGlobal('Image',class {
+      src='';asset='';
+      async decode(){
+        this.asset=await blobs.get(this.src)!.text();
+        if(this.asset===pauseDecode)await new Promise<void>(resolve=>{resumeDecode=resolve;});
+      }
+      removeAttribute(){this.src='';}
+    });
+    vi.stubGlobal('fetch',vi.fn((url:string,init:RequestInit)=>{
+      if(!url.startsWith('https:')&&!(holdRoads&&url.endsWith('roads-overlay.webp')))return Promise.resolve(new Response(url));
+      return new Promise<Response>((res,rej)=>{
+        const signal=init.signal!;
+        signal.addEventListener('abort',()=>rej(signal.reason),{once:true});
+        const calls=pending.get(url)??[];calls.push({signal,reply:(status=200)=>res(new Response(url,{status}))});pending.set(url,calls);
+      });
+    }));
+    root=createRoot(document.createElement('div'));
+  });
+  afterEach(()=>{
+    act(()=>root.unmount());useAppStore.setState(useAppStore.getInitialState());maxTextureSize=4096;
+    vi.useRealTimers();vi.unstubAllGlobals();vi.restoreAllMocks();
+  });
+  const draw=(mobile:boolean,props:Partial<Parameters<typeof TerrainLayer>[0]>={},strict=false)=>act(async()=>{
+    const layer=h(TerrainLayer,{terrain,clippingPlanes:[],solar:computeSolarPosition('equinox',12),isMobile:mobile,...props});
+    root.render(strict?h(StrictMode,null,layer):layer);
+  });
+  const regionUrl=(ppm:number)=>imageryExport(terrain.regional_bounds_local,ppm,maxTextureSize);
+  const preview=()=>regionUrl(REGIONAL_PREVIEW_PIXELS_PER_METRE);
+  const request=(url:string)=>pending.get(url)!.at(-1)!;
+  const finish=(url:string,status=200)=>act(async()=>request(url).reply(status));
+  const finishOther=()=>act(async()=>{for(const [url,calls] of pending)if(url.startsWith('https:')&&!url.includes(new URL(preview()).searchParams.get('bbox')!))calls.at(-1)!.reply();});
+  const material=(file:string)=>(drawn.get(file)!.children[0] as Mesh<PlaneGeometry,MeshStandardMaterial>).material;
+  const regionMap=()=>material('terrain-regional.glb').map!;
+  const asset=(tex:Texture)=>tex.image.asset as string;
+  const uniforms=(file:string)=>{
+    const shader={uniforms:{},vertexShader:'',fragmentShader:''} as Parameters<MeshStandardMaterial['onBeforeCompile']>[0];
+    material(file).onBeforeCompile(shader,{} as Parameters<MeshStandardMaterial['onBeforeCompile']>[1]);
+    return shader.uniforms;
+  };
+
+  it.each([false,true])('shows the aligned preview immediately and upgrades the region and crest join after 25 seconds (mobile=%s)',async mobile=>{
+    await draw(mobile);
+    const full=regionUrl(regionalPixelsPerMetre(mobile));
+    expect(new URL(full).searchParams.get('bbox')).toBe(new URL(preview()).searchParams.get('bbox'));
+    await finish(preview());
+    const first=regionMap(), dispose=vi.spyOn(first,'dispose');
+    expect(asset(first)).toBe(preview());
+    expect(uniforms(terrain.carmel_crest.glb).joinImage.value).toBe(first);
+    expect(uniforms('terrain-regional.glb').showRoad.value).toBe(true);
+    expect(state()).toMatchObject({aerialStatus:'preview',aerialVisible:true});
+    await act(async()=>{await vi.advanceTimersByTimeAsync(25_450);});
+    expect(regionMap()).toBe(first);expect(request(full).signal.aborted).toBe(false);
+    await finishOther();await finish(full);
+    expect(asset(regionMap())).toBe(full);
+    expect(uniforms(terrain.carmel_crest.glb).joinImage.value).toBe(regionMap());
+    expect(state()).toMatchObject({aerialStatus:'ready',aerialVisible:true});
+    expect(dispose).toHaveBeenCalledTimes(1);expect(pending.get(preview())).toHaveLength(1);
+    expect(blobs.size).toBe(0);expect(new Set(revoked).size).toBe(revoked.length);
+  });
+
+  it('keeps preview-only coverage on a full-request timeout and waits for proposed roads before using either image',async()=>{
+    holdRoads=true;await draw(false);
+    const roads=[...pending.keys()].find(url=>url.endsWith('roads-overlay.webp'))!,full=regionUrl(regionalPixelsPerMetre(false));
+    await finish(preview());
+    expect(asset(regionMap())).toMatch(/terrain-regional-proposed\.webp$/);
+    expect(state().aerialVisible).toBe(false);
+    await finish(roads);expect(asset(regionMap())).toBe(preview());
+    expect(state().aerialVisible).toBe(true);
+    await finishOther();
+    await act(async()=>{await vi.advanceTimersByTimeAsync(60_000);});
+    expect(request(full).signal.aborted).toBe(true);
+    expect(asset(regionMap())).toBe(preview());expect(state().aerialStatus).toBe('preview');
+    const dispose=vi.spyOn(regionMap(),'dispose');
+    await act(async()=>state().setSatelliteOverlay(false));
+    expect(asset(regionMap())).toMatch(/terrain-regional-proposed\.webp$/);
+    expect(state().aerialVisible).toBe(false);expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('can recover directly to full quality even if the preview fails',async()=>{
+    await draw(true);await finish(preview(),503);await finishOther();
+    expect(asset(regionMap())).toMatch(/terrain-regional-proposed\.webp$/);
+    await finish(regionUrl(regionalPixelsPerMetre(true)));
+    expect(state().aerialStatus).toBe('ready');expect(asset(regionMap())).toBe(regionUrl(regionalPixelsPerMetre(true)));
+  });
+
+  it('aborts an unfinished preview when full wins, and never reissues or installs it later',async()=>{
+    await draw(false,{},true);const full=regionUrl(regionalPixelsPerMetre(false));
+    expect(pending.get(full)).toHaveLength(1);expect(pending.get(preview())).toHaveLength(1);
+    await finish(full);expect(request(preview()).signal.aborted).toBe(true);
+    await finish(preview());await draw(false,{},true);expect(pending.get(preview())).toHaveLength(1);
+  });
+
+  it('releases a decoding preview when full arrives; a late decode cannot downgrade the material',async()=>{
+    pauseDecode=preview();await draw(false);
+    await finish(preview());expect(resumeDecode).toBeTypeOf('function');expect(blobs.size).toBe(1);
+    const full=regionUrl(regionalPixelsPerMetre(false));await finish(full);
+    expect(asset(regionMap())).toBe(full);expect(blobs.size).toBe(0);
+    await act(async()=>resumeDecode!());expect(asset(regionMap())).toBe(full);
+    expect(new Set(revoked).size).toBe(revoked.length);
+  });
+
+  it('uses the bundled region and does not claim satellite coverage when neither city image loads',async()=>{
+    await draw(false);await finish(preview(),503);await finish(regionUrl(regionalPixelsPerMetre(false)),503);
+    expect(asset(regionMap())).toMatch(/terrain-regional-proposed\.webp$/);
+    expect(uniforms(terrain.carmel_crest.glb).joinImage.value).toBe(regionMap());
+    expect(state()).toMatchObject({aerialStatus:'fallback',aerialVisible:false});
+  });
+
+  it('does not contact Esri outside concept satellite mode and cancels all in-flight requests on opt-out',async()=>{
+    await draw(true,{loadContext:false});await draw(true,{reference:true});
+    await act(async()=>state().setVisualStyle('zoning'));await draw(true);
+    await act(async()=>{state().setSatelliteOverlay(false);state().setVisualStyle('concept');});
+    expect(pending.size).toBe(0);
+    await act(async()=>state().setSatelliteOverlay(true));expect(pending.size).toBe(4);
+    await act(async()=>state().setSatelliteOverlay(false));
+    expect([...pending.values()].every(calls=>calls.length===1&&calls[0].signal.aborted)).toBe(true);
+    expect(state().aerialVisible).toBe(false);expect(asset(regionMap())).toMatch(/terrain-regional-proposed\.webp$/);
+  });
+
+  it('sends one regional request if the GPU cap makes the preview and full export identical',async()=>{
+    maxTextureSize=1024;await draw(true);
+    const full=regionUrl(regionalPixelsPerMetre(true));expect(full).toBe(preview());
+    expect(pending.get(full)).toHaveLength(1);expect(pending.size).toBe(3);
+    await finishOther();await finish(full);expect(state().aerialStatus).toBe('ready');
+  });
 });
 
 it.each(['records','future risk'])('requests and draws the separate annotation geometry only after %s opt-in, outside photo and existing views', async permission => {

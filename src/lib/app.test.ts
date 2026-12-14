@@ -7,6 +7,7 @@ import {
   ITM_ORIGIN,
   imageryExport,
   AERIAL_PIXELS_PER_METRE,
+  REGIONAL_PREVIEW_PIXELS_PER_METRE,
   groundPresentation,
   regionalPixelsPerMetre,
   detailWindow,
@@ -45,6 +46,7 @@ describe('EPSG:2039 <-> Three.js coordinate transforms', () => {
     for (const [bounds, scale, limit, expectedSize] of [
       [site, AERIAL_PIXELS_PER_METRE, 8192, [1930, 3200]],
       [site, AERIAL_PIXELS_PER_METRE, 2048, [1158, 1920]],
+      [region, REGIONAL_PREVIEW_PIXELS_PER_METRE, 4096, [1098, 888]],
       [region, regionalPixelsPerMetre(false), 4096, [2928, 2368]],
       [region, regionalPixelsPerMetre(true), 2048, [2013, 1628]],
     ] as const) {

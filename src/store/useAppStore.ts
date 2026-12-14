@@ -74,7 +74,7 @@ interface AppState {
   planMode: PlanMode;
   satelliteOverlay: boolean;
   aerialPreference: 'auto' | 'on' | 'off';
-  aerialStatus: 'loading' | 'ready' | 'fallback';
+  aerialStatus: 'loading' | 'preview' | 'ready' | 'fallback';
   aerialVisible: boolean;
   setAerialStatus: (status: AppState['aerialStatus'], visible: boolean) => void;
   layers: LayerVisibility;

@@ -21,6 +21,7 @@ import { COMPARISON_LETTERS, type ComparisonSlots } from './balconyComparison';
 export const ITM_ORIGIN = { E0: 198193.0, N0: 739794.0, Z0: 0.0 } as const;
 export type BoundsEN = [west: number, south: number, east: number, north: number];
 export const AERIAL_PIXELS_PER_METRE = 1 / 0.3;
+export const REGIONAL_PREVIEW_PIXELS_PER_METRE = 0.2;
 export const ESRI_WORLD_IMAGERY = 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer';
 export const regionalPixelsPerMetre = (mobile: boolean) => mobile ? 0.36 : 0.54;
 
