@@ -9,7 +9,8 @@ import { BALCONY_LENS, magnifyBalcony } from '../lib/balconyLens';
 import { LightingPill } from './LightingPill';
 import { SeaViewReadout } from './SeaViewReadout';
 import { DeckWaterStudy, FloorUpStudy } from './DeckWaterStudy';
-import { deckGroup, seaClass, useDeckStudy } from '../lib/apartmentViews';
+import { deckGroup, useDeckStudy } from '../lib/apartmentViews';
+import { seaCategory } from '../lib/seaCategory';
 import { inferProjectForPlot } from '../lib/geo';
 import { scenarioName, sevenOpen } from '../lib/deckReading';
 import { useCloseRequest } from '../lib/useCloseRequest';
@@ -57,16 +58,16 @@ function BalconyControls({ plots, plot, apt, west, hintSeen, mobile }: {
   const pair = useBalconySplit(s => s.pair), plan = useAppStore(s => s.planMode);
   const projectId = inferProjectForPlot(apt.plot);
   const view = deckGroup(useDeckStudy().index,projectId,plan)?.get(apt.id);
-  const clear = view ? sevenOpen(view,60) : null;
   const decks = !mobile && pair ? resolveSplit(pair, plan, plots) : null;
   const [managementHost, setManagementHost] = useState<HTMLDivElement | null>(null);
   const [managing, setManaging] = useState(false), [statusOpen,setStatusOpen] = useState(false);
   const statusRef = useRef<HTMLDetailsElement>(null);
   useCloseRequest(mobile && !managing && !statusOpen, () => exitBalcony(apt));
-  useCloseRequest(mobile && !managing && statusOpen, () => {
+  const closeStatus = () => {
     statusRef.current?.querySelector('summary')?.focus({preventScroll:true});
     setStatusOpen(false);
-  });
+  };
+  useCloseRequest(mobile && !managing && statusOpen, closeStatus);
   useLayoutEffect(() => { if (pair && !decks) closeSplit(); }, [pair, decks]);
   useLayoutEffect(() => () => closeSplit(), []);
   const exitRef = useRef<HTMLButtonElement>(null);
@@ -112,8 +113,12 @@ function BalconyControls({ plots, plot, apt, west, hintSeen, mobile }: {
     <bdi dir="ltr">{eye}</bdi> {t(lang, 'aslShort')}</span>;
   const sea = rays && proposed ? <SeaViewReadout lang={lang} result={rays} frame={frame}/> :
     <span className="balcony-rays">{proposed ? copy.noEstimate : t(lang,'seaExisting')}</span>;
-  const ratio = clear === null ? copy.noEstimate : `${clear}/7`;
-  const seaLabel = `${copy.nearshore}: ${ratio}`;
+  const scores = ([60,500] as const).map(distance => {
+    const clear = view ? sevenOpen(view,distance) : null;
+    return {distance, label:`${distance} ${t(lang,'metersShort')}`, ratio:clear===null?null:`${clear}/7`,
+      verdict:clear===null?'unavailable':seaCategory(clear)};
+  });
+  const seaLabel = `${copy.waterPastShore}: ${scores.map(s=>`${s.label}: ${s.ratio??copy.noEstimate}`).join('; ')}`;
   const ExitIcon = !mobile ? X : lang === 'he' ? ArrowRight : ArrowLeft;
   const exitLabel = mobile ? copy.backFromBalcony : t(lang,'exitBalcony');
 
@@ -125,11 +130,14 @@ function BalconyControls({ plots, plot, apt, west, hintSeen, mobile }: {
           <ExitIcon aria-hidden="true" /><span>{mobile ? copy.back : copy.exit}</span>
         </button>
         <details ref={statusRef} open={statusOpen}
-          className={`${mobile ? 'balcony-mobile-status' : 'balcony-desktop-status'} glass-panel`}>
-          <summary aria-label={`${identity} · ${eyeLabel} · ${seaLabel}`} onClick={e=>{e.preventDefault();setStatusOpen(v=>!v);}}>
+          className={`${mobile ? 'balcony-mobile-status' : 'balcony-desktop-status'} glass-panel`}
+          onKeyDown={e=>{if(statusOpen && e.key==='Escape' && !e.defaultPrevented){e.preventDefault();e.stopPropagation();closeStatus();}}}>
+          <summary aria-expanded={statusOpen} aria-label={`${identity} · ${eyeLabel} · ${seaLabel}`} onClick={e=>{e.preventDefault();setStatusOpen(v=>!v);}}>
             <span><bdi dir="ltr">#{projectId}</bdi>{location}<small>{plan === 'base_2019' ? '2019' : '2026'}</small></span>
-            <span className="balcony-sea-summary" title={seaLabel}><i aria-hidden="true" data-verdict={view && clear !== null ? seaClass(view) : 'unavailable'}/>
-              <bdi>{ratio}</bdi>{' · '}<bdi>60 m</bdi></span>
+            <span className="balcony-sea-summary" title={seaLabel}>{scores.map(s=>
+              <span className="balcony-sea-band" key={s.distance} data-water-distance={s.distance}>
+                <i aria-hidden="true" data-verdict={s.verdict}/><span><bdi>{s.label}</bdi>:</span> <bdi dir="ltr">{s.ratio??'—'}</bdi>
+              </span>)}</span>
             <ChevronDown aria-hidden="true"/>
           </summary>
           <div className="balcony-mobile-evidence glass-panel">

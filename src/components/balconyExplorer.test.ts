@@ -91,6 +91,7 @@ describe('balcony & inspector without a scene renderer', () => {
       useAppStore.getState().setSightline({aptId:central.id,clearRays:7,totalRays:7,verdict:'clear',rays:[],treesChecked:false,
         treesInClearRays:0,nearestBlockerDistM:null,blockerSummary:null,coastDistanceKm:2});
     });
+
     expect(chip.textContent).toContain(`${clear}/7`);
     expect(clear).not.toBe(7);
     expect(host.querySelector('.sea-readout')?.closest('details')?.textContent).toContain('What if? · visible layers7/7');
@@ -99,6 +100,29 @@ describe('balcony & inspector without a scene renderer', () => {
     click(button('Carmel outlook · leave balcony for aerial view'));
     expect(useAppStore.getState()).toMatchObject({selectedAptId:'sh-p29-f05-n',cameraPreset:'carmel_outlook'});
     expect(host.querySelector('.balcony-hud')).toBeNull();
+  });
+
+  it.each(['he','en'] as const)('shows both Plot 16 F6 north water scores before opening the mobile evidence and restores focus on Escape (%s)', lang => {
+    const expanded={...p1961,plots:p1961.sheves_scenario!.plots};
+    const index=decodeDeckIndex(JSON.parse(readFileSync(resolve('public','data','apartment-views.json'),'utf8')),[p1961,p1960]);
+    useAppStore.setState({lang,selectedAptId:'sh-p16-f06-n',selectedPlot:'16',selectedBuildingCode:'16',planMode:'sheves_2026',cameraPreset:'balcony_west'});
+    act(()=>root.render(h(DeckStudy.Provider,{value:{index,error:false,retry:vi.fn()}},h(BalconyHud,{p1961:expanded,isMobile:true}))));
+    const status=host.querySelector<HTMLDetailsElement>('.balcony-mobile-status')!,chip=status.querySelector('summary')!;
+    const unit=lang==='he'?'מ׳':'m';
+    const bands=Array.from(chip.querySelectorAll('.balcony-sea-band'));
+    expect(bands.map(b=>b.textContent)).toEqual([`60 ${unit}: 0/7`,`500 ${unit}: 6/7`]);
+    expect(bands.map(b=>b.querySelector('i')?.dataset.verdict)).toEqual(['blocked','clear']);
+    expect(chip.getAttribute('aria-label')).toContain(lang==='he'?'קומה 6 · אגף: צפון':'Floor 6 · Wing: North');
+    expect(chip.getAttribute('aria-expanded')).toBe('false');
+    click(chip);expect(status.open).toBe(true);
+    const carmel=status.querySelector<HTMLButtonElement>('.balcony-mobile-evidence > button')!;
+    carmel.focus();
+    act(()=>carmel.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})));
+    expect(status.open).toBe(false);expect(document.activeElement).toBe(chip);
+    click(host.querySelector<HTMLButtonElement>('.balcony-elevator [aria-keyshortcuts=PageUp]')!);
+    expect(useAppStore.getState().selectedAptId).toBe('sh-p16-f07-n');
+    click(host.querySelector<HTMLButtonElement>('.balcony-optics button')!);
+    expect(useAppStore.getState().balconyFov).toBeLessThan(46);
   });
 
   it('keeps current lighting and explicit floor when entering on desktop, and expires the first-entry hint at 3s', () => {

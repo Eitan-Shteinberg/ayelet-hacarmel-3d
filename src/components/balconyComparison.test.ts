@@ -74,7 +74,8 @@ it('offers a direction-aware Back, real optical stops and a compact mobile summa
   await act(async () => {await vi.dynamicImportSettled();});
   const summary = host.querySelector<HTMLElement>('.balcony-mobile-status summary')!;
   expect(summary.querySelector('.lucide-chevron-down')).not.toBeNull();
-  expect(summary.textContent).toContain('No estimate'); expect(summary.textContent).not.toContain('0/7');
+  expect(summary.getAttribute('aria-label')).toContain('60 m: No estimate; 500 m: No estimate');
+  expect(summary.textContent).not.toContain('0/7');
   expect(button('Back · Exit Balcony View').querySelector('.lucide-arrow-left')).not.toBeNull();
   for (let i=0;i<8;i++) tap('Zoom in');
   expect(button('Zoom in').disabled).toBe(true); expect(camera.fov).toBe(28);
@@ -84,7 +85,7 @@ it('offers a direction-aware Back, real optical stops and a compact mobile summa
   expect(camera.position.toArray()).toEqual(a.balcony_world_3js);
   act(() => get().setSightline({aptId:a.id,clearRays:0,totalRays:7,verdict:'blocked',rays:[],treesChecked:false,
     treesInClearRays:0,nearestBlockerDistM:null,blockerSummary:null,coastDistanceKm:2}));
-  expect(summary.textContent).toContain('No estimate'); expect(summary.querySelector('i')?.dataset.verdict).toBe('unavailable');
+  expect([...summary.querySelectorAll('i')].map(i=>i.dataset.verdict)).toEqual(['unavailable','unavailable']);
   act(() => get().setSightline({...get().sightline!,clearRays:5,verdict:'partial'}));
   expect(summary.getAttribute('aria-label')).not.toContain('5/7');
   expect(host.querySelector('.sea-readout')?.closest('details')?.querySelector('summary')?.textContent).toBe('What if? · visible layers');
