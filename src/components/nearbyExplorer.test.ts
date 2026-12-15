@@ -61,6 +61,27 @@ const byText = (parent: Element, text: string) => {
 };
 const requestCount = () => calls.filter(c => c === 'local-wayfinding.json').length;
 
+it.each([[390,'he'],[1280,'en']] as const)('returns from third-person flight to the exact selected floor, sheet and opener at %i px', async(width,lang)=>{
+  const mobile=width<1024,slot=plot.apartments.find(a=>a.floor===6&&a.wing==='N')!;
+  await mount(width,lang,{selectedPlot:'16',selectedAptId:slot.id,selectedBuildingCode:slot.building,
+    toolsOpen:true,toolsTab:'plots',sheetSnap:'full',sectionEnabled:true,cameraPreset:'overview'});
+  const pane=host.querySelector<HTMLElement>('.explore-panes')!;
+  pane.scrollTop=111;
+  const before=get(),url=location.href;
+  if(mobile)await click(host.querySelector<HTMLButtonElement>('#dock-views')!);
+  await click(byText(host,lang==='he'?'רחפן':'Drone'));
+  await act(async()=>{await vi.dynamicImportSettled();});
+  const flight=host.querySelector<HTMLElement>('.drone-hud')!;
+  expect(flight.getAttribute('role')).toBe('dialog');expect(flight.contains(document.activeElement)).toBe(true);
+  expect(host.querySelector('#explore-panel')?.closest('[hidden]')).not.toBeNull();
+  await click(flight.querySelector<HTMLButtonElement>('[aria-keyshortcuts=Escape]')!);
+  expect(host.querySelector('.drone-hud')).toBeNull();expect(location.href).toBe(url);
+  expect(get()).toMatchObject({selectedPlot:'16',selectedAptId:slot.id,selectedBuildingCode:slot.building,
+    toolsOpen:true,toolsTab:'plots',sheetSnap:'full',sectionEnabled:true,cameraPreset:'overview',cameraSeq:before.cameraSeq});
+  expect(host.querySelector('.explore-panes')).toBe(pane);expect(pane.scrollTop).toBe(111);
+  expect(document.activeElement?.id).toBe(mobile?'dock-views':'enter-drone');
+});
+
 it('keeps the loading screen through 503 → 503 → 200; healthy startup assets are fetched only once', async () => {
   vi.useFakeTimers(); mountImmediately=false;
   const fetcher=vi.mocked(fetch), original=fetcher.getMockImplementation()!;

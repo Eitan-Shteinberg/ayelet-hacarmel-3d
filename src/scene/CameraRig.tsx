@@ -26,6 +26,7 @@ interface CameraRigProps {
   meta: SceneMetadata;
   p1961: Project1961Data;
   paused?: boolean;
+  piloting?: boolean;
   isMobile?: boolean;
 }
 
@@ -66,7 +67,8 @@ function takeStep(s: Steps, axis: keyof Steps, alpha: number) {
   return step;
 }
 
-export function CameraRig({ meta, p1961, paused = false, isMobile = false }: CameraRigProps) {
+export function CameraRig({ meta, p1961, paused:photo = false, piloting=false, isMobile = false }: CameraRigProps) {
+  const paused=photo||piloting;
   const reduced = useReducedMotion();
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const isPaused = useRef(paused);
@@ -127,6 +129,17 @@ export function CameraRig({ meta, p1961, paused = false, isMobile = false }: Cam
   const initialized = useRef(false);
   const keysDown = useRef<Set<string>>(new Set());
   const altitudePresses = useRef(new Map<string, { at: number; direction: 1 | -1 }>());
+  // Park the explorer camera at the displayed pose; the drone renders through a separate camera.
+  // Discard residual orbit damping without jumping to the gesture's future endpoint on return.
+  useLayoutEffect(()=>{
+    if(!piloting)return;
+    animating.current=false;wheel.clear();clearSteps(steps.current);
+    cruisingSpeed.current=0;keysDown.current.clear();altitudePresses.current.clear();
+    const ctrl=controlsRef.current;if(!ctrl)return;
+    const eye=camera.position.clone(),q=camera.quaternion.clone(),target=ctrl.target.clone();
+    flushOrbitDamping(ctrl);
+    camera.position.copy(eye);camera.quaternion.copy(q);ctrl.target.copy(target);camera.updateMatrixWorld();
+  },[piloting,camera,wheel]);
   const lastCompassRef = useRef<number>(0);
   const lastScale=useRef(-Infinity);
 

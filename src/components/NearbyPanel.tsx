@@ -59,7 +59,7 @@ export function NearbyPanel({ state, retry, plot, crest, isMobile }: Props) {
     if (!allowed && open) actions().closeNearby();
     if (!visible) return;
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (event.key !== 'Escape' || event.defaultPrevented || useDrone.getState().active) return;
       const dialog = event.target instanceof Element && event.target.closest('[role="dialog"],dialog');
       if (dialog && dialog.id !== 'nearby-panel') return;
       event.preventDefault(); event.stopImmediatePropagation(); dismiss();
@@ -175,3 +175,4 @@ export function NearbyPanel({ state, retry, plot, crest, isMobile }: Props) {
     </div>
   </section>;
 }
+import {useDrone} from '../store/drone';

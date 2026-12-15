@@ -5,6 +5,8 @@ import { Line, useGLTF } from '@react-three/drei';
 import type { OsmBuildingInstance, PlotBadge, Project1961Data, TreeTuple } from '../types';
 import { showApprovedNearby, useAppStore } from '../store/useAppStore';
 import { GlbAsset,GlbErrorBoundary } from './GlbErrorBoundary';
+import {DEFAULT_LAYERS} from '../lib/geo';
+import {useDrone} from '../store/drone';
 import { useOccluder } from './Occluders';
 import { CityContext } from './CityContext';
 import { ProposedInfrastructure } from './ProposedInfrastructure';
@@ -226,19 +228,20 @@ export function ContextLayers({
   badgeElMapRef,
   clippingPlanes,
 }: ContextLayersProps) {
-  const layers = useAppStore((s) => s.layers);
+  const flying=useDrone(s=>s.active);
+  const layers = useAppStore(s=>flying?DEFAULT_LAYERS:s.layers);
   const approvedNearby = useAppStore(showApprovedNearby);
   const proposed = useAppStore(s => !reference && s.terrainMode === 'proposed');
 
   return (
     <group name="context-layers">
-      {approvedNearby && proposed && !photoStudyOpen && loadContext && <GlbErrorBoundary name="approved-nearby.json">
+      {!flying && approvedNearby && proposed && !photoStudyOpen && loadContext && <GlbErrorBoundary name="approved-nearby.json">
         <Suspense fallback={null}><ApprovedNearbyLayer clippingPlanes={clippingPlanes} /></Suspense>
       </GlbErrorBoundary>}
       {proposed && <group name="proposed-buildout">
         <Project1961Buildings data={p1961} variant="1961" clippingPlanes={clippingPlanes} duskFactor={duskFactor} />
         <Project1961Buildings data={p1960} variant="1960" clippingPlanes={clippingPlanes} duskFactor={duskFactor} />
-        <MapSelection p1960={p1960} p1961={p1961}/>
+        {!flying&&<MapSelection p1960={p1960} p1961={p1961}/>}
         {loadContext && layers.proposedInfrastructure && <GlbErrorBoundary name="proposed-infrastructure.json">
           <Suspense fallback={null}>
             <ProposedInfrastructure altitude={solarAltitude} clippingPlanes={clippingPlanes} />
@@ -261,7 +264,7 @@ export function ContextLayers({
         existing={!proposed}
         clippingPlanes={clippingPlanes}
       /></>}
-      {!reference && <PlotBadgesProjector badges={badges} elMapRef={badgeElMapRef} />}
+      {!reference && !flying && <PlotBadgesProjector badges={badges} elMapRef={badgeElMapRef} />}
     </group>
   );
 }

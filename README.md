@@ -33,6 +33,17 @@ The viewer remembers the last project chosen on this device; an explicit project
 
 Project framing uses the active building bounds and the visible area left by the controls. The 1961 fit contains all eight label centers in the simulated 390 × 844 phone and 1366 × 768 laptop views; overlapping labels may be withheld on smaller screens. **Top Map** is a north-up plan view with a scale. Opening a drawer does not reframe a manual or shared pose. The balcony's **Turn around** looks toward the apartment; the separate **Carmel outlook** is an aerial station, not an east balcony.
 
+**Fly a virtual drone.** Choose **Drone / רחפן** in the laptop view bar or **View → Drone** on a phone. An original quadcopter hovers near the selected plot or project, with a separate camera following behind it. This is manual exploration of the model, not a flight plan or a connection to a real aircraft. The explorer’s own camera, floor selection and sheet stay where you left them.
+
+| Pilot action | Laptop | Phone |
+|---|---|---|
+| Travel forward/back or strafe | WASD or arrow keys; hold Shift to boost | Left thumb pad, relative to the drone’s heading |
+| Turn or change height | Q/E turn; R/F rise or descend | Right pad: sideways to turn, up/down for altitude. Both pads work together. |
+| Aim the view | Drag to turn and adjust chase pitch; no pointer lock | Drag the open view |
+| Stop or return | Release controls to hover; Space brakes, Home returns to launch, Escape exits | Tap Brake, Home or Exit |
+
+Flight instruments show height above modeled terrain/water, speed, heading and distance from takeoff. Help pauses the flight. Reduced motion keeps the rotor blades still and reduces banking. Horizontal speed is capped at 12 m/s (36 m/s with boost); flight stays inside the regional/crest terrain footprint and below a virtual 750 m ASL ceiling. The aircraft and chase camera both need a clear path. Flight waits for its physical layers rather than treating missing geometry as open space. The current existing/proposed surface and scenario still apply; physical scenery is shown during flight even if a layer was hidden for inspection. Collision envelopes are conservative—this is not a survey of wires, interiors or real-world clearances.
+
 On phones, the blue **1961** and amber **1960** project filters sit under the top bar when the sheet is closed. Tapping a project building or its badge opens a short preview, leaving the building in view. Choose **Floors & details** to expand it. Opening Plots, Nearby, Sun or Layers from the bottom dock starts at half height. Drag the sheet header or tap its handle to change its height, or use Close to dismiss. On desktop, open **Sun timeline** from Lighting or Sun & Cut to scrub daylight without leaving the current view.
 
 - **Proposed street furniture**: Illustrative poles on Streets 5 and 3 use warm LED diffusers at dusk. A stone walk and stairs follow the modeled hillside through XPLAN public open-space cell 412, between plot 8 and civic plot 201. Plots 8 and 16 share a residential boundary; no second crossing is drawn there. Toggle these details in Layers; they are not surveyed fixtures or an accessibility design.

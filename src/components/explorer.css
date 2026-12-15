@@ -21,6 +21,14 @@
 .project-legend button {min-inline-size:44px;min-block-size:44px;display:inline-flex;align-items:center;justify-content:center;gap:4px;}
 .project-legend [data-scope="1961"]::before,.project-legend [data-scope="1960"]::before {content:"";width:8px;height:8px;border-radius:50%;background:var(--coast-blue);border:1px solid currentColor;}
 .project-legend [data-scope="1960"]::before {background:var(--coast-amber);}
+.view-drone {display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:44px;}
+.drone-load-message {position:fixed;z-index:60;top:calc(54px + env(safe-area-inset-top));inset-inline-start:8px;max-width:min(360px,92vw);padding:10px;border-radius:10px;}
+.drone-load-message button {min-height:44px;text-decoration:underline;padding-inline:8px;}
+.drone-imagery-credit {position:fixed;z-index:46;top:calc(66px + env(safe-area-inset-top));inset-inline-start:max(10px,env(safe-area-inset-left));pointer-events:none;}
+.drone-imagery-credit a {font-size:10px;}
+@media(max-width:640px){.drone-imagery-credit {top:calc(122px + env(safe-area-inset-top));}}
+.view-popover {max-width:calc(100vw - 8px);}
+.view-popover .segmented {flex-wrap:wrap;justify-content:center;}
 .water-study,.pin-table,.floor-up-study,.deck-difference {display:grid;gap:6px;min-width:0;margin-block:6px;}
 .water-totals {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;}
 .water-totals span {display:grid;text-align:center;border:1px solid var(--coast-border);border-radius:8px;}

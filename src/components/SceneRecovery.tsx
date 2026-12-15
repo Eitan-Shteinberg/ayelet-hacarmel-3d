@@ -1,6 +1,7 @@
-import {Component, useState, type ReactNode} from 'react';
+import {Component, useEffect, useState, type ReactNode} from 'react';
 import {useSceneIssues} from '../lib/sceneIssues';
 import {useAppStore} from '../store/useAppStore';
+import {useDrone} from '../store/drone';
 
 class CanvasBoundary extends Component<{children:ReactNode;fallback:ReactNode},{failed:boolean}> {
   state={failed:false};
@@ -16,6 +17,8 @@ export function CanvasRecovery({children}:{children:ReactNode}){
 
 export function RendererUnavailable({retry}:{retry:()=>void}){
   const he=useAppStore(s=>s.lang==='he');
+  const flying=useDrone(s=>s.active);
+  useEffect(()=>{if(flying)useDrone.getState().fail();},[flying]);
   return <section className="scene-fallback ux-surface" aria-live="polite">
     <strong>{he?'התצוגה התלת־ממדית אינה זמינה':'3D view unavailable'}</strong>
     <p>{he?'אפשר לעיין במגרשים ובחישובי הים והשמש גם בלי תלת־ממד.':'You can still browse the plots and their precomputed water and sun studies.'}</p>

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { ThreeElements, ThreeEvent } from '@react-three/fiber';
 import type { BuildingVolume, Project1961Data, ProjectId } from '../types';
 import { useAppStore } from '../store/useAppStore';
+import {useDrone} from '../store/drone';
 import { sameModeledFloor, useFloorPointer } from '../components/FloorPointerSurface';
 import { useArchTextures, type ArchTextures } from './useArchTextures';
 import { useOccluder } from './Occluders';
@@ -623,6 +624,7 @@ export function Project1961Buildings({
   duskFactor,
 }: Project1961BuildingsProps) {
   const showLayer = useAppStore((s) => (variant === '1960' ? s.layers.p1960 : s.layers.p1961));
+  const flying=useDrone(s=>s.active);
   const textures = useArchTextures();
   const glazing = useMemo(() => {
     const window = new THREE.MeshPhysicalMaterial({
@@ -640,7 +642,7 @@ export function Project1961Buildings({
     glazing.alcove.emissiveIntensity = 0.14 + 0.22 * duskFactor;
   }, [glazing, duskFactor]);
   useEffect(() => () => { glazing.window.dispose(); glazing.alcove.dispose(); }, [glazing]);
-  if (!showLayer) return null;
+  if (!showLayer&&!flying) return null;
 
   return (
     <ProjectBuildingsInner

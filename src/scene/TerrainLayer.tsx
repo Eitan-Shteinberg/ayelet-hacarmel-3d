@@ -11,6 +11,7 @@ import { setTerrainNormals, terrainMaps, terrainSurface } from './terrainMaps';
 import type { SceneMetadata } from '../types';
 import type { SolarPosition3D } from '../lib/solar';
 import { fetchBlobWithRetry } from '../lib/fetchRetry';
+import {useDrone} from '../store/drone';
 
 const BASE = import.meta.env.BASE_URL;
 const DATA = `${BASE}data/`;
@@ -183,6 +184,7 @@ function TexturedTerrainMesh({
       object={clonedScene}
       onDoubleClick={(e: { stopPropagation: () => void; point: THREE.Vector3 }) => {
         e.stopPropagation();
+        if(useDrone.getState().active)return;
         flyToPoint([e.point.x, e.point.y, e.point.z]);
       }}
     />
@@ -249,7 +251,8 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isM
   const preview = useExternalTexture(previewUrl !== regionUrl ? previewUrl : null);
   const regionalPhoto = region?.texture ?? preview?.texture ?? null;
   const crestPhoto = useExternalTexture(aerial ? imageryExport(crest.bounds_local, regionalPixelsPerMetre(isMobile)/2, maxSize) : null);
-  const tile = useDetailWindow(aerial, terrain.site_bounds_local, terrain.regional_bounds_local);
+  const flying=useDrone(s=>s.active);
+  const tile = useDetailWindow(aerial&&!flying, terrain.site_bounds_local, terrain.regional_bounds_local);
   const detail = useExternalTexture(tile ? imageryExport(tile, AERIAL_PIXELS_PER_METRE, maxSize) : null);
   const canShowAerial = aerial && (!needsRoads || !!roads?.texture);
   const regionalBaseMap = regionalGround?.texture ?? null;

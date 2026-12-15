@@ -249,7 +249,7 @@ it.each(['en', 'he'] as const)('offers both unselected street viewpoints and tra
   for (const [index, preset] of ['west_uphill', 'overview', 'street3_eye','street5_eye'].entries()) {
     act(()=>host.querySelector<HTMLButtonElement>('#dock-views')!.click());
     const views=host.querySelectorAll<HTMLButtonElement>('#dock-camera-views nav button');
-    expect(views).toHaveLength(4);
+    expect(views).toHaveLength(5);
     act(() => views[index].click());
     expect(useAppStore.getState().cameraPreset).toBe(preset);
     expect(host.querySelector('#dock-camera-views')).toBeNull();
@@ -267,7 +267,7 @@ it.each(['en', 'he'] as const)('offers both unselected street viewpoints and tra
   expect(useAppStore.getState().selectedPlot).toBe(p1960.plots.at(-1)?.plot);
   act(()=>host.querySelector<HTMLButtonElement>('#dock-views')!.click());
   const views=host.querySelectorAll<HTMLButtonElement>('#dock-camera-views nav button');
-  expect(views).toHaveLength(3);
+  expect(views).toHaveLength(4);
   expect(views[2].getAttribute('aria-label')).toBe(lang==='en'?'Street 3':'רחוב 3');
 });
 

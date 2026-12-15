@@ -154,7 +154,8 @@ export class TerrainElevationIndex {
     this.loadingSiteY = Math.ceil(Math.max(stats.site_z_existing_range[1], stats.site_z_proposed_range[1]) + 0.005);
   }
 
-  private heightIn(x0: number, z0: number, x1: number, z1: number) {
+  /** Maximum surface in an ordered world-XZ rectangle, using conservative ceilings for unloaded tiles. */
+  heightIn(x0: number, z0: number, x1: number, z1: number) {
     const site = this.terrain.site_bounds_local;
     let y = SEA_SURFACE_Y;
     if (intersects(site, x0,z0,x1,z1)) {

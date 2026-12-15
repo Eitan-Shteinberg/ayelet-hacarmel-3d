@@ -27,8 +27,11 @@ import { useConstrainedConnection } from '../lib/devicePreferences';
 import { useBalconySplit } from '../store/balconySplit';
 import type { PhotoReference } from '../lib/photoMatch';
 import { FloorPointerSurface } from '../components/FloorPointerSurface';
+import {useDrone} from '../store/drone';
+import {DroneBoundary} from '../components/DroneBoundary';
 
 const NO_TREES: TreeTuple[] = [];
+const DroneFlight=lazy(()=>import('./DroneFlight').then(m=>({default:m.DroneFlight})));
 const PhotoRenderPass=lazy(()=>import('./PhotoRenderPass').then(m=>({default:m.PhotoRenderPass})));
 const BalconySplitRenderPass=lazy(()=>import('./BalconySplitRenderPass').then(m=>({default:m.BalconySplitRenderPass})));
 
@@ -114,6 +117,7 @@ function SceneContents({
   const sectionEnabled = useAppStore((s) => s.sectionEnabled);
   const sectionZ = useAppStore((s) => s.sectionZ);
   const sectionId = useAppStore((s) => s.sectionId);
+  const flying=useDrone(s=>s.active);
   const slope = meta.sections.find(s => s.id === sectionId)?.north_per_east ?? 0;
   const photo = photoStudy?.photo, air = photoStudy?.air ?? visibility, reference = Boolean(photo);
   const solar = useMemo(() => photo
@@ -122,7 +126,7 @@ function SceneContents({
   const [fogNear, fogFar] = solarFogRange(solar.sunsetFactor, air);
   const direct = THREE.MathUtils.smoothstep(solar.direction[1], 0, 0.012) * solar.sunIntensity;
   const shadowMapSize = isMobile ? 1024 : 2048;
-  const pair=useBalconySplit(s=>!reference&&!isMobile?s.pair:null);
+  const pair=useBalconySplit(s=>!flying&&!reference&&!isMobile?s.pair:null);
   const splitPlots=useMemo(()=>{
     const plots=pair&&combinedProjects.plots.filter(p=>p.plot===pair.A?.plot||p.plot===pair.B?.plot);
     return plots?.length?plots:null;
@@ -161,8 +165,8 @@ function SceneContents({
   }, [clipPlane, slope, sectionZ]);
 
   const clippingPlanes = useMemo(
-    () => (sectionEnabled && !reference ? [clipPlane] : []),
-    [sectionEnabled, clipPlane, reference]
+    () => (sectionEnabled && !reference && !flying ? [clipPlane] : []),
+    [sectionEnabled, clipPlane, reference,flying]
   );
 
   return (
@@ -179,8 +183,8 @@ function SceneContents({
       <primitive object={light} color={solar.sunColor} intensity={direct * 1.15} castShadow={direct > 0} />
 
       <Occluders>
-        <FrontageCutProbe project={combinedProjects} terrain={meta.terrain}/>
-        <TerrainSunProbe meta={meta} project={combinedProjects} />
+        {!flying&&<><FrontageCutProbe project={combinedProjects} terrain={meta.terrain}/>
+        <TerrainSunProbe meta={meta} project={combinedProjects}/></>}
         <TerrainLayer terrain={meta.terrain} clippingPlanes={clippingPlanes} solar={solar} isMobile={isMobile} reference={reference}
           loadContext={loadContext || reference} onCoreMounted={onCoreMounted}/>
         <ContextLayers
@@ -193,15 +197,17 @@ function SceneContents({
           badgeElMapRef={badgeElMapRef}
           clippingPlanes={clippingPlanes}
         />
-        {!reference && <SightlineAnalyzer p1961={combinedProjects} coast={meta.terrain.coastline_local_en} trees={trees} />}
+        {!reference && !flying && <SightlineAnalyzer p1961={combinedProjects} coast={meta.terrain.coastline_local_en} trees={trees} />}
         {pair && <Suspense fallback={null}><BalconySplitRenderPass plots={combinedProjects.plots} coast={meta.terrain.coastline_local_en} trees={trees}/></Suspense>}
-        <CameraRig meta={meta} p1961={combinedProjects} paused={reference} isMobile={isMobile} />
+        <CameraRig meta={meta} p1961={combinedProjects} paused={reference} piloting={flying} isMobile={isMobile} />
+        {flying&&<DroneBoundary><Suspense fallback={null}><DroneFlight meta={meta} project={combinedProjects}
+          trees={trees} isMobile={isMobile}/></Suspense></DroneBoundary>}
         {photoStudy && <Suspense fallback={null}><PhotoRenderPass photo={photoStudy.photo} terrain={meta.terrain} frame={photoStudy.frame} onReady={photoStudy.onReady}/></Suspense>}
-        {!reference && nearby && <NearbyProjector directory={nearby} labelRefs={nearbyLabels} plotBadgeRefs={badgeElMapRef}
+        {!reference && !flying && nearby && <NearbyProjector directory={nearby} labelRefs={nearbyLabels} plotBadgeRefs={badgeElMapRef}
           isMobile={isMobile} terrain={meta.terrain}/>}
       </Occluders>
 
-      <SectionPlaneMarker z3js={sectionZ} slope={slope} visible={sectionEnabled && !reference} />
+      <SectionPlaneMarker z3js={sectionZ} slope={slope} visible={sectionEnabled && !reference && !flying} />
     </>
   );
 }

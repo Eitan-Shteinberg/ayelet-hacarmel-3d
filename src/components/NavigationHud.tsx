@@ -290,6 +290,8 @@ export function NavigationHud({ isMobile }: { isMobile: boolean }) {
             'Scroll to zoom toward the pointer. Click a project building to inspect it, or double-click the ground to fly to a spot.')}</p>
           <p>{he?'במרפסת, גררו כדי להביט סביב. גלילה או צביטה משנה את הזום האופטי בלי להזיז את נקודת העמידה.':
             'On a balcony, drag to look around. Scroll or pinch for optical zoom without moving your standing point.'}</p>
+          <p>{he?'בחרו ״רחפן״ בתצוגות כדי להטיס רחפן וירטואלי במפה. המצלמה עוקבת אחריו מאחור. כפתור היציאה מחזיר למבט הקודם.':
+            'Choose Drone in the view controls to pilot a visible quadcopter with the camera following behind. Exit returns to your previous view.'}</p>
           <div className="flex flex-wrap gap-1">
             <button type="button" className="scene-control" onClick={()=>{
               const s=useAppStore.getState();s.setHelpOpen(false);

@@ -9,6 +9,7 @@ import { LightingPill } from './LightingPill';
 import { CopyViewAction } from './CopyViewAction';
 import './sceneNavigation.css';
 import {useCloseRequest} from '../lib/useCloseRequest';
+import {useDrone} from '../store/drone';
 
 export function ProjectFocus() {
   const lang=useAppStore(s=>s.lang), selected=useAppStore(s=>s.activeProject), choose=useAppStore(s=>s.setActiveProject);
@@ -35,7 +36,15 @@ export function ViewChoices({onSelect,showStreetChoices=false}:{onSelect?:()=>vo
   return <nav className="segmented" aria-label={he?'זוויות צפייה':'Camera views'}>{views.map(([id,short,label,active])=>
     <button key={id} type="button" aria-label={label} title={isStreetPreset(id)&&plot
       ? `${label} · ${he?'מבט מהרחוב לכיוון הבניין, לא דרך גישה':'View toward the building, not an access route'}` : label} aria-pressed={active}
-      onClick={()=>{set(id);onSelect?.();}}>{short}</button>)}</nav>;
+      onClick={()=>{set(id);onSelect?.();}}>{short}</button>)}
+    <button id="enter-drone" type="button" className="view-drone" aria-label={he?'רחפן':'Drone'}
+      title={he?'הטסת רחפן וירטואלי במבט מאחור':'Pilot a virtual drone in third person'}
+      onClick={e=>{const opener=e.currentTarget;onSelect?.();useDrone.getState().enter(opener);}}>
+      <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+        <path d="m6 6 12 12M18 6 6 18"/><rect x="9" y="8.5" width="6" height="7" rx="2" fill="currentColor"/>
+        <circle cx="5" cy="5" r="3.3"/><circle cx="19" cy="5" r="3.3"/><circle cx="5" cy="19" r="3.3"/><circle cx="19" cy="19" r="3.3"/>
+      </svg>{he?'רחפן':'Drone'}</button>
+  </nav>;
 }
 
 export function MobileDock() {

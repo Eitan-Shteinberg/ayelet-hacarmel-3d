@@ -7,6 +7,7 @@ import { LayersTab } from './LayersTab';
 import { MobileSheet } from './MobileSheet';
 import { t } from '../i18n/translations';
 import {useCloseRequest} from '../lib/useCloseRequest';
+import {useDrone} from '../store/drone';
 
 const tabs=['plots','nearby','sun','layers'] as const;
 const AnalysisTab=lazy(()=>import('./AnalysisTab').then(m=>({default:m.AnalysisTab})));
@@ -33,7 +34,8 @@ export function ToolsDrawer({meta,isMobile,onPhotoStudy,plots,nearby}:{meta:Scen
     if(inNearby)get().closeNearby();
     get().setToolsOpen(false);
   }
-  useCloseRequest(isMobile&&open,()=>{
+  const flying=useDrone(s=>s.active);
+  useCloseRequest(isMobile&&open&&!flying,()=>{
     const back=active==='plots'?panes.current?.querySelector<HTMLButtonElement>('.back-results'):null;
     if(back&&!back.closest('[hidden]'))back.click();else collapse();
   });

@@ -5,10 +5,11 @@ import { useAppStore } from '../store/useAppStore';
 import { isSpacePanPress } from '../scene/spacePan';
 import type { BuildingPick } from '../scene/buildingPickOwners';
 import './floorPointer.css';
+import {useDrone} from '../store/drone';
 
 type Point = Pick<MouseEvent, 'clientX' | 'clientY'>;
 const sceneBlocked = (s: ReturnType<typeof useAppStore.getState>) =>
-  s.cameraPreset.startsWith('balcony') || s.chooserOpen || s.provenanceOpen;
+  useDrone.getState().active || s.cameraPreset.startsWith('balcony') || s.chooserOpen || s.provenanceOpen;
 
 class FloorPointer {
   hover: BuildingPick | null = null;
@@ -71,6 +72,7 @@ export function FloorPointerSurface({ children }: { children: ReactNode }) {
   }), []);
   useEffect(() => {
     const hidden = () => { if (document.hidden) input.reset(); };
+    const unsubscribeFlight=useDrone.subscribe((s,prev)=>{if(s.active!==prev.active)input.reset();});
     const unsubscribe = useAppStore.subscribe((s, prev) => {
       if ((sceneBlocked(s) && !sceneBlocked(prev)) || s.planMode !== prev.planMode || s.layers !== prev.layers ||
           s.terrainMode !== prev.terrainMode || s.cameraSeq !== prev.cameraSeq || s.sectionZ !== prev.sectionZ) input.reset();
@@ -87,6 +89,7 @@ export function FloorPointerSurface({ children }: { children: ReactNode }) {
     document.addEventListener('visibilitychange', hidden);
     return () => {
       unsubscribe();
+      unsubscribeFlight();
       window.removeEventListener('pointerdown', input.reset, true);
       window.removeEventListener('pointermove', input.move, true);
       window.removeEventListener('pointerup', input.move, true);

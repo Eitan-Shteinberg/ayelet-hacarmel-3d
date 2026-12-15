@@ -108,6 +108,20 @@ afterEach(() => {
   vi.restoreAllMocks(); vi.unstubAllGlobals();
 });
 
+it('parks the precise free camera for the separate drone renderer and discards held motion before resuming',()=>{
+  key('keydown','KeyW');tick(5);
+  const {position,quaternion}=camera,eye=position.clone(),look=quaternion.clone(),target=controls.target.clone();
+  const original=useAppStore.getState(),lens=camera.fov;
+  const draw=(piloting:boolean)=>act(()=>root.render(createElement(CameraRig,{meta:fixture,p1961:project,piloting})));
+  draw(true);key('keydown','Home');key('keydown','PageUp');key('keydown','KeyE');key('keyup','KeyW');
+  act(()=>{for(let n=0;n<12;n++)frame(null,1/60);});
+  expect(position.distanceTo(eye)).toBeLessThan(1e-9);expect(controls.target.distanceTo(target)).toBeLessThan(1e-9);
+  draw(false);tick(5);
+  expect(position.distanceTo(eye)).toBeLessThan(1e-8);expect(look.angleTo(quaternion)).toBeLessThan(1e-6);
+  expect(camera.fov).toBe(lens);expect(controls.target.distanceTo(target)).toBeLessThan(1e-8);
+  expect(useAppStore.getState()).toMatchObject({cameraPreset:original.cameraPreset,cameraSeq:original.cameraSeq,selectedPlot:original.selectedPlot});
+});
+
 it('guards the final controls update and every rendered frame of flights, zoom and uphill movement', () => {
   const safe = () => {
     expect(camera.position.y).toBeGreaterThanOrEqual(index.cameraFloor(camera.position, controls.target)-1e-8);

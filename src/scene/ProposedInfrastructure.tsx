@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useSceneAsset } from '../lib/useSceneAsset';
+import {useOccluder} from './Occluders';
+import {useDrone} from '../store/drone';
 import { duskEmission, lampGeometries, stoneWalkGeometry, type Infrastructure } from './infrastructureGeometry';
 
 type Props = {altitude: number; clippingPlanes: THREE.Plane[]};
@@ -13,6 +15,8 @@ export function ProposedInfrastructure(props: Props) {
 }
 
 function InfrastructureMeshes({data, altitude, clippingPlanes}: Props & {data: Infrastructure}) {
+  const occluder=useOccluder('proposed-infrastructure');
+  const flying=useDrone(s=>s.active);
   const lamps = useMemo(() => [...data.lamps['501'], ...data.lamps['502']], [data]);
   const [posts, leds] = useMemo(lampGeometries, []);
   const stone = useMemo(() => stoneWalkGeometry(data.walk), [data]);
@@ -32,7 +36,7 @@ function InfrastructureMeshes({data, altitude, clippingPlanes}: Props & {data: I
       batch.computeBoundingSphere();
     }
   }, [lamps]);
-  return <group name="illustrative-proposed-infrastructure">
+  return <group name="illustrative-proposed-infrastructure" ref={flying?occluder:undefined}>
     <instancedMesh ref={post} name="graphite-streetlight-posts" args={[posts, undefined, lamps.length]} receiveShadow>
       <meshStandardMaterial color="#494d50" metalness={.5} roughness={.53} clippingPlanes={clippingPlanes} />
     </instancedMesh>

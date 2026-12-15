@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type {
   OsmBuildingInstance,
@@ -12,6 +12,8 @@ import { t } from './i18n/translations';
 import { ESRI_WORLD_IMAGERY, resolveActiveProject1961 } from './lib/geo';
 import { resolveSharedPin, useSceneClock } from './lib/sceneClock';
 import { SceneCanvas } from './scene/SceneCanvas';
+import {restoreDroneFocus,useDrone} from './store/drone';
+import {DroneBoundary,DroneStarting} from './components/DroneBoundary';
 import { CanvasRecovery, LayerRecovery } from './components/SceneRecovery';
 import { useSceneAsset } from './lib/useSceneAsset';
 import { TopBar, MobileDock } from './components/TopBar';
@@ -33,6 +35,7 @@ import { SceneAnnouncement } from './components/SceneAnnouncement';
 import './components/explorer.css';
 
 const BASE = import.meta.env.BASE_URL;
+const DroneHud=lazy(()=>import('./components/DroneHud').then(m=>({default:m.DroneHud})));
 const NO_BUILDINGS:OsmBuildingInstance[]=[];
 const BalconyHud=lazy(()=>import('./components/BalconyHud').then(m=>({default:m.BalconyHud})));
 const NearbyPanel=lazy(()=>import('./components/NearbyPanel').then(m=>({default:m.NearbyPanel})));
@@ -62,8 +65,14 @@ function useVisited(open:boolean) {
 
 export function App() {
   const isMobile = useIsMobile();
+  const flying=useDrone(s=>s.active),droneUnavailable=useDrone(s=>s.unavailable);
+  const wasFlying=useRef(false);
+  useLayoutEffect(()=>{
+    if(wasFlying.current&&!flying)restoreDroneFocus();
+    wasFlying.current=flying;
+  },[flying]);
   const [studyOpen,setStudyOpen] = useState(false), [photo,setPhoto] = useState<PhotoReference | null>(null);
-  useSceneClock(studyOpen);
+  useSceneClock(studyOpen||flying);
   const lang = useAppStore((s) => s.lang);
   const planMode = useAppStore((s) => s.planMode);
   const linkStatus = useAppStore(s => s.catalogLinkStatus);
@@ -78,7 +87,7 @@ export function App() {
   const [meta, setMeta] = useState<SceneMetadata | null>(null);
   const [p1961, setP1961] = useState<Project1961Data | null>(null);
   const [p1960, setP1960] = useState<Project1961Data | null>(null);
-  const {onCoreMounted,loadContext} = useCoreLoading(Boolean(meta && p1960 && p1961 && linkStatus === 'ready'),studyOpen);
+  const {onCoreMounted,loadContext} = useCoreLoading(Boolean(meta && p1960 && p1961 && linkStatus === 'ready'),studyOpen||flying);
   const deckStudyActive=useAppStore(s=>s.cameraPreset.startsWith('balcony')||!!s.selectedAptId||
     (s.toolsOpen&&(['plots','sun','sections'].includes(s.toolsTab))));
   const deckStudy=useLoadDeckStudy(loadContext&&!studyOpen&&deckStudyActive,p1961,p1960);
@@ -238,8 +247,8 @@ export function App() {
           onCoreMounted={onCoreMounted}
           photoStudy={photo ? {photo,air:photoAir,frame:photoFrame,onReady:setReadyPhoto} : undefined}
         /></CanvasRecovery>
-        <LayerRecovery/>
-        {!studyOpen && aerialVisible && <div className="absolute start-2 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-10">
+        {!flying&&<LayerRecovery/>}
+        {!studyOpen && aerialVisible && <div className={flying?'drone-imagery-credit':'absolute start-2 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-10'}>
           <a href={ESRI_WORLD_IMAGERY} target="_blank" rel="noreferrer" dir="ltr" className="glass-panel px-1.5 rounded text-[10px] text-slate-200">
             © Esri World Imagery · Vantor
           </a>
@@ -247,7 +256,7 @@ export function App() {
       </main>
 
       {/* Crisp Zero-Portal Screen-Space 3D Plot Badges (z-10, never overlaps drawers/modals!) */}
-      <div hidden={studyOpen}>
+      <div hidden={studyOpen||flying}>
       <SceneAnnouncement project={combinedProjects}/>
       <PlotBadgesOverlay badges={activeMeta.plot_badges} elMapRef={badgeElMapRef} />
       {nearby && <NearbyLabelsOverlay directory={nearby} labelRefs={nearbyLabels}/>}
@@ -273,7 +282,13 @@ export function App() {
 
       {/* Data Provenance & Geodetic Accuracy Modal */}
       {provenanceOpen && <Suspense fallback={<span role="status" className="sr-only">{t(lang,'loadingScene')}</span>}><Sources meta={activeMeta}/></Suspense>}
+      {droneUnavailable&&<div className="drone-load-message ux-surface" role="alert">
+        {lang==='he'?'הרחפן לא נטען. אפשר להמשיך בסיור או לנסות שוב דרך תצוגה.':'The drone could not start. Continue exploring or try Drone again from View.'}
+        <button type="button" onClick={()=>useDrone.setState({unavailable:false})}>{lang==='he'?'סגירה':'Dismiss'}</button>
+      </div>}
       </div>
+      {flying&&<DroneBoundary><Suspense fallback={<DroneStarting he={lang==='he'}/>}>
+        <DroneHud isMobile={isMobile}/></Suspense></DroneBoundary>}
       {studyOpen && <Suspense fallback={<div role="status" className="absolute inset-0 z-50 grid place-content-center bg-slate-900 text-white">{t(lang,'loadingScene')}</div>}>
         <PhotoComparison lang={lang} frame={photoFrame} readyId={readyPhoto} onSelect={setPhoto} onClose={closeStudy}
           air={photoAir} setAir={setPhotoAir}/>
