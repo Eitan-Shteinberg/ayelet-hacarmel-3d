@@ -12,12 +12,14 @@ const UP = new Vector3(0,1,0);
 // Reserve a metre for an above/behind lens at the ceiling, even on a portrait screen.
 const MAX_HOVER_Y = FLIGHT_CEILING_ASL_M-ROTOR_CLEARANCE-1;
 const VIEW_Y = -.24; // Normalized screen height: drone centre is 62% down the canvas.
+const LAUNCH_GAZE_DOWN = .18; // About 10° below level: leave the distant skyline in view.
 export type FlightLens = ReturnType<typeof flightLens>;
 
 export function flightLens(aspect: number, mobile: boolean) {
   const fov = clamp(radToDeg(2*Math.atan(Math.tan(degToRad(31))/aspect)),38,74);
   const half = Math.tan(degToRad(fov/2));
-  return { aspect, fov, arm: clamp(1.16/((mobile ? .175 : .165)*2*aspect*half),2.5,16),
+  const widthFraction = mobile ? (aspect<1 ? .235 : .175) : .165;
+  return { aspect, fov, arm: clamp(1.16/(widthFraction*2*aspect*half),2.5,16),
     bias: Math.atan(-VIEW_Y*half) };
 }
 
@@ -68,6 +70,8 @@ export class DroneSimulation {
       for (const extra of BOOM_ANGLES) {
         const preferredRise = length*Math.sin(Math.min(1.30,this.elevation+extra));
         const rise = Math.min(preferredRise,FLIGHT_CEILING_ASL_M-ROTOR_CLEARANCE-p.y-.001);
+        // A constrained boom is a recovery maneuver in flight, not a good opening view.
+        if (spawning && (scale!==1 || extra!==0 || rise<preferredRise)) continue;
         if (rise<=0) continue;
         const back = Math.sqrt(length*length-rise*rise);
         const raw = this.rawEye.set(p.x-s*back,p.y+rise,p.z+c*back);
@@ -95,18 +99,25 @@ export class DroneSimulation {
   launch(world: DroneWorld, plot: Plot1961, mode: TerrainMode, lens: FlightLens) {
     const [fx,,fz] = plot.centroid_3js;
     const fy = Math.max(world.ground.groundY(fx,fz)+3,...(mode==='proposed' ? plot.buildings.map(b => b.roof_peak_asl_m+1) : []));
-    const focus = new Vector3(fx,fy,fz), sky = new Vector3();
+    const focus = new Vector3(fx,fy,fz), sky = new Vector3(), backdrop = new Vector3();
     for (const lift of [0,10,24,48,96,200]) {
       // Start on the uphill side looking across the chosen roofs toward the coast.
       for (const [dx,dz] of [[48,28],[38,-37],[16,47],[-45,24]]) {
         const x = fx+dx, z = fz+dz;
-        const y = Math.max(world.ground.groundY(x,z)+11,fy+5) + lift;
+        const y = Math.max(world.ground.groundY(x,z)+29,fy+23) + lift;
         const p = this.next.set(x,y,z), heading = Math.atan2(-dx,dz);
         if (y>MAX_HOVER_Y) continue;
         sky.set(x,FLIGHT_CEILING_ASL_M-ROTOR_CLEARANCE-.001,z);
         if (world.contact(sky,p) || world.contact(p,focus,.12)) continue;
-        this.elevation = clamp(Math.atan2(y-fy,Math.hypot(dx,dz))+lens.bias,.32,.72);
+        this.elevation = LAUNCH_GAZE_DOWN+lens.bias;
         if (!this.chase(world,p,heading,lens,1,true)) continue;
+        // Clear the view *past* the aircraft as well as the tube behind it. A safe
+        // rotor position alone can leave a nearby wall filling the middle of the frame.
+        const s=Math.sin(heading), c=Math.cos(heading);
+        if ([-7,0,7].some(side=>{
+          backdrop.set(x+40*s+side*c,y-40*Math.tan(this.elevation),z-40*c+side*s);
+          return !!world.contact(p,backdrop,ROTOR_CLEARANCE);
+        })) continue;
         this.position.copy(p); this.home.copy(p); this.eye.copy(this.nextEye);
         this.heading = heading; this.brake(); this.lastLens = lens;
         return true;

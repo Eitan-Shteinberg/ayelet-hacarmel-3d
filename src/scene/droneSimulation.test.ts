@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { DroneAxes } from '../store/drone';
 import type { Plot1961, SceneMetadata } from '../types';
 import { DroneSimulation, flightLens } from './droneSimulation';
+import { makeDroneModel } from './DroneModel';
 import { DroneSolids, DroneWorld, FLIGHT_CEILING_ASL_M, ROTOR_CLEARANCE } from './droneWorld';
 
 const chart = {regional_bounds_local:[-1000,-1000,1000,1000],carmel_crest:{bounds_local:[1000,-600,2300,600]}} as SceneMetadata['terrain'];
@@ -66,11 +67,11 @@ describe('metre-scale hover and chase',() => {
     fly(sim,w,{},2); expect(sim.position).toEqual(still); expect(sim.eye).toEqual(eye); expect(sim.roll).toBe(0);
     expect(sim.launch(w,plot,'existing',lens)).toBe(true);
     expect(sim.position).toEqual(home); expect(sim.eye).toEqual(originalEye);
-    expect(sim.telemetry(w,'flying')).toMatchObject({height:11,speed:0,distance:0});
+    expect(sim.telemetry(w,'flying')).toMatchObject({height:29,speed:0,distance:0});
   });
 
   it('keeps four separated rotor hubs in the lower middle of phone and desktop frames without horizon roll',() => {
-    for (const [aspect,mobile] of [[390/844,true],[16/9,false],[21/9,false]] as const) {
+    for (const [aspect,mobile] of [[320/640,true],[360/740,true],[390/844,true],[844/390,true],[16/9,false],[21/9,false]] as const) {
       const w=world(), l=flightLens(aspect,mobile), sim=launch(w,l), cam=new PerspectiveCamera();
       sim.frame(cam,l);
       const p=sim.position.clone().project(cam);
@@ -81,7 +82,29 @@ describe('metre-scale hover and chase',() => {
         .applyAxisAngle(new Vector3(0,1,0),-sim.heading).add(sim.position).project(cam);
       const tips=[-.57,.57].flatMap(x=>[-.32,.32].map(z=>modelCoordinates(x,z)));
       const width=(Math.max(...tips.map(v=>v.x))-Math.min(...tips.map(v=>v.x)))/2;
-      expect(width).toBeGreaterThan(.13); expect(width).toBeLessThan(.22);
+      if (mobile&&aspect<1) {
+        // The rotor tips do not all point sideways at once. Measure the actual
+        // blades over one half-turn instead of treating their swept boxes as solid.
+        const model=makeDroneModel();
+        try {
+          model.root.position.copy(sim.position);model.root.rotation.y=-sim.heading;model.root.updateMatrixWorld(true);
+          const props=model.root.getObjectByName('Four propellers') as InstancedMesh;
+          const attr=props.geometry.getAttribute('position'),matrix=new Matrix4(),v=new Vector3();
+          let sum=0;
+          for(let phase=0;phase<12;phase++){
+            model.spin(phase*Math.PI/12);let left=Infinity,right=-Infinity;
+            for(let i=0;i<props.count;i++){
+              props.getMatrixAt(i,matrix);matrix.premultiply(props.matrixWorld);
+              for(let j=0;j<attr.count;j++){
+                const x=v.fromBufferAttribute(attr,j).applyMatrix4(matrix).project(cam).x;
+                left=Math.min(left,x);right=Math.max(right,x);
+              }
+            }
+            sum+=(right-left)/2;
+          }
+          expect(sum/12).toBeGreaterThanOrEqual(.22);expect(sum/12).toBeLessThanOrEqual(.24);
+        } finally {model.dispose();}
+      } else {expect(width).toBeGreaterThan(.13);expect(width).toBeLessThan(.22);}
       const hubs=[-.40,.40].flatMap(x=>[-.32,.32].map(z=>modelCoordinates(x,z)));
       const minGap=Math.min(...hubs.flatMap((a,i)=>hubs.slice(i+1).map(b=>Math.hypot((a.x-b.x)*aspect,a.y-b.y))));
       expect(minGap).toBeGreaterThan(.009);

@@ -139,6 +139,19 @@
 @media (min-width: 641px) and (max-width: 950px) {
   .drone-telemetry > div { padding-inline: 6px; }
 }
+@media (max-width: 380px) {
+  .drone-deck {
+    display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) auto auto;
+    row-gap: 6px; padding: 0 var(--edge-right) var(--edge-bottom) var(--edge-left);
+  }
+  .drone-pads, .drone-tools { position: relative; inset: auto; width: auto; transform: none; }
+  .drone-pads { grid-row: 2; }
+  .drone-tools { grid-row: 3; grid-template-columns: minmax(0,1fr); }
+  .drone-actions { display: grid; width: 100%; grid-template-columns: repeat(4,minmax(44px,1fr)); }
+  .drone-actions button { flex-direction: column; gap: 1px; padding: 2px; line-height: 1.15; }
+  .drone-telemetry > div { padding-inline: 3px; }
+  .drone-telemetry dt { white-space: normal; line-height: 1.15; }
+}
 @media (max-height: 460px) {
   .drone-hud { --edge-top: max(6px, env(safe-area-inset-top)); --edge-bottom: max(6px, env(safe-area-inset-bottom)); }
   .drone-stick { width: 88px; }

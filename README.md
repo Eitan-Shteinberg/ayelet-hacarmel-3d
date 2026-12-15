@@ -33,7 +33,7 @@ The viewer remembers the last project chosen on this device; an explicit project
 
 Project framing uses the active building bounds and the visible area left by the controls. The 1961 fit contains all eight label centers in the simulated 390 × 844 phone and 1366 × 768 laptop views; overlapping labels may be withheld on smaller screens. **Top Map** is a north-up plan view with a scale. Opening a drawer does not reframe a manual or shared pose. The balcony's **Turn around** looks toward the apartment; the separate **Carmel outlook** is an aerial station, not an east balcony.
 
-**Fly a virtual drone.** Choose **Drone / רחפן** in the laptop view bar or **View → Drone** on a phone. An original quadcopter hovers near the selected plot or project, with a separate camera following behind it. This is manual exploration of the model, not a flight plan or a connection to a real aircraft. The explorer’s own camera, floor selection and sheet stay where you left them.
+**Fly a virtual drone.** Choose **Drone / רחפן** in the laptop view bar or **View → Drone** on a phone. The quadcopter launches above the selected area with a clear view past its rotors. The camera looks across the roofs rather than down at the plot, and follows a little closer on portrait phones. This is manual exploration of the model, not a flight plan or a connection to a real aircraft. The explorer’s own camera, floor selection and sheet stay where you left them.
 
 | Pilot action | Laptop | Phone |
 |---|---|---|
