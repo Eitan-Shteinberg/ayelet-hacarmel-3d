@@ -7,6 +7,7 @@ export type DroneTelemetry = {status:'loading'|'flying'|'limited'|'blocked'} &
   ({height:number; speed:number; heading:number; distance:number} | typeof NO_DRONE_FIX);
 interface DroneSession {
   active:boolean; paused:boolean; unavailable:boolean;
+  speedMultiplier:number; adjustSpeed:(direction:1|-1)=>void; resetSpeed:()=>void;
   axes:DroneAxes; homeSeq:number; brakeSeq:number; telemetry:DroneTelemetry;
   enter:(opener?:HTMLElement|null)=>void; exit:()=>void; fail:()=>void;
   setInput:(source:DroneSource,input:Partial<DroneAxes>)=>void;
@@ -25,14 +26,19 @@ export const useDrone=create<DroneSession>((set,get)=>{
   let yaw=0,pitch=0;
   function reset(){inputs.clear();yaw=pitch=0;return neutral;}
   return {
-    active:false,paused:false,unavailable:false,axes:neutral,homeSeq:0,brakeSeq:0,telemetry:waiting,
+    active:false,paused:false,unavailable:false,axes:neutral,homeSeq:0,brakeSeq:0,telemetry:waiting,speedMultiplier:1,
+    adjustSpeed:direction=>set(s=>{
+      const next=direction===1?s.speedMultiplier*2:Math.max(1,s.speedMultiplier/2);
+      return Number.isFinite(next)&&next!==s.speedMultiplier?{speedMultiplier:next}:s;
+    }),
+    resetSpeed:()=>set({speedMultiplier:1}),
     enter:opener=>{
       if(get().active)return;
       returnFocus=opener??null;
-      set({active:true,paused:false,unavailable:false,telemetry:waiting,axes:reset(),homeSeq:0,brakeSeq:0});
+      set({active:true,paused:false,unavailable:false,telemetry:waiting,axes:reset(),homeSeq:0,brakeSeq:0,speedMultiplier:1});
     },
-    exit:()=>set({active:false,paused:false,axes:reset(),telemetry:waiting}),
-    fail:()=>set({active:false,paused:false,unavailable:true,axes:reset(),telemetry:waiting}),
+    exit:()=>set({active:false,paused:false,axes:reset(),telemetry:waiting,speedMultiplier:1}),
+    fail:()=>set({active:false,paused:false,unavailable:true,axes:reset(),telemetry:waiting,speedMultiplier:1}),
     setInput:(source,input)=>{
       if(!get().active||get().paused)return;
       inputs.set(source,input);

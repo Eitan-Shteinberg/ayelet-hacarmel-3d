@@ -38,9 +38,9 @@ it('draws once with the untouched explorer camera while waiting, isolates the fl
     expect(flight).not.toBe(normal); expect(ship.visible).toBe(true);
     for (let i=0;i<20;i++) draw();
     expect(ship.position).toEqual(home); // Loading-time input did not leak into flight.
-    get().setInput('keys',{forward:1}); sample.mockClear();
+    get().adjustSpeed(1);get().adjustSpeed(1);get().setInput('keys',{forward:1});sample.mockClear();
     for (let i=0;i<60;i++) draw();
-    expect(ship.position.distanceTo(home)).toBeGreaterThan(7);
+    expect(ship.position.distanceTo(home)).toBeGreaterThan(36);expect(get().telemetry.speed).toBeGreaterThan(36);
     expect(sample.mock.calls.length).toBeGreaterThan(2); expect(sample.mock.calls.length).toBeLessThanOrEqual(5);
     get().brake(); const stopped=ship.position.clone(); draw(); draw(); expect(ship.position).toEqual(stopped);
     roots=new Map(roots).set('unrelated-annotation',new Group()); draw();

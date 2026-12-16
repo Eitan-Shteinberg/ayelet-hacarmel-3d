@@ -60,11 +60,11 @@ function exerciseChapters(world:NonNullable<ReturnType<typeof buildDroneWorld>>,
     expect(ray.intersectObjects([...registered.values()],true),`${variant}: ridge to ${offshore} m offshore`).toHaveLength(0);
     expect(world.passage(cam.position,point.addScaledVector(ray.ray.direction,-4),.025),'including city and tree envelopes').toBeNull();
   }
-  const follow=(dest:string)=>{
+  const follow=(dest:string,speedMultiplier=1)=>{
     let frames=0, closestInward=1;
     while ((guide.mode==='tour'||guide.mode==='orbit') && frames++<1800) {
       const before=guide.sim.position.clone(),eye=guide.sim.eye.clone(),orbit=guide.mode==='orbit';
-      guide.advance(world,lens,axes,look,.1,false);
+      guide.advance(world,lens,axes,look,.1,false,speedMultiplier);
       if(world.contact(before,guide.sim.position) || world.contact(eye,guide.sim.eye,.28) ||
         !world.boomClear(before,eye,guide.sim.position,guide.sim.eye))throw new Error(`Obstructed displayed chord: ${variant} ${dest} frame ${frames}`);
       if(orbit) {
@@ -90,6 +90,10 @@ function exerciseChapters(world:NonNullable<ReturnType<typeof buildDroneWorld>>,
       expect(world.passage(cam.position,new THREE.Vector3(18.1,100.36,117.6),.1),'roundabout sightline').toBeNull();
     }
     if(s.id==='terraces'){guide.command(world,lens,{kind:'orbit'});follow(s.id);}
+  }
+  guide.command(world,lens,{kind:'stop',stop:'ridge'});
+  for(const s of SCENIC_STOPS.slice(1)){
+    guide.command(world,lens,{kind:'resume',stop:s.id});follow(s.id,2**1023);
   }
   guide.command(world,lens,{kind:'stop',stop:'ridge'});guide.command(world,lens,{kind:'resume',stop:'terraces'});
   for(let i=0;i<80;i++)guide.advance(world,lens,axes,look,.1,false);
@@ -281,9 +285,12 @@ it('launches the real mounted airframe for Plot 16 and both project scopes with 
         act(()=>state.advance(now+=.1));const aircraft=scene.getObjectByName('virtual-flight-airframe')!,before=aircraft.position.clone();
         visibility.hidden=true;visibility.dispatchEvent(new Event('visibilitychange'));
         visibility.hidden=false;visibility.dispatchEvent(new Event('visibilitychange')); // No background frame at all.
-        act(()=>state.advance(now+=8));expect(useDrone.getState().paused).toBe(true);
+        act(()=>state.advance(now+=8));expect(useDrone.getState().paused).toBe(false);
         expect(useFlightGuide.getState().mode).toBe('still');expect(aircraft.position).toEqual(before);
-        useDrone.getState().setPaused(false);
+        expect(useFlightGuide.getState().next).toBe('city');
+        useDrone.getState().setInput('move',{lift:1});act(()=>state.advance(now+=.1));
+        expect(aircraft.position.y).toBeGreaterThan(before.y);expect(useFlightGuide.getState().mode).toBe('manual');
+        useDrone.getState().brake();
       }
       useFlightGuide.getState().send({kind:'stop',stop:'sea'});act(()=>state.advance(now+=.25));
       sharedSea=useFlightGuide.getState().fix;expect(sharedSea).not.toBeNull();

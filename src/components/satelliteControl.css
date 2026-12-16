@@ -1,0 +1,24 @@
+.satellite-control {position:relative;display:inline-flex;flex:none;pointer-events:auto;}
+.satellite-control:has(.satellite-popover) {z-index:5;}
+.satellite-control .satellite-trigger, .satellite-actions button {
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:44px;min-width:44px;padding:4px 8px;
+  border:1px solid var(--coast-border-strong);border-radius:8px;background:var(--coast-panel);color:var(--coast-text);
+  font:600 .78rem/1.15 "Segoe UI",Arial,sans-serif;cursor:pointer;
+}
+.satellite-trigger svg {flex:none;color:var(--coast-sky);}
+.satellite-trigger-copy {display:grid;gap:1px;text-align:start;}
+.satellite-trigger-copy small {display:flex;align-items:center;gap:3px;font-size:.68rem;color:var(--coast-muted);}
+.satellite-trigger .satellite-trigger-copy small svg {width:11px;height:11px;color:var(--coast-amber);}
+.satellite-control[data-satellite-state=off] .satellite-trigger > svg {color:var(--coast-muted);}
+.satellite-control[data-satellite-state=fallback] .satellite-trigger > svg {color:var(--coast-amber);}
+.satellite-control :focus-visible, .satellite-settings :focus-visible {outline:2px solid var(--coast-sky);outline-offset:-3px;}
+.satellite-popover, .satellite-settings {
+  display:grid;gap:8px;padding:12px;background:var(--coast-base);color:var(--coast-text);
+  border:1px solid var(--coast-border-strong);border-radius:10px;font:400 .82rem/1.4 "Segoe UI",Arial,sans-serif;
+  text-align:start;white-space:normal;
+}
+.satellite-popover {position:fixed;z-index:12;width:min(17rem,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;box-shadow:var(--coast-shadow);}
+.satellite-popover .satellite-title, .satellite-settings .satellite-title {font-weight:700;}
+.satellite-popover small, .satellite-settings small {color:var(--coast-muted);font-size:.72rem;}
+.satellite-actions {display:flex;align-items:center;flex-wrap:wrap;gap:6px;}
+.satellite-actions button:disabled {opacity:.65;cursor:default;}

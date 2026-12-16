@@ -113,17 +113,23 @@ it('restores a checked shared still while paused, preserves the saved target/len
   g().send({kind:'stop',stop:'terraces'});f.draw();expect(g().fix?.position).toEqual(SCENIC_STOPS[1].point);
 });
 
-it('maps the fast selection and keyboard boost to identical horizontal and vertical speeds',()=>{
+it('scales pad and keyboard travel independently of Shift, including one-thumb forward/turn',()=>{
   const f=fixture();
-  const run=(fast:boolean,boost:boolean)=>{
-    g().begin({kind:'stop',stop:'terraces'});d().enter();f.draw();useFlightGuide.setState({fast});
+  const run=(doublings:number,boost:boolean)=>{
+    g().begin({kind:'stop',stop:'terraces'});d().enter();f.draw();
+    for(let i=0;i<doublings;i++)d().adjustSpeed(1);
     const start=f.ship.position.clone();
-    d().setInput(boost?'keys':'move',{forward:.8,lift:.4,boost});
+    d().setInput(boost?'keys':'move',{forward:.8,lift:.4,turn:.3,boost});
     for(let i=0;i<20;i++)f.draw(.05);
-    const displacement=f.ship.position.clone().sub(start);g().close();d().exit();return displacement;
+    const displacement=f.ship.position.clone().sub(start),speed=d().telemetry.speed!,heading=f.ship.rotation.y;
+    g().close();d().exit();return {displacement,speed,heading};
   };
-  const slow=run(false,false),fast=run(true,false);
-  expect(run(false,true)).toEqual(fast);expect(fast.length()).toBeGreaterThan(slow.length()*2);
+  for(const boost of [false,true]) {
+    const slow=run(0,boost),fast=run(3,boost);
+    expect(fast.speed).toBeGreaterThan(36);expect(fast.heading).toBe(slow.heading);
+    expect(fast.displacement.distanceTo(slow.displacement.multiplyScalar(8))).toBeLessThan(1e-8);
+  }
+  expect(run(2,true).speed).toBeGreaterThan(run(2,false).speed*2);
 });
 
 it('retains the opening postcard when interrupted waiting for geometry, and publishes changed readings only at HUD rate',()=>{
@@ -155,4 +161,42 @@ it('refuses a thin obstacle halfway along a chapter or step, a boom-only obstruc
   w.solids.addRoot(box(4,41,3.5,.1,.4,.1));
   expect([w.contact(a,b),w.contact(eye,end),w.contact(a,eye),w.contact(b,end)]).toEqual([null,null,null,null]);
   expect(w.boomClear(a,eye,b,end)).toBe(false);
+});
+
+it('scales horizontal and lift taps, not heading taps, and advances an oversize tap only to a checked pose',()=>{
+  const f=fixture();f.begin({kind:'stop',stop:'city'});const from=f.ship.position.clone();
+  d().adjustSpeed(1);d().adjustSpeed(1);
+  g().send({kind:'step',axis:'forward',sign:1});f.draw();expect(from.distanceTo(f.ship.position)).toBeCloseTo(24);
+  g().send({kind:'step',axis:'lift',sign:1});f.draw();expect(f.ship.position.y-from.y).toBe(16);
+  const heading=f.ship.rotation.y;g().send({kind:'step',axis:'turn',sign:-1});f.draw();expect(f.ship.rotation.y-heading).toBeCloseTo(Math.PI/12);
+  const w=makeWorld(),p=new ScenicGuide();p.command(w,lens,{kind:'stop',stop:'city'});
+  const eye=p.sim.eye.clone(),start=p.sim.position.clone();
+  w.solids.addRoot(box(start.x-420,start.y,start.z,.05,30,20));
+  p.command(w,lens,{kind:'step',axis:'forward',sign:1},2**1023);
+  expect(start.x-p.sim.position.x).toBeGreaterThan(415);expect(start.x-p.sim.position.x).toBeLessThan(420);
+  expect(p).toMatchObject({mode:'still',reason:'obstacle',stop:null});
+  expect(w.boomClear(start,eye,p.sim.position,p.sim.eye)).toBe(true);
+});
+
+it('multiplies chapter cruise, never cuts a corner, and slows to the exact checked still at extreme speed',()=>{
+  const w=makeWorld(),axes={forward:0,right:0,lift:0,turn:0,boost:false},look={yaw:0,pitch:0};
+  function start() {
+    const p=new ScenicGuide();p.command(w,lens,{kind:'stop',stop:'city'});p.command(w,lens,{kind:'resume',stop:'sea'});return p;
+  }
+  const speeds=[1,4].map(rate=>{
+    const p=start(),from=p.sim.position.clone();p.advance(w,lens,axes,look,.1,false,rate);return from.distanceTo(p.sim.position);
+  });
+  expect(speeds[1]).toBeCloseTo(speeds[0]*4,8);
+  const p=start(),speedsOnApproach:number[]=[];
+  p.advance(w,lens,axes,look,.1,false,2**1023);
+  expect(p.sim.position.toArray()).toEqual([-2380,122,-40]); // First turn, not the far end of the chapter.
+  for(let i=0;i<60 && p.mode==='tour';i++){
+    const rotor=p.sim.position.clone(),eye=p.sim.eye.clone();p.advance(w,lens,axes,look,.1,false,2**1023);
+    expect(w.boomClear(rotor,eye,p.sim.position,p.sim.eye)).toBe(true);
+    if(p.mode==='tour')speedsOnApproach.push(p.sim.velocity.length());
+  }
+  expect(speedsOnApproach.length).toBeGreaterThan(5);
+  expect(speedsOnApproach.at(-1)).toBeLessThan(speedsOnApproach[1]/10);
+  expect(p).toMatchObject({mode:'still',stop:'sea',reason:null,remaining:0});
+  expect(p.sim.position.toArray()).toEqual(SCENIC_STOPS[4].point);expect(p.sim.velocity.length()).toBe(0);
 });

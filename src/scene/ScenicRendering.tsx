@@ -8,6 +8,7 @@ import {useDrone} from '../store/drone';
 import {useFlightGuide} from '../store/flightGuide';
 import type {SceneMetadata} from '../types';
 import {ResolutionBudget,scenicCadence} from './displayQuality';
+import {pageIsAway,watchPageActivity} from '../lib/flightLifecycle';
 
 export function ScenicQuality({mobile,flight,onDensity}:{mobile:boolean;flight:boolean;onDensity:(value:number|null)=>void}) {
   const get=useThree(s=>s.get), limited=useConstrainedConnection(), reduced=useReducedMotion();
@@ -27,22 +28,22 @@ export function ScenicQuality({mobile,flight,onDensity}:{mobile:boolean;flight:b
     };
     const sync=()=>{
       clearInterval(timer);
-      const {loop,tick}=scenicCadence(running,document.hidden,reduced);
+      const {loop,tick}=scenicCadence(running,pageIsAway(),reduced);
       changeLoop(loop);
-      if(document.hidden) return;
+      if(pageIsAway()) return;
       const elapsed=state.clock.elapsedTime;
       state.clock.start(); state.clock.elapsedTime=elapsed;
       if(tick) timer=window.setInterval(state.invalidate,tick);
       state.invalidate();
     };
     const wake=()=>{
-      if(!document.hidden){wakeUntil.current=performance.now()+350; state.invalidate();}
+      if(!pageIsAway()){wakeUntil.current=performance.now()+350; state.invalidate();}
     };
     sync();
-    document.addEventListener('visibilitychange',sync);
+    const unwatch=watchPageActivity(event=>{if(event!=='resize')sync();else wake();});
     for(const ev of ['pointerdown','keydown','wheel']) window.addEventListener(ev,wake,{capture:true,passive:true});
     return ()=>{
-      clearInterval(timer); document.removeEventListener('visibilitychange',sync);
+      clearInterval(timer); unwatch();
       for(const ev of ['pointerdown','keydown','wheel']) window.removeEventListener(ev,wake,true);
       changeLoop(original); state.invalidate();
     };
@@ -50,7 +51,7 @@ export function ScenicQuality({mobile,flight,onDensity}:{mobile:boolean;flight:b
   useLayoutEffect(()=>()=>{const s=get();if(s.viewport.dpr!==cap()) s.setDpr(cap());onDensity(null);},[get,cap,onDensity]);
   const previous=useMemo(()=>({eye:new Vector3(Infinity,0,0),q:new Quaternion()}),[]);
   useFrame((state,dt)=>{
-    if(document.hidden) return;
+    if(pageIsAway()) return;
     if(!running && (previous.eye.distanceToSquared(state.camera.position)>1e-7 ||
       previous.q.angleTo(state.camera.quaternion)>1e-5)) {
       previous.eye.copy(state.camera.position);previous.q.copy(state.camera.quaternion);

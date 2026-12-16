@@ -1,10 +1,11 @@
-import { Building2, Layers, Mountain, Satellite } from 'lucide-react';
+import { Building2, Layers, Mountain } from 'lucide-react';
 import type { LayerVisibility } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { t, type TranslationKey } from '../i18n/translations';
 import { availableLayer } from '../lib/comparison';
 import { nearbyViewAllowed } from '../lib/nearby';
 import { ApprovedNearbyControl } from './ApprovedNearbyControl';
+import { SatelliteLayerSettings } from './SatelliteControl';
 
 const LAYER_ITEMS: { key: keyof LayerVisibility; labelKey: TranslationKey; swatch: string }[] = [
   { key: 'p1961', labelKey: 'layer1961', swatch: 'bg-blue-500 border-sky-300' },
@@ -32,10 +33,6 @@ export function LayersTab() {
   const setVisualStyle = useAppStore((s) => s.setVisualStyle);
   const planMode = useAppStore((s) => s.planMode);
   const setPlanMode = useAppStore((s) => s.setPlanMode);
-  const satelliteOverlay = useAppStore((s) => s.satelliteOverlay);
-  const dataSaver = useAppStore(s => !s.satelliteOverlay && s.aerialPreference === 'auto');
-  const aerialStatus = useAppStore(s => s.aerialStatus);
-  const setSatelliteOverlay = useAppStore((s) => s.setSatelliteOverlay);
   const layers = useAppStore((s) => s.layers);
   const toggleLayer = useAppStore((s) => s.toggleLayer);
   const nearby = useAppStore(s => s.nearbyEnabled);
@@ -153,28 +150,7 @@ export function LayersTab() {
         </div>
       </div>
 
-      {/* Satellite overlay toggle */}
-      <div className="rounded-xl bg-slate-900/70 border border-slate-700/80 p-3">
-        <label className="flex items-center justify-between gap-2 cursor-pointer">
-          <span className="flex items-center gap-2 text-xs font-semibold text-slate-200">
-            <Satellite className="w-4 h-4 text-sky-400" />
-            <span>{t(lang, 'satelliteToggle')}</span>
-          </span>
-          <input
-            type="checkbox"
-            checked={visualStyle !== 'zoning' && satelliteOverlay}
-            disabled={visualStyle === 'zoning'}
-            onChange={(e) => setSatelliteOverlay(e.target.checked)}
-            className="w-4 h-4 accent-sky-500 cursor-pointer"
-          />
-        </label>
-        <p className="text-[10px] text-slate-400 mt-1">{t(lang, 'satelliteNote')}</p>
-        {dataSaver && <p className="text-[11px] text-slate-300 mt-1">{t(lang,'aerialDataSaver')}</p>}
-        {(visualStyle === 'zoning' || satelliteOverlay) && <p role="status" className="text-[10px] mt-1 text-slate-300">
-          {t(lang, visualStyle === 'zoning' ? 'aerialZoning' : aerialStatus === 'fallback' ? 'aerialFallback' : aerialStatus === 'preview' ? 'aerialPreview' : aerialStatus === 'loading' ? 'aerialLoading'
-            : terrainMode === 'proposed' ? 'aerialProposed' : 'aerialExisting')}
-        </p>}
-      </div>
+      <SatelliteLayerSettings/>
 
       <div className="rounded-xl bg-slate-900/70 border border-slate-700/80 px-3 text-xs">
         <label className="flex items-center justify-between min-h-11 cursor-pointer">

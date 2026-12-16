@@ -6,14 +6,14 @@ import { useAppStore } from '../store/useAppStore';
 import { MediterraneanSea } from './MediterraneanSea';
 import { GlbAsset } from './GlbErrorBoundary';
 import { useOccluder, useOccluderRoots } from './Occluders';
-import { AERIAL_PIXELS_PER_METRE, REGIONAL_PREVIEW_PIXELS_PER_METRE, detailWindow, groundPresentation, imageryExport, regionalPixelsPerMetre, type BoundsEN } from '../lib/geo';
+import { AERIAL_PIXELS_PER_METRE, aerialSources, detailWindow, groundPresentation, imageryExport, type BoundsEN } from '../lib/geo';
 import { setTerrainNormals, terrainMaps, terrainSurface } from './terrainMaps';
 import type { SceneMetadata } from '../types';
 import type { SolarPosition3D } from '../lib/solar';
 import { fetchBlobWithRetry } from '../lib/fetchRetry';
 import {useDrone} from '../store/drone';
 import {useFlightGuide} from '../store/flightGuide';
-import {useConstrainedConnection} from '../lib/devicePreferences';
+import {useConstrainedConnection, useSaveData} from '../lib/devicePreferences';
 import {SettledGaze,TerrainDetailRay} from './terrainDetail';
 import {ScenicDisplay,usePageHidden} from './displayQuality';
 
@@ -21,7 +21,7 @@ const BASE = import.meta.env.BASE_URL;
 const DATA = `${BASE}data/`;
 const ROUNDABOUTS = `${DATA}roundabouts.glb`;
 const REGIONAL = `${DATA}terrain-regional.glb`;
-const REMOTE_IMAGERY_TIMEOUT_MS = 60_000;
+const STALLED_MS = 12_000, TEXTURE_TIMEOUT_MS = 60_000;
 
 interface TerrainLayerProps {
   loadContext?: boolean;
@@ -33,21 +33,47 @@ interface TerrainLayerProps {
   isMobile: boolean;
 }
 
-type Resident = {url:string; texture:THREE.Texture; bounds:BoundsEN|null};
-function useExternalTexture(url: string | null, relief = false, retain = false, bounds: BoundsEN | null = null) {
+type Resident = {url:string; texture:THREE.Texture; bounds:BoundsEN|null; scope:string|null};
+type TextureOptions = {relief?:boolean; keep?:string|null; bounds?:BoundsEN|null; retry?:number};
+type Issue = {url:string; kind:'failed'|'stalled'};
+function coversRequest(resident:Resident|null, url:string|null, keep:string|null) {
+  if (!resident || !url) return false;
+  if (resident.url === url) return true;
+  return !!keep && resident.scope === keep && resident.url.split('&size=')[0] === url.split('&size=')[0]
+    && resident.texture.image.naturalWidth >= Number(new URL(url).searchParams.get('size')?.split(',')[0]);
+}
+function useExternalTexture(url: string | null, {relief=false, keep=null, bounds=null, retry=0}: TextureOptions = {}) {
   const [result, setResult] = useState<Resident|null>(null);
-  const [failed, setFailed] = useState<string|null>(null);
+  const [issue, setIssue] = useState<Issue|null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const previousRetry = useRef(retry);
+  const revalidate = useRef<string|null>(null);
+  const failures = useRef(new Map<string,number>());
   const resident = useRef<Resident|null>(null);
+  useEffect(() => {
+    if (previousRetry.current === retry) return;
+    previousRetry.current = retry;
+    if (url && issue?.url === url) {
+      failures.current.delete(url);
+      revalidate.current = url;
+      setAttempt(n => n+1);
+    }
+  }, [retry, issue, url]);
   // Release the outgoing GPU image at commit; the new texture isn't uploaded until the next draw.
   useLayoutEffect(()=>()=>{result?.texture.dispose();},[result]);
   useEffect(() => {
-    setFailed(null);
-    if (!url || url!==resident.current?.url) {
-      if (!retain) { resident.current=null; setResult(null); }
-      if (!url) return;
-    } else return;
+    setIssue(null);
+    const previous = resident.current;
+    // A constrained connection must not redownload a smaller image of the same footprint.
+    if (coversRequest(previous,url,keep)) return;
+    if (!keep || previous?.scope !== keep) { resident.current=null; setResult(null); }
+    if (!url) return;
+    const local = url.startsWith(DATA);
+    const size = local ? null : new URL(url).searchParams.get('size')!.split(',').map(Number);
+    if ((failures.current.get(url) ?? -Infinity) > Date.now()) {
+      setIssue({url,kind:'failed'}); return;
+    }
     const controller = new AbortController();
-    const local=url.startsWith(DATA);
     let objectUrl: string | null = null;
     let decoding: HTMLImageElement | null = null;
     const releaseUrl = () => {
@@ -59,17 +85,29 @@ function useExternalTexture(url: string | null, relief = false, retain = false, 
       decoding?.removeAttribute('src');
       releaseUrl();
     };
-    const aerialTimeout = local ? null : window.setTimeout(() => {
+    const fail = () => {
+      if (!local) {
+        if (failures.current.size >= 16) failures.current.delete(failures.current.keys().next().value!);
+        failures.current.set(url,Date.now()+TEXTURE_TIMEOUT_MS);
+      }
+      setIssue({url,kind:'failed'});
+    };
+    const stalled = window.setTimeout(() => setIssue({url,kind:'stalled'}), STALLED_MS);
+    const timeout = window.setTimeout(() => {
       cancel();
-      console.warn(`Aerial imagery timed out: ${url}`);
-      setFailed(url);
-    }, REMOTE_IMAGERY_TIMEOUT_MS);
+      console.warn(`Terrain texture timed out: ${url}`);
+      fail();
+    }, TEXTURE_TIMEOUT_MS);
+    const clearTimers = () => {clearTimeout(stalled); clearTimeout(timeout);};
+    const manual = revalidate.current === url;
+    revalidate.current = null;
     (async () => {
       // StrictMode or a same-turn preference change can cancel before contacting Esri.
       if (!local) { await Promise.resolve(); if (controller.signal.aborted) return; }
       // Keep remote imagery best-effort; do not repeatedly request a failed Esri tile.
-      const bytes = local ? await fetchBlobWithRetry(url, {signal: controller.signal}) :
-        await fetch(url, {signal:controller.signal}).then(response=>{
+      const options = {signal:controller.signal, cache:manual ? 'no-cache' as const : undefined};
+      const bytes = local ? await fetchBlobWithRetry(url, options) :
+        await fetch(url, options).then(response=>{
           if(!response.ok)throw new Error(`HTTP ${response.status}`);
           return response.blob();
         });
@@ -81,30 +119,34 @@ function useExternalTexture(url: string | null, relief = false, retain = false, 
       await image.decode();
       decoding = null;
       if (controller.signal.aborted) return;
+      if (size && (image.naturalWidth !== size[0] || image.naturalHeight !== size[1]))
+        throw new Error('Imagery dimensions do not match the requested footprint');
       const texture = new THREE.Texture(image);
       texture.flipY = false;
       if (relief) texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
       texture.colorSpace = relief ? THREE.NoColorSpace : THREE.SRGBColorSpace;
       texture.anisotropy = 8;
       texture.needsUpdate = true;
-      resident.current={url,texture,bounds};
+      resident.current={url,texture,bounds,scope:keep};
+      setIssue(null);
       setResult(resident.current);
     })().catch(error => {
       if (controller.signal.aborted) return;
       console.warn(`Terrain texture unavailable: ${url}`, error);
-      setFailed(url);
+      fail();
     }).finally(() => {
-      if(aerialTimeout!==null)clearTimeout(aerialTimeout);
+      clearTimers();
       decoding = null;
       releaseUrl();
     });
     return () => {
-      if(aerialTimeout!==null)clearTimeout(aerialTimeout);
+      clearTimers();
       cancel();
     };
-  }, [url, relief, retain, bounds]);
-  const visible = retain || result?.url===url ? result : null;
-  return {texture:visible?.texture ?? null, bounds:visible?.bounds ?? null, failed:!!url && url===failed};
+  }, [url, relief, keep, bounds, attempt]);
+  const visible = (keep && result?.scope===keep) || result?.url===url ? result : null;
+  return {texture:visible?.texture ?? null, bounds:visible?.bounds ?? null, current:coversRequest(visible,url,keep),
+    failed:!!url && issue?.url===url && issue.kind==='failed', retryable:!!url && issue?.url===url};
 }
 
 function useDetailWindow(enabled: boolean, site: BoundsEN, region: BoundsEN, ray:TerrainDetailRay|null) {
@@ -147,7 +189,7 @@ function TexturedTerrainMesh({
   satelliteTex,
   bumpTex,
   roadTex, needsRoads, terrain, detailTex = null, detailBounds = null, joinImage, joinNatural = false,
-  name, onMounted, atmosphere,
+  name, onMounted, atmosphere, setPhotoShown,
   clippingPlanes,
 }: {
   glbUrl: string;
@@ -163,6 +205,7 @@ function TexturedTerrainMesh({
   joinNatural?: boolean;
   name: string;
   onMounted?: () => void;
+  setPhotoShown: (shown:boolean) => void;
   atmosphere?: SolarPosition3D;
   clippingPlanes: THREE.Plane[];
 }) {
@@ -171,6 +214,12 @@ function TexturedTerrainMesh({
   const occluder = useOccluder(name);
   const { color, roads, detail } = terrainMaps(baseTex, satelliteTex, needsRoads, roadTex, detailTex);
   const surface = useMemo(terrainSurface, []);
+  const photoShown = !!satelliteTex && color === satelliteTex;
+  useLayoutEffect(() => {
+    if (!photoShown) return;
+    setPhotoShown(true);
+    return () => setPhotoShown(false);
+  }, [photoShown,setPhotoShown]);
 
   const clonedScene = useMemo(() => {
     const clone = gltf.scene.clone(true);
@@ -257,8 +306,12 @@ function RoundaboutsMesh({url, clippingPlanes }: {url:string; clippingPlanes: TH
 const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isMobile, reference, loadContext=true, onCoreMounted, atmosphere }: Omit<TerrainLayerProps, 'solar'> & {atmosphere?:SolarPosition3D}) {
   const terrainMode = useAppStore(s => reference ? 'existing' : s.terrainMode);
   const satelliteOverlay = useAppStore(s => !reference && s.satelliteOverlay);
+  const auto = useAppStore(s => s.aerialPreference === 'auto');
+  const limited = useConstrainedConnection(), saveData = useSaveData();
+  useLayoutEffect(() => useAppStore.getState().syncAerialAuto(saveData), [saveData]);
   const style = useAppStore(s => reference ? 'concept' : s.visualStyle);
-  const { aerial, roads: needsRoads, siteBase, regionalBase } = groundPresentation(terrainMode, style, satelliteOverlay && loadContext);
+  const selected = satelliteOverlay && !(auto && saveData);
+  const { aerial, roads: needsRoads, siteBase, regionalBase } = groundPresentation(terrainMode, style, selected && loadContext);
   const maxSize = useThree(s => s.gl.capabilities.maxTextureSize);
   // Keep the decoded local maps resident independently of the remote request.
   // Neither imagery source gates mounting the collision and sightline meshes.
@@ -268,35 +321,48 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isM
   const siteGlb = `${DATA}terrain-site-${terrainMode}.glb`, crestGlb = `${DATA}${crest.glb}`;
   const crestGround = useExternalTexture(loadContext ? `${BASE}data/${crest.albedo}` : null);
   const setAerialStatus = useAppStore(s => s.setAerialStatus);
-  const relief = useExternalTexture(style === 'zoning' ? null : `${BASE}data/textures/terrain-detail-bump.webp`, true)?.texture ?? null;
-  const roads = useExternalTexture(needsRoads ? `${BASE}data/roads-overlay.webp` : null);
-  // Keep the site overview below ~9 MiB RGBA8 before mipmaps on phones.
-  const site = useExternalTexture(aerial ? imageryExport(terrain.site_bounds_local, AERIAL_PIXELS_PER_METRE, isMobile?Math.min(maxSize,2048):maxSize) : null);
-  const regionUrl = aerial ? imageryExport(terrain.regional_bounds_local, regionalPixelsPerMetre(isMobile), maxSize) : null;
-  const region = useExternalTexture(regionUrl);
-  const previewUrl = aerial && !region?.texture ? imageryExport(terrain.regional_bounds_local, REGIONAL_PREVIEW_PIXELS_PER_METRE, maxSize) : null;
-  // Both exports cover exactly the same ITM bounds. On a small GPU their sizes may coincide.
-  const preview = useExternalTexture(previewUrl !== regionUrl ? previewUrl : null);
-  const regionalPhoto = region?.texture ?? preview?.texture ?? null;
-  const crestPhoto = useExternalTexture(aerial ? imageryExport(crest.bounds_local, regionalPixelsPerMetre(isMobile)/2, maxSize) : null);
+  const retry = useAppStore(s => s.aerialRetrySeq);
+  const relief = useExternalTexture(style === 'zoning' ? null : `${BASE}data/textures/terrain-detail-bump.webp`, {relief:true}).texture;
+  const roads = useExternalTexture(needsRoads ? `${BASE}data/roads-overlay.webp` : null, {retry});
+  const sources = useMemo(() => aerial ? aerialSources(terrain,isMobile,maxSize,limited) : null, [aerial,terrain,isMobile,maxSize,limited]);
+  const previewUrl = sources?.preview ?? null;
+  const [released, setReleased] = useState<string|null>(null);
+  const more = !!previewUrl && released === previewUrl;
+  const region = useExternalTexture(more ? sources?.full ?? null : null, {retry,keep:previewUrl});
+  const preview = useExternalTexture(region.texture ? null : previewUrl, {retry});
+  useEffect(() => {
+    if (!previewUrl || preview.texture || preview.failed || region.texture) {setReleased(previewUrl); return;}
+    if (more) return;
+    // Give the small request the wire first without letting one stalled response block the site.
+    const timer = setTimeout(() => setReleased(previewUrl), limited ? STALLED_MS : 1_500);
+    return () => clearTimeout(timer);
+  }, [previewUrl,preview.texture,preview.failed,region.texture,more,limited]);
+  const regionalPhoto = region.texture ?? preview.texture;
+  const site = useExternalTexture(more ? sources!.site : null, {retry,keep:aerial ? terrain.site_bounds_local.join(',') : null});
+  const crestPhoto = useExternalTexture(more ? sources!.crest : null, {retry,keep:aerial ? crest.bounds_local.join(',') : null});
   const flying=useDrone(s=>s.active);
   const guided=useFlightGuide(s=>s.enabled);
-  const limited=useConstrainedConnection(), hidden=usePageHidden();
+  const hidden=usePageHidden();
   const [ray,setRay]=useState<TerrainDetailRay|null>(null);
-  const canShowAerial = aerial && (!needsRoads || !!roads?.texture);
-  const flightDetail=flying && guided && !limited && canShowAerial && !!regionalPhoto;
-  const openingDetail=!!atmosphere && !flying && !limited && canShowAerial && !!regionalPhoto;
-  const tile = useDetailWindow(flightDetail ? !hidden && !!ray : atmosphere ? openingDetail&&!hidden : aerial&&!flying, terrain.site_bounds_local,
+  const canShowAerial = aerial && (!needsRoads || !!roads.texture);
+  const canDetail = !limited && !hidden && canShowAerial && !!regionalPhoto;
+  const flightDetail = flying && guided && canDetail;
+  const tile = useDetailWindow(canDetail && (flying ? flightDetail && !!ray : true), terrain.site_bounds_local,
     terrain.regional_bounds_local,flightDetail ? ray : null);
-  const detail = useExternalTexture(tile ? imageryExport(tile,AERIAL_PIXELS_PER_METRE,maxSize) : null,false,flightDetail || openingDetail,tile);
+  const detail = useExternalTexture(tile ? imageryExport(tile,AERIAL_PIXELS_PER_METRE,maxSize) : null,
+    {retry,keep:canDetail && (flightDetail || (!flying && (!!atmosphere || !!tile))) ? 'regional-window' : null,bounds:tile});
   const regionalBaseMap = regionalGround?.texture ?? null;
   const joinImage = terrainMaps(regionalBaseMap, regionalPhoto, needsRoads, roads?.texture ?? null, null).color;
-  const aerialVisible = (canShowAerial && !!(site?.texture || regionalPhoto)) || (aerial && !!crestPhoto?.texture);
-  const regionUnavailable = region?.failed && (previewUrl === regionUrl || preview?.failed);
-  const status = site?.failed || regionUnavailable || crestPhoto?.failed || roads?.failed || detail?.failed ? 'fallback'
-    : canShowAerial && preview?.texture && !region?.texture ? 'preview'
-    : canShowAerial && site?.texture && region?.texture && crestPhoto?.texture ? 'ready' : 'loading';
-  useEffect(() => { setAerialStatus(status, aerialVisible); }, [status, aerialVisible, setAerialStatus]);
+  const [siteShown,setSiteShown] = useState(false), [regionShown,setRegionShown] = useState(false), [crestShown,setCrestShown] = useState(false);
+  const aerialVisible = (canShowAerial && (siteShown || regionShown)) || (aerial && crestShown);
+  const regionUnavailable = !regionalPhoto && preview.failed && (!sources?.full || region.failed);
+  const status = reference ? 'reference' : !selected || style === 'zoning' ? 'off'
+    : site.failed || regionUnavailable || crestPhoto.failed || roads.failed || detail.failed ? 'fallback'
+    : canShowAerial && siteShown && regionShown && crestShown && site.current && crestPhoto.current && (!sources?.full || region.current)
+      && (!limited || region.texture) ? 'ready'
+    : canShowAerial && regionShown ? 'preview' : 'loading';
+  const retryable = aerial && [preview,region,site,crestPhoto,roads,detail].some(source => source.retryable);
+  useEffect(() => { setAerialStatus(status, aerialVisible, retryable); }, [status, aerialVisible, retryable, setAerialStatus]);
   useEffect(() => () => setAerialStatus('loading', false), [setAerialStatus]);
 
   return (
@@ -306,6 +372,7 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isM
           <TexturedTerrainMesh
             name={`site-${terrainMode}`}
             onMounted={onCoreMounted}
+            setPhotoShown={setSiteShown}
             glbUrl={url}
             baseTex={siteGround?.texture ?? null}
             satelliteTex={site?.texture ?? null}
@@ -324,6 +391,7 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isM
       {loadContext && <><GlbAsset url={REGIONAL}>{url=>
           <TexturedTerrainMesh
             name="terrain-regional"
+            setPhotoShown={setRegionShown}
             glbUrl={url}
             baseTex={regionalGround?.texture ?? null}
             satelliteTex={regionalPhoto}
@@ -341,6 +409,7 @@ const TerrainGround = memo(function TerrainGround({ terrain, clippingPlanes, isM
       <GlbAsset url={crestGlb}>{url=>
           <TexturedTerrainMesh
             name="terrain-carmel-crest"
+            setPhotoShown={setCrestShown}
             glbUrl={url}
             baseTex={crestGround?.texture ?? null}
             satelliteTex={crestPhoto?.texture ?? null}

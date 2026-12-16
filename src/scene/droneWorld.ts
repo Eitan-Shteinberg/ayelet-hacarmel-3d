@@ -11,6 +11,10 @@ export const ROTOR_CLEARANCE = .80; // Encloses a tilted rotor tip in every head
 export const FLIGHT_CEILING_ASL_M = 750; // A virtual chart limit, not a real-world flight rule.
 const CELL = 14;
 
+// Apply the physical bound before multiplying; do not turn it into a user setting.
+export const flightScale = (requested:number,physicalLimit:number) =>
+  Math.min(Number.isFinite(requested) && requested>=1 ? requested : 1,physicalLimit);
+
 // Slab clipping in the box's own yaw frame, including a stationary/parallel segment.
 class Solid {
   constructor(readonly x: number, readonly y: number, readonly z: number,
@@ -36,20 +40,27 @@ class Solid {
  * surfaces conservatively, not interiors; launch always comes from unobstructed sky. */
 export class DroneSolids {
   private readonly cells = new Map<number, Solid[]>();
-  private count = 0;
-  get size() { return this.count; }
+  private readonly boxes: Solid[] = [];
+  private readonly occupied = new Box3();
+  get size() { return this.boxes.length; }
   // Shipped metre coordinates fit in signed 12-bit horizontal / 9-bit vertical cell indices.
   private key(x: number, y: number, z: number) { return (x*4096 + z)*512+y; }
   private insert(box: Solid) {
     const {x,y,z,rx,ry,rz,c,s} = box;
     const w = Math.abs(c)*rx + Math.abs(s)*rz, d = Math.abs(s)*rx + Math.abs(c)*rz;
-    for (let i=Math.floor((x-w)/CELL); i<=Math.floor((x+w)/CELL); i++)
-      for (let j=Math.floor((y-ry)/CELL); j<=Math.floor((y+ry)/CELL); j++)
-        for (let k=Math.floor((z-d)/CELL); k<=Math.floor((z+d)/CELL); k++) {
+    const x0=Math.floor((x-w)/CELL), x1=Math.floor((x+w)/CELL);
+    const y0=Math.floor((y-ry)/CELL), y1=Math.floor((y+ry)/CELL);
+    const z0=Math.floor((z-d)/CELL), z1=Math.floor((z+d)/CELL);
+    const {min,max}=this.occupied;
+    min.set(Math.min(min.x,x0),Math.min(min.y,y0),Math.min(min.z,z0));
+    max.set(Math.max(max.x,x1),Math.max(max.y,y1),Math.max(max.z,z1));
+    for (let i=x0; i<=x1; i++)
+      for (let j=y0; j<=y1; j++)
+        for (let k=z0; k<=z1; k++) {
           const key = this.key(i,j,k), bucket = this.cells.get(key);
           if (bucket) bucket.push(box); else this.cells.set(key,[box]);
         }
-    this.count++;
+    this.boxes.push(box);
   }
 
   addRoot(root: Object3D) {
@@ -104,11 +115,17 @@ export class DroneSolids {
   intersects(a: Vector3, b: Vector3, r: number) {
     // A box expanded in *local* axes may extend sqrt(2)*r outside its world-XZ bounds.
     const pad = Math.SQRT2*r;
-    const x1 = Math.floor((Math.max(a.x,b.x)+pad)/CELL), y1 = Math.floor((Math.max(a.y,b.y)+r)/CELL);
-    const z1 = Math.floor((Math.max(a.z,b.z)+pad)/CELL);
-    for (let x=Math.floor((Math.min(a.x,b.x)-pad)/CELL); x<=x1; x++)
-      for (let z=Math.floor((Math.min(a.z,b.z)-pad)/CELL); z<=z1; z++)
-        for (let y=Math.floor((Math.min(a.y,b.y)-r)/CELL); y<=y1; y++) {
+    const {min,max}=this.occupied;
+    const x0=Math.max(min.x,Math.floor((Math.min(a.x,b.x)-pad)/CELL)), x1=Math.min(max.x,Math.floor((Math.max(a.x,b.x)+pad)/CELL));
+    const y0=Math.max(min.y,Math.floor((Math.min(a.y,b.y)-r)/CELL)), y1=Math.min(max.y,Math.floor((Math.max(a.y,b.y)+r)/CELL));
+    const z0=Math.max(min.z,Math.floor((Math.min(a.z,b.z)-pad)/CELL)), z1=Math.min(max.z,Math.floor((Math.max(a.z,b.z)+pad)/CELL));
+    if(x1<x0 || y1<y0 || z1<z0)return false;
+    // A long diagonal needn't visit a chart-sized volume of empty bins. Work
+    // is bounded by the scene even if the request crosses the entire map.
+    if ((x1-x0+1)*(y1-y0+1)*(z1-z0+1)>this.boxes.length) return this.boxes.some(box=>box.hits(a,b,r));
+    for (let x=x0; x<=x1; x++)
+      for (let z=z0; z<=z1; z++)
+        for (let y=y0; y<=y1; y++) {
           const cell = this.cells.get(this.key(x,y,z));
           if (cell) for (const box of cell) if (box.hits(a,b,r)) return true;
         }
@@ -123,8 +140,13 @@ function inChart(reg: Bounds, crest: Bounds, x0: number, z0: number, x1: number,
 }
 
 export class DroneWorld {
+  readonly span: number;
   constructor(private readonly meta: Terrain, readonly ground: Pick<TerrainElevationIndex,'groundY'|'heightIn'>,
-    readonly solids: DroneSolids) {}
+    readonly solids: DroneSolids) {
+    const a=meta.regional_bounds_local,b=meta.carmel_crest.bounds_local;
+    // Nothing within the chart, from sea surface to ceiling, can be farther apart.
+    this.span=Math.hypot(Math.max(a[2],b[2])-Math.min(a[0],b[0]),Math.max(a[3],b[3])-Math.min(a[1],b[1]),FLIGHT_CEILING_ASL_M);
+  }
 
   inside(x: number, z: number, margin = ROTOR_CLEARANCE) {
     return inChart(this.meta.regional_bounds_local,this.meta.carmel_crest.bounds_local,
@@ -141,7 +163,7 @@ export class DroneWorld {
   }
 
   constraint(a: Vector3, b: Vector3, r = ROTOR_CLEARANCE) {
-    if (!inChart(this.meta.regional_bounds_local,this.meta.carmel_crest.bounds_local,
+    if (!Number.isFinite(a.y)||!Number.isFinite(b.y)||!inChart(this.meta.regional_bounds_local,this.meta.carmel_crest.bounds_local,
       Math.min(a.x,b.x)-r,Math.min(a.z,b.z)-r,Math.max(a.x,b.x)+r,Math.max(a.z,b.z)+r) ||
       Math.max(a.y,b.y)+r > FLIGHT_CEILING_ASL_M) return 'boundary';
     if (!this.clearsGround(a.x,a.y,a.z,b.x,b.y,b.z,r,4)) return 'terrain';
@@ -154,7 +176,9 @@ export class DroneWorld {
   }
 
   passage(a: Vector3, b: Vector3, radius: number) {
-    const count=Math.max(1,Math.ceil(a.distanceTo(b)/32));
+    const distance=a.distanceTo(b);
+    if (!(distance<=this.span) || !this.inside(a.x,a.z,radius) || !this.inside(b.x,b.z,radius)) return 'boundary';
+    const count=Math.max(1,Math.ceil(distance/32));
     const start=a.clone(), end=new Vector3();
     for (let i=1;i<=count;i++) {
       end.lerpVectors(a,b,i/count);
@@ -171,12 +195,23 @@ export class DroneWorld {
     return this.passage(a,b,arm+ROTOR_CLEARANCE);
   }
 
-  // Bound the continuously moving boom by its middle segment expanded by half
-  // the greater endpoint travel. Refine near surfaces rather than sample instants.
+  // The moving boom is a ruled patch. Bound it along its shorter dimension:
+  // for long translations this sweeps a tube down the route, NOT a bubble
+  // whose radius grows with speed. Subdivide only near a surface, to fixed depth.
   boomClear(a: Vector3, eye: Vector3, b: Vector3, nextEye: Vector3, depth=4): boolean {
-    const pad=Math.max(a.distanceTo(b),eye.distanceTo(nextEye))*.5;
+    const travel=Math.max(a.distanceToSquared(b),eye.distanceToSquared(nextEye));
+    const arm=Math.max(a.distanceToSquared(eye),b.distanceToSquared(nextEye));
+    // Transposing swaps the two parameter axes without changing the patch.
+    if(arm<travel)[eye,b]=[b,eye];
+    const pad=Math.sqrt(Math.min(arm,travel))*.5;
     const mid=new Vector3().lerpVectors(a,b,.5), lens=new Vector3().lerpVectors(eye,nextEye,.5);
-    if (!this.contact(mid,lens,ROTOR_CLEARANCE+pad)) return true;
+    // Extremal coordinates of the patch lie at its corners. Do not inflate its
+    // chart/ceiling envelope by travel; that would strand a clear boom at the ceiling.
+    const r=ROTOR_CLEARANCE;
+    if (Math.max(a.y,b.y,eye.y,nextEye.y)+r<=FLIGHT_CEILING_ASL_M && inChart(this.meta.regional_bounds_local,this.meta.carmel_crest.bounds_local,
+      Math.min(a.x,b.x,eye.x,nextEye.x)-r,Math.min(a.z,b.z,eye.z,nextEye.z)-r,
+      Math.max(a.x,b.x,eye.x,nextEye.x)+r,Math.max(a.z,b.z,eye.z,nextEye.z)+r) &&
+      this.clearsGround(mid.x,mid.y,mid.z,lens.x,lens.y,lens.z,r+pad,4) && !this.solids.intersects(mid,lens,r+pad)) return true;
     return depth>0 && pad>.015 && this.boomClear(a,eye,mid,lens,depth-1) && this.boomClear(mid,lens,b,nextEye,depth-1);
   }
 }

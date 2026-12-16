@@ -4,7 +4,7 @@ import type { DroneAxes } from '../store/drone';
 import type { FlightFix, FlightReason, GuideAction, GuideReading, Point3, StopId } from '../store/flightGuide';
 import type { Plot1961, TerrainMode } from '../types';
 import { DroneSimulation, finitePoint, type FlightLens } from './droneSimulation';
-import { DroneWorld, FLIGHT_CEILING_ASL_M, ROTOR_CLEARANCE } from './droneWorld';
+import { DroneWorld, FLIGHT_CEILING_ASL_M, ROTOR_CLEARANCE, flightScale } from './droneWorld';
 
 const west=-Math.PI/2, tau=Math.PI*2;
 const wrap=(angle:number)=>Math.atan2(Math.sin(angle),Math.cos(angle));
@@ -189,7 +189,7 @@ export class ScenicGuide {
     return 'connection';
   }
 
-  command(world:DroneWorld,lens:FlightLens,action:GuideAction) {
+  command(world:DroneWorld,lens:FlightLens,action:GuideAction,speedMultiplier=1) {
     this.pause();
     if(action.kind==='pause')return;
     this.reason=null;
@@ -211,12 +211,14 @@ export class ScenicGuide {
         this.plan(world,lens,circle(this.sim,lens),'terraces','orbit'):'connection';break;
       case 'step': {
         if(!this.valid||!['forward','right','turn','lift'].includes(action.axis)||![1,-1].includes(action.sign)){reason='invalid';break;}
-        const p=this.sim.position.clone(),h=this.sim.heading,n=action.sign;
-        if(action.axis==='lift')p.y+=n*4;
-        if(action.axis==='forward')p.addScaledVector(new Vector3(Math.sin(h),0,-Math.cos(h)),n*6);
-        if(action.axis==='right')p.addScaledVector(new Vector3(Math.cos(h),0,Math.sin(h)),n*6);
-        reason=this.sim.moveChecked(world,p,wrap(h+(action.axis==='turn'?n*Math.PI/12:0)),this.sim.elevation,lens);
-        if(!reason){this.mode='manual';if(action.axis!=='turn')this.stop=null;}
+        const from=this.sim.position.clone(),p=from.clone(),h=this.sim.heading,n=action.sign;
+        const stride=action.axis==='lift'?4:6,distance=n*stride*flightScale(speedMultiplier,world.span/stride);
+        if(action.axis==='lift')p.y+=distance;
+        if(action.axis==='forward')p.addScaledVector(new Vector3(Math.sin(h),0,-Math.cos(h)),distance);
+        if(action.axis==='right')p.addScaledVector(new Vector3(Math.cos(h),0,Math.sin(h)),distance);
+        reason=this.sim.moveChecked(world,p,wrap(h+(action.axis==='turn'?n*Math.PI/12:0)),this.sim.elevation,lens,undefined,speedMultiplier>1);
+        if(!from.equals(this.sim.position))this.stop=null;
+        if(!reason)this.mode='manual';
         break;
       }
       case 'takeover':if(!this.valid)reason='invalid';else {this.mode='manual';this.remaining=0;}break;
@@ -224,14 +226,14 @@ export class ScenicGuide {
     if(reason)this.fail(reason,world,lens);
   }
 
-  advance(world:DroneWorld,lens:FlightLens,axes:DroneAxes,look:{yaw:number;pitch:number},seconds:number,reduced:boolean) {
+  advance(world:DroneWorld,lens:FlightLens,axes:DroneAxes,look:{yaw:number;pitch:number},seconds:number,reduced:boolean,speedMultiplier=1) {
     if(!this.valid)return;
     const travel=!!(axes.forward||axes.right||axes.turn||axes.lift);
     if(travel && this.mode!=='manual'){this.pause();this.mode='manual';this.remaining=0;}
     if(this.mode==='still' || this.mode==='manual') {
       if(this.mode==='still'&&!look.yaw&&!look.pitch)return;
       const before=this.sim.position.clone();
-      this.sim.advance(world,axes,look,seconds,lens,reduced,true);
+      this.sim.advance(world,axes,look,seconds,lens,reduced,speedMultiplier);
       if(!this.sim.position.equals(before))this.stop=null;
       if(travel||look.yaw||look.pitch||this.sim.reason)this.reason=this.sim.reason;
       return;
@@ -249,14 +251,19 @@ export class ScenicGuide {
     const dt=clamp(seconds,0,.1),cruise=this.mode==='orbit'?18:axes.boost?190:115;
     // Expose the scenery on long legs and slow down before the next still. Never
     // cross a corner in one displayed frame: the rendered chord is the checked leg.
-    const distance=Math.min(leg.length-this.along,dt*Math.min(cruise,10+this.remaining*.55));
-    this.along+=distance;
-    const k=between(leg.from,leg.to,this.along/leg.length),before=this.sim.position.clone();
+    const left=leg.length-this.along,normal=dt*Math.min(cruise,10+this.remaining*.55);
+    // At any setting, approach the final still rather than jumping the last leg
+    // in one frame. Elsewhere only the end of the current checked leg limits travel.
+    const arrival=this.leg===this.legs.length-1 ? 10*dt-this.remaining*Math.expm1(-4.8*dt) : left;
+    const distance=normal>0 ? normal*flightScale(speedMultiplier,Math.min(left,arrival)/normal) : 0;
+    const atEnd=distance>=left-1e-8;
+    this.along=atEnd?leg.length:this.along+distance;
+    const k=atEnd?leg.to:between(leg.from,leg.to,this.along/leg.length),before=this.sim.position.clone();
     const reason=this.sim.moveChecked(world,k.p,wrap(k.heading+this.yawOffset),k.dip+lens.bias+this.pitchOffset,lens);
     if(reason){this.fail(reason,world,lens);return;}
-    if(dt>0)this.sim.velocity.subVectors(k.p,before).divideScalar(dt);
+    if(dt>0)this.sim.velocity.subVectors(k.p,before).divideScalar(Math.max(dt,Number.EPSILON));
     this.remaining=Math.max(0,this.remaining-distance); this.stop=null;
-    if(this.along>=leg.length-1e-8) {
+    if(atEnd) {
       this.leg++;this.along=0;
       if(this.leg===this.legs.length)this.arrived(this.next);
     }

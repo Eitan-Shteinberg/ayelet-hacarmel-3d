@@ -96,16 +96,17 @@ export function useSceneClock(suspended = false, preserveAddress = false) {
         sharePin(s, true) !== sharePin(prev, true);
       const guideChanged = s.nearbyPanelOpen !== prev.nearbyPanelOpen && !!sharePin(s, true);
       const recordsChanged = s.approvedNearby !== prev.approvedNearby || s.futureSightlineRisk !== prev.futureSightlineRisk;
+      const imageryChanged = s.aerialPreference !== prev.aerialPreference || s.satelliteOverlay !== prev.satelliteOverlay;
       const slotsChanged = s.comparisonSlots !== prev.comparisonSlots;
       if (s.chooserOpen !== prev.chooserOpen || s.sunsetPlayback !== prev.sunsetPlayback ||
           s.lang !== prev.lang || s.activeProject !== prev.activeProject || s.selectedPlot !== prev.selectedPlot ||
           s.selectedAptId !== prev.selectedAptId || s.cameraSeq !== prev.cameraSeq || s.cameraPreset !== prev.cameraPreset || s.terrainMode !== prev.terrainMode ||
-          s.visualStyle !== prev.visualStyle || s.aerialPreference !== prev.aerialPreference || s.satelliteOverlay !== prev.satelliteOverlay ||
+          s.visualStyle !== prev.visualStyle || imageryChanged ||
           s.visibilityMode !== prev.visibilityMode || s.nearbyEnabled !== prev.nearbyEnabled || s.nearbyFilter !== prev.nearbyFilter || pinChanged || guideChanged ||
           recordsChanged || slotsChanged || s.layers !== prev.layers || s.sectionEnabled !== prev.sectionEnabled || s.sectionId !== prev.sectionId ||
           s.sectionZ !== prev.sectionZ || s.travelPace !== prev.travelPace || s.selectedBuildingCode !== prev.selectedBuildingCode ||
           s.planMode !== prev.planMode || s.season !== prev.season || s.sunHour !== prev.sunHour) {
-        const keepPose = !navigated && (recordsChanged || pinChanged || guideChanged || (prev.pendingSharedPin && !s.pendingSharedPin));
+        const keepPose = !navigated && (recordsChanged || imageryChanged || pinChanged || guideChanged || (prev.pendingSharedPin && !s.pendingSharedPin));
         const pose = !navigated && slotsChanged && s.planMode === prev.planMode
           ? s.pendingSharedPose ?? readCameraPose() ?? decodeUrlState(window.location.search).pose
           : keepPose ? decodeUrlState(window.location.search).pose : undefined;

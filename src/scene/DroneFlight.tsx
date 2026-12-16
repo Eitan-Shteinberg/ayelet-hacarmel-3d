@@ -13,6 +13,7 @@ import { buildDroneWorld, droneRootKeys, type DroneWorld } from './droneWorld';
 import { ScenicGuide } from './exploreRoute';
 import { registerFlightIdentification } from '../lib/flightIdentification';
 import { pickVisibleFlightBuilding } from './flightBuildingPick';
+import {pageIsAway,watchPageActivity} from '../lib/flightLifecycle';
 
 type Props = { meta: SceneMetadata; project: Project1961Data; trees: TreeTuple[] | null; isMobile: boolean };
 type Frame = Pick<RootState,'gl'|'scene'|'camera'|'clock'|'size'>;
@@ -52,7 +53,7 @@ class GuideDriver {
       }
       state.clearInput();
     }
-    const command=this.seq!==api.seq, first=this.seq<0, hidden=typeof document!=='undefined'&&document.hidden;
+    const command=this.seq!==api.seq, first=this.seq<0, hidden=pageIsAway();
     const interrupted=this.brakeSeq!==state.brakeSeq && this.brakeSeq!==-1;
     const home=this.homeSeq!==state.homeSeq&&this.homeSeq!==-1;
     this.brakeSeq=state.brakeSeq;this.homeSeq=state.homeSeq;
@@ -66,19 +67,18 @@ class GuideDriver {
         // opened. An explicit replacement cut, on the other hand, wins outright.
         if(first && this.openingSeq!==api.seq && (action?.kind==='pause'||action?.kind==='takeover'||action?.kind==='resume')) {
           if(!this.opening)pilot.launch(world,lens,plot,modeData);
-          else pilot.command(world,lens,this.opening.kind==='resume'?{kind:'stop',stop:this.opening.stop}:this.opening);
+          else pilot.command(world,lens,this.opening.kind==='resume'?{kind:'stop',stop:this.opening.stop}:this.opening,state.speedMultiplier);
         }
         if(!action)pilot.launch(world,lens,plot,modeData);
         else if(first&&this.openingSeq===api.seq&&action.kind==='resume')pilot.command(world,lens,{kind:'stop',stop:action.stop});
-        else pilot.command(world,lens,action);
-        if(action?.kind!=='takeover')state.clearInput();
+        else pilot.command(world,lens,action,state.speedMultiplier);
+        if(action?.kind!=='takeover'&&action?.kind!=='pause')state.clearInput();
       }
       if(hidden || state.paused || (interrupted && interruptedSeq>=this.seq)) {
-        if(pilot.mode!=='still')pilot.pause();
+        if(pilot.mode==='tour'||pilot.mode==='orbit')pilot.pause();
         sim.brake();
       } else if(!changed&&!home&&(!command || api.action?.kind==='takeover')) {
-        const axes=api.fast&&!state.axes.boost?{...state.axes,boost:true}:state.axes;
-        pilot.advance(world,lens,axes,state.consumeLook(),dt,reduced);
+        pilot.advance(world,lens,state.axes,state.consumeLook(),dt,reduced,state.speedMultiplier);
       }
       if(pilot.valid)sim.frame(this.camera,lens);
     }
@@ -178,7 +178,7 @@ export class DroneFlightPass {
         } else if (this.flying) {
           if (this.brakeSeq!==state.brakeSeq || state.paused) {
             this.brakeSeq=state.brakeSeq; this.sim.brake(); status='flying';
-          } else status=this.sim.advance(world,state.axes,state.consumeLook(),dt,lens,reduced);
+          } else status=this.sim.advance(world,state.axes,state.consumeLook(),dt,lens,reduced,state.speedMultiplier);
         } else status='blocked';
       } else if (this.checked || now-this.waitingSince>=15) status='blocked';
       if(this.flying) {
@@ -216,19 +216,13 @@ export function DroneFlight({meta,project,trees,isMobile}: Props) {
   // commit, not during React render, including a change of plan or facade style.
   const pass = useMemo(() => new DroneFlightPass(meta.terrain,mode,trees),[meta.terrain,mode,trees,project,style]);
   useLayoutEffect(()=>registerFlightIdentification(pass.identify),[pass]);
-  // Browsers need not deliver a single frame between hiding and showing a tab.
-  // This guard also applies while another explore surface temporarily owns input.
-  useEffect(()=>{
-    if(typeof document==='undefined')return;
-    const hide=()=>{
-      const state=useDrone.getState();
-      if(document.hidden && state.active && !state.paused && useFlightGuide.getState().enabled)state.setPaused(true);
-    };
-    document.addEventListener('visibilitychange',hide);
-    hide();
-    return ()=>document.removeEventListener('visibilitychange',hide);
-  },[]);
-  useFrame((frame,dt) => pass.draw(frame,dt,roots,ship.current,plot,isMobile,reduced),1);
+  const freshClock=useRef(false);
+  useEffect(()=>watchPageActivity(()=>{freshClock.current=true;}),[]);
+  useFrame((frame,dt) => {
+    if(pageIsAway())return;
+    pass.draw(frame,freshClock.current?0:dt,roots,ship.current,plot,isMobile,reduced);
+    freshClock.current=false;
+  },1);
   return <group name="virtual-flight-airframe" ref={ship} visible={false}>
     <DroneModel reducedMotion={reduced}/>
   </group>;

@@ -280,14 +280,16 @@ describe('opt-in discovery cockpit', () => {
   it('supports dual physical pads, one-thumb steering, speed parity and checked steps without held contacts', () => {
     useAppStore.setState({lang:'he'}); begin(); mount(true);
     expect(find('.drone-pads').dir).toBe('ltr');
-    click('#flight-navigate');click('#flight-tab-controls');click('#flight-speed');
-    expect(useFlightGuide.getState().fast).toBe(true);
+    click('#flight-faster');click('#flight-faster');expect(flight().speedMultiplier).toBe(4);
+    expect(find('#flight-speed-reset').textContent).toBe('4×');click('#flight-slower');expect(flight().speedMultiplier).toBe(2);
+    click('#flight-navigate');click('#flight-tab-controls');
     click('[data-flight-control="assist"]');click('#flight-close-navigation');
     const move = find('.drone-stick');padGeometry(move,0);
     pointer(move,'pointerdown',1,85,15);
     expect(flight().axes.forward).toBeGreaterThan(0);expect(flight().axes.turn).toBeCloseTo(flight().axes.forward);expect(flight().axes.right).toBe(0);
     pointer(move,'pointerup',1);
     click('[data-flight-step="lift:1"]');expect(useFlightGuide.getState().action).toEqual({kind:'step',axis:'lift',sign:1});
+    click('#flight-speed-reset');expect(flight().speedMultiplier).toBe(1);
     click('#flight-navigate');click('#flight-tab-controls');click('[data-flight-control="steps"]');key('Escape');
     expect(host.querySelector('.drone-stick')).toBeNull();
     click('[data-flight-step="right:-1"]');expect(useFlightGuide.getState().action).toEqual({kind:'step',axis:'right',sign:-1});
@@ -301,7 +303,7 @@ describe('opt-in discovery cockpit', () => {
     const move=group('Travel pad'),captured=padGeometry(move,0);
     pointer(move,'pointerdown',1,90,50);key('KeyW');
     act(() => window.dispatchEvent(new Event('resize')));
-    expect(captured.size).toBe(0);expect(flight().axes).toEqual(neutral);expect(flight().paused).toBe(true);
+    expect(captured.size).toBe(0);expect(flight().axes).toEqual(neutral);expect(flight().paused).toBe(false);
     click('#flight-navigate');click('#flight-tab-places');
     expect(document.activeElement).toBe(find('[data-flight-search]'));
     expect(key('KeyW').defaultPrevented).toBe(false);expect(key('Home').defaultPrevented).toBe(false);
@@ -310,8 +312,35 @@ describe('opt-in discovery cockpit', () => {
     expect(document.activeElement).toBe(find('.flight-place h4'));
     key('Escape');expect(flight().active).toBe(true);expect(document.activeElement).toBe(find('[data-explore-place="stop-bend"]'));
     expect((find('[data-flight-search]') as HTMLInputElement).value).toBe('bend');
-    key('Escape');expect(flight().active).toBe(true);expect(flight().paused).toBe(true);
+    key('Escape');expect(flight().active).toBe(true);expect(flight().paused).toBe(false);
     expect(document.activeElement).toBe(find('#flight-navigate'));key('Escape');expect(flight().active).toBe(false);
+  });
+
+  it.each(['visibility','bfcache','freeze','blur','rotation'])('accepts a fresh touch after %s with no hidden frame and does not replay the old one',reason=>{
+    begin({mode:'manual',stop:null});mount(true);
+    const pad=group('Travel pad'),captured=padGeometry(pad,0),hidden=vi.spyOn(document,'hidden','get').mockReturnValue(false);
+    pointer(pad,'pointerdown',1,50,5);key('KeyR');expect(flight().axes.forward).toBeGreaterThan(.8);
+    const cycle=()=>{
+      if(reason==='visibility'){hidden.mockReturnValue(true);document.dispatchEvent(new Event('visibilitychange'));
+        hidden.mockReturnValue(false);document.dispatchEvent(new Event('visibilitychange'));}
+      else if(reason==='bfcache'){window.dispatchEvent(new Event('pagehide'));window.dispatchEvent(new Event('pageshow'));}
+      else if(reason==='freeze'){document.dispatchEvent(new Event('freeze'));document.dispatchEvent(new Event('resume'));}
+      else if(reason==='blur'){window.dispatchEvent(new Event('blur'));window.dispatchEvent(new Event('focus'));}
+      else window.dispatchEvent(new Event('orientationchange'));
+    };
+    act(cycle);expect(captured.size).toBe(0);expect(flight().axes).toEqual(neutral);expect(flight().paused).toBe(false);
+    pointer(pad,'pointermove',1,50,1);key('KeyR','keydown',{repeat:true});expect(flight().axes).toEqual(neutral);
+    pointer(pad,'pointerdown',3,95,50);expect(flight().axes.right).toBeGreaterThan(.8);pointer(pad,'pointerup',3);
+    click('#flight-navigate');click('#flight-tab-places');const search=find('[data-flight-search]') as HTMLInputElement;
+    input(search,'library');act(cycle);expect(search.value).toBe('library');expect(flight().paused).toBe(true);
+    key('Escape');expect(flight().paused).toBe(false);
+    act(()=>flight().setPaused(true));act(cycle);expect(flight().paused).toBe(true);
+  });
+  it('offers repeated speed changes on the main HUD by tap or key without changing the speed while typing',()=>{
+    begin({mode:'manual'});mount(false);key('Equal');key('NumpadAdd');expect(flight().speedMultiplier).toBe(4);
+    key('Minus');expect(flight().speedMultiplier).toBe(2);key('Digit1');expect(flight().speedMultiplier).toBe(1);
+    click('#flight-navigate');click('#flight-tab-places');key('Equal');expect(flight().speedMultiplier).toBe(1);
+    key('Escape');expect(find('#flight-faster').closest('[hidden],[inert]')).toBeNull();
   });
 
   it('pauses and clears the pilot before opening external composition and leaves the explorer snapshot to its owner', () => {

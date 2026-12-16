@@ -19,6 +19,7 @@ type Network = Partial<EventTarget> & { saveData?: boolean; effectiveType?: stri
 function connection() {
   return typeof navigator !== 'undefined' ? (navigator as Navigator & {connection?: Network}).connection : undefined;
 }
+export const savesData = () => connection()?.saveData === true;
 export function constrainedConnection() {
   const net = connection();
   return net?.saveData === true || net?.effectiveType === '2g' || net?.effectiveType === 'slow-2g';
@@ -29,3 +30,4 @@ function watchNetwork(notify: () => void) {
   return () => net?.removeEventListener?.('change', notify);
 }
 export const useConstrainedConnection = () => useSyncExternalStore(watchNetwork, constrainedConnection, off);
+export const useSaveData = () => useSyncExternalStore(watchNetwork, savesData, off);

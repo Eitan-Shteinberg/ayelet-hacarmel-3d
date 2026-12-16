@@ -4,6 +4,14 @@ import {useAppStore} from './useAppStore';
 
 const flight=useDrone.getState;
 afterEach(()=>flight().exit());
+it('doubles/halves the selected rate to representability, independently of boost, brake, or home',()=>{
+  flight().enter();flight().adjustSpeed(-1);expect(flight().speedMultiplier).toBe(1);
+  for(let i=0;i<1023;i++)flight().adjustSpeed(1);
+  expect(flight().speedMultiplier).toBe(2**1023);flight().adjustSpeed(1);expect(flight().speedMultiplier).toBe(2**1023);
+  flight().adjustSpeed(-1);flight().setInput('keys',{boost:true});flight().brake();flight().home();flight().setPaused(true);
+  expect(flight().speedMultiplier).toBe(2**1022);flight().resetSpeed();expect(flight().speedMultiplier).toBe(1);
+  flight().adjustSpeed(1);flight().exit();flight().enter();expect(flight().speedMultiplier).toBe(1);
+});
 it('combines inputs without crossing sources, bounds look and releases all commands on brake, pause, home and exit',()=>{
   flight().enter(); flight().setInput('keys',{forward:.5,boost:true});flight().setInput('move',{right:1,forward:.9});
   flight().setInput('look',{turn:-.5,lift:.75});expect(flight().axes).toEqual({forward:1,right:1,lift:.75,turn:-.5,boost:true});

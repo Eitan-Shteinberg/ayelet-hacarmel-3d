@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, PerspectiveCamera, Vector3 } from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { DroneAxes } from '../store/drone';
 import type { Plot1961, SceneMetadata } from '../types';
 import { DroneSimulation, flightLens } from './droneSimulation';
@@ -18,10 +18,10 @@ function launch(w: DroneWorld, cameraLens=lens) {
   expect(sim.launch(w,plot,'existing',cameraLens)).toBe(true);
   return sim;
 }
-function fly(sim: DroneSimulation, w: DroneWorld, axes: Partial<DroneAxes>, seconds: number, fps=60, reduced=false) {
+function fly(sim: DroneSimulation, w: DroneWorld, axes: Partial<DroneAxes>, seconds: number, fps=60, reduced=false,rate=1) {
   let status: ReturnType<DroneSimulation['advance']> = 'loading';
   for (let i=0; i<Math.round(seconds*fps); i++)
-    status=sim.advance(w,{...neutral,...axes},look,1/fps,lens,reduced);
+    status=sim.advance(w,{...neutral,...axes},look,1/fps,lens,reduced,rate);
   return status;
 }
 
@@ -62,7 +62,8 @@ describe('metre-scale hover and chase',() => {
     sim.brake(); expect(sim.velocity.lengthSq()).toBe(0);
     const halt=sim.position.clone();
     fly(sim,w,{},.5); expect(sim.position).toEqual(halt);
-    fly(sim,w,{right:1},1); fly(sim,w,{},3);
+    fly(sim,w,{right:1},1,60,false,8);expect(sim.velocity.length()).toBeGreaterThan(90);
+    fly(sim,w,{},3,60,false,8);
     const still=sim.position.clone(), eye=sim.eye.clone();
     fly(sim,w,{},2); expect(sim.position).toEqual(still); expect(sim.eye).toEqual(eye); expect(sim.roll).toBe(0);
     expect(sim.launch(w,plot,'existing',lens)).toBe(true);
@@ -121,6 +122,47 @@ describe('metre-scale hover and chase',() => {
   });
 });
 
+it('projects even the largest selection to clear chart travel, with the same bounded work as an oversize request',()=>{
+  const traces=[2**20,2**1023].map(scale=>{
+    const height=vi.fn(flat.heightIn), w=new DroneWorld(chart,{groundY:flat.groundY,heightIn:height},new DroneSolids());
+    const sim=new DroneSimulation(),origin=new Vector3(0,60,0);
+    expect(sim.place(w,origin,0,.35,lens)).toBeNull();height.mockClear();
+    expect(sim.advance(w,{...neutral,forward:1,boost:true},look,.1,lens,false,scale)).toBe('limited');
+    const calls=height.mock.calls.length;
+    expect(calls).toBeLessThan(200);expect(sim.reason).toBe('boundary');
+    expect(sim.position.z).toBeLessThan(-995);expect(w.inside(sim.position.x,sim.position.z)).toBe(true);
+    expect(sim.telemetry(w,'limited').speed).toBe(0);
+    const cam=new PerspectiveCamera();sim.frame(cam,lens);
+    expect([...cam.matrixWorld.elements,sim.pitch,sim.roll].every(Number.isFinite)).toBe(true);
+    const stopped=sim.position.clone();sim.advance(w,neutral,look,.1,lens,false,scale);expect(sim.position).toEqual(stopped);
+    sim.advance(w,{...neutral,lift:1},look,.1,lens,false,scale);
+    expect(sim.position.y).toBeCloseTo(748.2);expect(sim.eye.y+ROTOR_CLEARANCE).toBeLessThanOrEqual(FLIGHT_CEILING_ASL_M);
+    return {stopped,calls};
+  });
+  expect(traces[1]).toEqual(traces[0]);
+});
+
+it.each(['solid','terrain','boom'] as const)('checks the whole %s sweep before advancing even when the endpoint is clear',kind=>{
+  const ground={groundY:flat.groundY,heightIn:(x0:number,_z0:number,x1:number)=>kind==='terrain'&&x0<=85.01&&x1>=85 ? 100 : 0};
+  const w=new DroneWorld(chart,ground,new DroneSolids()),sim=new DroneSimulation(),from=new Vector3(0,60,0);
+  expect(sim.place(w,from,0,.35,lens)).toBeNull();const eye=sim.eye.clone();
+  if(kind!=='terrain'){
+    const wall=new Mesh(new BoxGeometry(.02,kind==='solid'?100:.1,kind==='solid'?18:.1));
+    wall.position.copy(kind==='solid'?from:from.clone().lerp(eye,.5)).setX(85);w.solids.addRoot(wall);
+  }
+  const beyond=from.clone().setX(170);
+  expect(w.contact(beyond,beyond)).toBeNull();
+  expect(w.constraint(from,beyond)).toBe(kind==='boom'?null:kind);
+  const status=sim.advance(w,{...neutral,right:1},look,.1,lens,false,2**1023);
+  expect(status).not.toBe('flying');
+  if(kind==='boom')expect(sim.reason).toBe('camera');
+  // The lens may shorten/raise slightly at the boom-only obstacle, but cannot
+  // emerge on its far side with an unchecked intermediate sweep.
+  expect(sim.position.x).toBeGreaterThan(80);expect(sim.position.x).toBeLessThan(kind==='boom'?90:85);
+  expect(w.contact(from,sim.position)).toBeNull();expect(w.boomClear(from,eye,sim.position,sim.eye)).toBe(true);
+  expect(w.contact(eye,sim.eye,.28)).toBeNull();expect(sim.velocity.length()).toBe(0);
+});
+
 it('sweeps the rotor volume through a thin, transformed instance and does not seal the street alongside a rotated block',() => {
   const solids=new DroneSolids(), mesh=new InstancedMesh(new BoxGeometry(.06,30,30),undefined,1);
   mesh.setMatrixAt(0,new Matrix4().makeRotationY(Math.PI/4)); const group=new Group();
@@ -137,11 +179,12 @@ it('never cuts the boom, its return path, or the rotors through a facade during 
   let limited=false;
   for (let i=0;i<220;i++) {
     const from = sim.position.clone(), eye=sim.eye.clone();
-    const status=sim.advance(w,{...neutral,right:1,turn:i<110? .45:0,boost:true},look,1/30,lens,false);
+    const status=sim.advance(w,{...neutral,right:1,turn:i<110? .45:0,boost:true},look,1/30,lens,false,4);
     limited ||= status!=='flying';
     expect(w.contact(from,sim.position)).toBeNull();
     expect(w.contact(eye,sim.eye,.28)).toBeNull();
     expect(w.contact(sim.position,sim.eye)).toBeNull();
+    expect(w.boomClear(from,eye,sim.position,sim.eye)).toBe(true);
   }
   expect(limited).toBe(true);
 });

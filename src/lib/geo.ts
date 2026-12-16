@@ -6,6 +6,7 @@ import type {
   Project1961Data,
   ProjectId,
   ProjectScope,
+  SceneMetadata,
   SeasonId,
   TerrainMode,
   TravelPace,
@@ -56,6 +57,18 @@ export function imageryExport([x0, n0, x1, n1]: BoundsEN, pixelsPerMetre: number
   if (limit < 1) throw new RangeError('Aerial extent cannot fit the texture limit at its exact aspect ratio');
   const k = Math.min(limit, Math.max(1, Math.round(pixelsPerMetre*g)));
   return `${ESRI_WORLD_IMAGERY}/export?bbox=${bbox}&bboxSR=2039&imageSR=2039&size=${w/g*k},${h/g*k}&format=jpg&f=image`;
+}
+
+export function aerialSources(terrain: SceneMetadata['terrain'], mobile: boolean, limit: number, constrained: boolean) {
+  const regional = terrain.regional_bounds_local, density = regionalPixelsPerMetre(mobile);
+  const preview = imageryExport(regional, REGIONAL_PREVIEW_PIXELS_PER_METRE, limit);
+  const full = constrained ? preview : imageryExport(regional, density, limit);
+  return {
+    preview, full: full === preview ? null : full,
+    site: imageryExport(terrain.site_bounds_local, AERIAL_PIXELS_PER_METRE,
+      Math.min(limit, constrained ? 1024 : mobile ? 2048 : 4096)),
+    crest: imageryExport(terrain.carmel_crest.bounds_local, density/2, Math.min(limit, constrained ? 1024 : 4096)),
+  };
 }
 
 export function threeToItm(x: number, y: number, z: number): { E: number; N: number; Z: number } {

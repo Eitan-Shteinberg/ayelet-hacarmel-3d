@@ -2,6 +2,7 @@ import {ArrowUpRight,Compass,MapPin,Mountain,Route,Search,Waypoints} from 'lucid
 import {useAppStore} from '../store/useAppStore';
 import {openSurface,showProjects,startExploration,startRidgeTour,useExploration} from '../store/exploration';
 import './scenic.css';
+import {SatelliteControl} from './SatelliteControl';
 
 export function ScenicOpening(){
   const he=useAppStore(s=>s.lang==='he'),proposed=useAppStore(s=>s.terrainMode==='proposed');
@@ -15,6 +16,7 @@ export function ScenicOpening(){
         <button lang={he?'en':'he'} onClick={()=>useAppStore.getState().toggleLang()}>{he?'EN':'עברית'}</button>
       </nav>
     </header>
+    <div className="scenic-map-control"><SatelliteControl/></div>
     <div className="scenic-caption">
       <p className="scenic-kicker"><MapPin size={14}/>{he?'טירת כרמל · חוף הים התיכון':'Tirat Carmel · Mediterranean coast'}</p>
       <h1 id="scenic-title">{he?'בין ההר לים':'Where the Carmel meets the sea'}</h1>

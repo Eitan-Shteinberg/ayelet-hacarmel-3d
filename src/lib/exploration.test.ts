@@ -58,14 +58,16 @@ it('preserves the explorer, chosen floor, flight pose/stop and pins through insp
   const stop=observeFlightExit();useExploration.setState({enabled:true,panorama:false,noRenderer:false});
   s.selectPlot('8',null,'peek');s.setSunHour(10);
   try{
-    startExploration({kind:'stop',stop:'sea'});useFlightGuide.setState({fix,stop:'sea',mode:'still',next:'ridge',fast:true});
+    startExploration({kind:'stop',stop:'sea'});useFlightGuide.setState({fix,stop:'sea',mode:'still',next:'ridge'});
+    useDrone.getState().adjustSpeed(1);useDrone.getState().adjustSpeed(1);
     openSurface('places');expect(useDrone.getState().paused).toBe(true);
     inspectFromFlight(plot,'16');expect(useAppStore.getState().selectedPlot).toBe('16');expect(useDrone.getState().active).toBe(false);
     const apt=plot.apartments.find(a=>a.id===useAppStore.getState().selectedAptId)!;
     expect(apt.eye_height_asl_m).toBe(plot.apartments.reduce((a,b)=>Math.abs(a.eye_height_asl_m-95)<=Math.abs(b.eye_height_asl_m-95)?a:b).eye_height_asl_m);
     s.saveComparisonSlot('A',apt);s.selectApt(apt.id,true);s.setSunHour(17);startExploration();
     expect(useAppStore.getState()).toMatchObject({selectedPlot:'8',sheetSnap:'peek',sunHour:10});
-    expect(useFlightGuide.getState()).toMatchObject({action:{kind:'restore',fix,stop:'sea',next:'ridge'},fast:true});
+    expect(useFlightGuide.getState()).toMatchObject({action:{kind:'restore',fix,stop:'sea',next:'ridge'}});
+    expect(useDrone.getState().speedMultiplier).toBe(4);
     expect(useDrone.getState().axes.forward).toBe(0);
     useDrone.getState().exit();expect(useAppStore.getState()).toMatchObject({pendingSharedPose:pose,comparisonSlots:{A:{aptId:apt.id}}});
     expect(useFlightGuide.getState().enabled).toBe(false);

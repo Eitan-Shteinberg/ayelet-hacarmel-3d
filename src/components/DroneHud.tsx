@@ -5,6 +5,10 @@ import { clearFlightIdentification, identifyFlightBuilding, useFlightIdentificat
 import { useCloseRequest } from '../lib/useCloseRequest';
 import { useSceneIssues } from '../lib/sceneIssues';
 import { useDrone } from '../store/drone';
+import {pageIsAway,stopInterruptedFlight,watchPageActivity} from '../lib/flightLifecycle';
+import {FlightSpeed,handleSpeedKey} from './FlightSpeed';
+import {SatelliteControl} from './SatelliteControl';
+import {ESRI_WORLD_IMAGERY} from '../lib/geo';
 import { useFlightGuide, type GuideAction, type StopId } from '../store/flightGuide';
 import { useAppStore } from '../store/useAppStore';
 import { FlightDiscovery, FlightLocator, flightLimitText, followingStop, stopById, type DiscoveryPanel, type DiscoveryProps } from './FlightDiscovery';
@@ -55,7 +59,7 @@ function keyCode(e: KeyboardEvent) {
 }
 const canFly = () => {
   const { active, paused } = useDrone.getState();
-  return active && !paused && !document.hidden;
+  return active && !paused && !pageIsAway();
 };
 function interruptGuidance() {
   const g = useFlightGuide.getState();
@@ -218,6 +222,11 @@ function FlightLayerRecovery({ text, reset }: { text: Copy; reset: () => void })
     }}>{text.retry}</button>
   </div>;
 }
+function FlightMapControl(){
+  const credit=useAppStore(s=>s.aerialVisible&&s.satelliteOverlay&&s.visualStyle==='concept');
+  return <div className="flight-map-control"><SatelliteControl/>{credit&&<a className="flight-map-credit" href={ESRI_WORLD_IMAGERY}
+    dir="ltr" target="_blank" rel="noreferrer">© Esri World Imagery · Vantor</a>}</div>;
+}
 
 function Stick({ slot, text, controls, assisted }: { slot: 'move' | 'look'; text: Copy; controls: PilotInputs; assisted?: {name:string;hint:string} }) {
   const travel = slot === 'move', Left = travel && !assisted ? ArrowLeft : RotateCcw, Right = travel && !assisted ? ArrowRight : RotateCw;
@@ -232,18 +241,19 @@ function Stick({ slot, text, controls, assisted }: { slot: 'move' | 'look'; text
   </div>;
 }
 
-function usePilotLifecycle(root: RefObject<HTMLDivElement | null>, controls: PilotInputs, resumeManual?: RefObject<boolean>) {
-  const guided = !!resumeManual;
+function usePilotLifecycle(root: RefObject<HTMLDivElement | null>, controls: PilotInputs, onInterrupt?: (next:StopId)=>void) {
+  const guided = !!onInterrupt;
   useLayoutEffect(() => {
     const hud = root.current!;
     hud.focus({ preventScroll: true });
     const stop = () => {
       controls.reset();
-      if (resumeManual) { resumeManual.current = false; interruptGuidance(); }
-      else useDrone.getState().brake();
+      const g=useFlightGuide.getState();
+      if(g.mode==='tour'&&g.next)onInterrupt?.(g.next);
     };
-    const visibility = () => { if (document.hidden) stop(); };
-    const loseFocus = (e: FocusEvent) => { if (e.relatedTarget instanceof Node && !hud.contains(e.relatedTarget)) stop(); };
+    const park=()=>{stop();stopInterruptedFlight();};
+    const unwatch=watchPageActivity(event=>{if(event!=='back')stop();});
+    const loseFocus = (e: FocusEvent) => { if (e.relatedTarget instanceof Node && !hud.contains(e.relatedTarget)) park(); };
     const blockWheel = (e: WheelEvent) => {
       if (guided ? !e.ctrlKey && !(e.target instanceof Element && e.target.closest('.flight-sheet')) :
         e.ctrlKey || !(e.target instanceof Element && e.target.closest('.drone-guide'))) e.preventDefault();
@@ -253,24 +263,20 @@ function usePilotLifecycle(root: RefObject<HTMLDivElement | null>, controls: Pil
     hud.addEventListener('wheel', blockWheel, { passive: false });
     hud.addEventListener('gesturestart', blockGesture, { passive: false });
     hud.addEventListener('gesturechange', blockGesture, { passive: false });
-    window.addEventListener('blur', stop);
-    if (guided) { window.addEventListener('resize', stop); window.addEventListener('orientationchange', stop); hud.addEventListener('focusout', loseFocus); }
+    if (guided) hud.addEventListener('focusout', loseFocus);
     window.addEventListener('pointerdown', controls.observeDown, true);
     window.addEventListener('pointerup', controls.end, true);
-    const cancel = guided ? (e: globalThis.PointerEvent) => {if (controls.owns(e.pointerId)) stop(); else controls.end(e);} : controls.end;
+    const cancel = guided ? (e: globalThis.PointerEvent) => {if (controls.owns(e.pointerId)) park(); else controls.end(e);} : controls.end;
     window.addEventListener('pointercancel', cancel, true);
-    document.addEventListener('visibilitychange', visibility);
     return () => {
       hud.removeEventListener('wheel', blockWheel);
       hud.removeEventListener('gesturestart', blockGesture); hud.removeEventListener('gesturechange', blockGesture);
-      window.removeEventListener('blur', stop);
-      window.removeEventListener('resize', stop); window.removeEventListener('orientationchange', stop); hud.removeEventListener('focusout', loseFocus);
+      unwatch();hud.removeEventListener('focusout', loseFocus);
       window.removeEventListener('pointerdown', controls.observeDown, true);
       window.removeEventListener('pointerup', controls.end, true); window.removeEventListener('pointercancel', cancel, true);
-      document.removeEventListener('visibilitychange', visibility);
       controls.reset();
     };
-  }, [controls, root, guided, resumeManual]);
+  }, [controls, root, guided, onInterrupt]);
 }
 
 function ActiveHud({ isMobile }: { isMobile: boolean }) {
@@ -327,7 +333,8 @@ function ActiveHud({ isMobile }: { isMobile: boolean }) {
     }
     // Buttons keep native Space/Enter activation when reached by Tab.
     if ((code === 'Space' || e.key === ' ') && (e.target as Element).closest('button')) return;
-    if (help || document.hidden) return;
+    if (help || pageIsAway()) return;
+    if(handleSpeedKey(e))return;
     if (motionKeys.has(code)) {
       e.preventDefault();
       if (!e.repeat && canFly()) {
@@ -352,12 +359,14 @@ function ActiveHud({ isMobile }: { isMobile: boolean }) {
         <FlightInstruments text={text} paused={paused}/>
         <button className="drone-exit drone-panel" type="button" aria-label={text.exit} aria-keyshortcuts="Escape" onClick={() => command('exit')}>
           <X aria-hidden="true"/>{text.exitShort}</button>
+        <FlightMapControl/>
         <FlightLayerRecovery text={text} reset={controls.reset}/>
       </header>
       <div className="drone-pads" dir="ltr" aria-disabled={paused}>
         <Stick slot="move" text={text} controls={controls}/><Stick slot="look" text={text} controls={controls}/>
       </div>
       <div className="drone-tools">
+        <FlightSpeed/>
         <p id="drone-flight-hint">{isMobile ? text.mobileHint : text.desktopHint}</p>
         <div className="drone-actions drone-panel">
           <button type="button" aria-label={text.homeTitle} title={text.homeTitle} aria-keyshortcuts="Home" onClick={() => command('home')}><Home aria-hidden="true"/>{text.home}</button>
@@ -385,7 +394,7 @@ function ActiveHud({ isMobile }: { isMobile: boolean }) {
 
 const guideCopy = {
   en: {
-    nav: 'Navigate', speed: 'Fast flight', fastHint: 'Same boost as holding Shift.', mode: 'Pilot controls',
+    nav: 'Navigate', mode: 'Pilot controls',
     pads: 'Two pads', assist: 'One thumb', steps: 'Tap to step', show: 'Show on-screen controls',
     assisted: 'Travel / turn', assistHint: 'Push up or down to travel, sideways to turn. Tap the height controls to climb or descend.',
     stepHint: 'Tap once for one checked movement. Arrows are relative to the aircraft.',
@@ -395,7 +404,7 @@ const guideCopy = {
     hint: 'Tap a project building in free flight, or use Navigate to find places.',
   },
   he: {
-    nav: 'ניווט', speed: 'טיסה מהירה', fastHint: 'כמו לחיצה רצופה על Shift.', mode: 'פקדי הטיסה',
+    nav: 'ניווט', mode: 'פקדי הטיסה',
     pads: 'שני משטחים', assist: 'אגודל אחד', steps: 'תנועה בהקשה', show: 'הצגת פקדים על המסך',
     assisted: 'תנועה / סיבוב', assistHint: 'דחיפה למעלה או למטה לתנועה, ולצדדים לסיבוב. לשינוי גובה מקישים על פקדי הגובה.',
     stepHint: 'כל הקשה מבצעת צעד בדוק אחד. הכיוונים יחסיים לרחפן.',
@@ -421,7 +430,8 @@ function StepKeys({text, heightOnly, step}: {text:typeof guideCopy.en; heightOnl
 function GuidedHud({ isMobile, ...discovery }: DiscoveryProps & {isMobile:boolean}) {
   const lang = useAppStore(s => s.lang), text = copy[lang], t = guideCopy[lang];
   const paused = useDrone(s => s.paused), mode = useFlightGuide(s => s.mode), stop = useFlightGuide(s => s.stop);
-  const next = useFlightGuide(s => s.next), reason = useFlightGuide(s => s.reason), fast = useFlightGuide(s => s.fast);
+  const next = useFlightGuide(s => s.next), reason = useFlightGuide(s => s.reason);
+  const midChapter=useFlightGuide(s=>s.mode==='still'&&s.remaining>0&&!s.stop&&!!s.next);
   const ready = useFlightGuide(s => !!s.fix);
   const root = useRef<HTMLDivElement>(null), opener = useRef<HTMLElement | null>(null);
   const previous = useRef<DiscoveryPanel | null>(null);
@@ -436,8 +446,8 @@ function GuidedHud({ isMobile, ...discovery }: DiscoveryProps & {isMobile:boolea
   const target = next ?? (lastTarget !== stop ? lastTarget : null) ?? followingStop(stop);
   const destination = selected && canJumpToPlace(selected) ? selected : stopById(target) ?? stopById(stop);
   const moving = mode === 'tour' || mode === 'orbit';
-  const rejoining = !!target && (lastTarget === target || reason === 'connection');
-  usePilotLifecycle(root, controls, resumeManual);
+  const rejoining = !!target && (lastTarget === target || reason === 'connection'||midChapter);
+  usePilotLifecycle(root, controls, remember);
   useLayoutEffect(() => clearFlightIdentification, []);
   useLayoutEffect(() => { if (panel !== 'place') clearFlightIdentification(); },[panel]);
   useLayoutEffect(() => { if (paused) controls.reset(); }, [controls, paused]);
@@ -544,8 +554,9 @@ function GuidedHud({ isMobile, ...discovery }: DiscoveryProps & {isMobile:boolea
       }
       return;
     }
-    if (panel || (e.target as Element).closest('input,textarea,select,[contenteditable=true]') || document.hidden) return;
+    if (panel || (e.target as Element).closest('input,textarea,select,[contenteditable=true]') || pageIsAway()) return;
     if ((code === 'Space' || e.key === ' ') && (e.target as Element).closest('button')) return;
+    if(handleSpeedKey(e))return;
     if (code === 'KeyH' || e.key === '?') { e.preventDefault(); if (!e.repeat) openPanel('controls'); }
     else if (motionKeys.has(code)) {
       e.preventDefault();
@@ -569,6 +580,7 @@ function GuidedHud({ isMobile, ...discovery }: DiscoveryProps & {isMobile:boolea
         <div className="flight-hud-locator drone-panel">
           <FlightLocator lang={lang} directory={discovery.directory} crestBounds={discovery.crestBounds} destination={destination}/>
         </div>
+        <FlightMapControl/>
         <FlightLayerRecovery text={text} reset={controls.reset}/>
       </header>
       {pads && <div className={`drone-pads flight-pilot-${pilot}`} dir="ltr" aria-disabled={paused && pilot !== 'steps'}>
@@ -578,6 +590,7 @@ function GuidedHud({ isMobile, ...discovery }: DiscoveryProps & {isMobile:boolea
         </>}
       </div>}
       <div className="drone-tools">
+        <FlightSpeed/>
         {hint && <div className="flight-pilot-hint drone-panel"><p id="guided-flight-hint">{t.hint}</p>
           <button type="button" aria-label={t.dismiss} onClick={() => {setHint(false); root.current?.querySelector<HTMLElement>('#flight-navigate')?.focus();}}><X aria-hidden="true"/></button></div>}
         <div className="drone-actions drone-panel">
@@ -598,8 +611,6 @@ function GuidedHud({ isMobile, ...discovery }: DiscoveryProps & {isMobile:boolea
           data-flight-control={opt} aria-pressed={opt === pilot} onClick={() => {controls.reset();setPilot(opt);setPads(true);}}>{t[opt]}</button>)}</div>
         <p>{pilot === 'pads' ? `${text.moveHint} ${text.lookHint}` : pilot === 'assist' ? t.assistHint : t.stepHint}</p>
         <div className="flight-setting-list">
-          <button id="flight-speed" type="button" role="switch" aria-checked={fast} onClick={() => useFlightGuide.setState({fast:!fast})}>
-            <span>{t.speed}<small>{t.fastHint}</small></span><i aria-hidden="true"/></button>
           <button id="flight-show-pads" type="button" role="switch" aria-checked={pads} onClick={() => {controls.reset();setPads(!pads);}}>
             {t.show}<i aria-hidden="true"/></button>
           <button type="button" role="switch" aria-checked={hint} onClick={() => setHint(!hint)}>{t.hints}<i aria-hidden="true"/></button>

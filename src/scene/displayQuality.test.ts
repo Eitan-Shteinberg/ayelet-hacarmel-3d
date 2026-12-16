@@ -49,6 +49,10 @@ it('wakes stills without a self-invalidating loop, stops hidden ticks, restores 
     draw(true);expect(state.frameloop).toBe('demand');
     hidden.mockReturnValue(false);document.dispatchEvent(new Event('visibilitychange'));
     expect(state.frameloop).toBe('always');expect(clock.elapsedTime).toBe(26);
+    window.dispatchEvent(new Event('pagehide'));expect(state.frameloop).toBe('demand');
+    state.invalidate.mockClear();vi.advanceTimersByTime(60000);expect(state.invalidate).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event('pageshow'));expect(state.frameloop).toBe('always');
+    expect(state.invalidate).toHaveBeenCalled();expect(clock.elapsedTime).toBe(26);
     for(let i=0;i<40;i++)frame(state,.05);
     expect(state.viewport.dpr).toBe(1);expect(onDensity).toHaveBeenLastCalledWith(1);
     act(()=>useDrone.getState().setPaused(true));expect(state.frameloop).toBe('demand');

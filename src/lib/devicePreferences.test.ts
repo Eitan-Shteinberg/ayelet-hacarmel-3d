@@ -1,4 +1,4 @@
-import {afterEach, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import {act, createElement, type ComponentProps} from 'react';
 import {createRoot} from 'react-dom/client';
 import {SceneCanvas} from '../scene/SceneCanvas';
@@ -16,6 +16,10 @@ vi.mock('@react-three/fiber', async original => ({
   },
 }));
 const prior = Object.getOwnPropertyDescriptor(navigator,'connection');
+beforeEach(() => {
+  const saved = new Map<string,string>();
+  vi.stubGlobal('localStorage',{getItem:(key:string)=>saved.get(key)??null,setItem:(key:string,value:string)=>saved.set(key,value)});
+});
 afterEach(() => {
   if(prior) Object.defineProperty(navigator,'connection',prior); else Reflect.deleteProperty(navigator,'connection');
   useAppStore.setState(useAppStore.getInitialState());
@@ -43,7 +47,7 @@ it.each(['creation','loss'])('offers the static journey after renderer %s on the
 });
 
 it.each([
-  [{saveData:true},'',false], [{effectiveType:'slow-2g'},'',false], [{effectiveType:'2g'},'?sat=1',true],
+  [{saveData:true},'',false], [{effectiveType:'slow-2g'},'',true], [{effectiveType:'2g'},'',true], [{saveData:true},'?sat=1',true],
   [{effectiveType:'4g'},'',true], [{effectiveType:'4g'},'?sat=0',false],
 ] as const)('chooses an initial imagery policy for %o %s',async (connection,search,enabled) => {
   Object.defineProperty(navigator,'connection',{configurable:true,value:connection});
@@ -54,6 +58,25 @@ it.each([
   expect(new URLSearchParams(shareQuery(store.getState())).get('sat')).toBe(new URLSearchParams(search).get('sat'));
   store.getState().setSatelliteOverlay(true);
   expect(new URLSearchParams(shareQuery(store.getState())).get('sat')).toBe('1');
+});
+
+it('honors a legacy link without saving it, and persists only a direct change across entries',async () => {
+  Object.defineProperty(navigator,'connection',{configurable:true,value:{saveData:true}});
+  localStorage.setItem('ayelet-satellite-v1','1');
+  const boot = async(path:string) => {
+    history.replaceState(null,'',path); vi.resetModules();
+    return (await import('../store/useAppStore')).useAppStore.getState();
+  };
+  expect(await boot('/')).toMatchObject({satelliteOverlay:true,aerialOrigin:'saved'});
+  const linked = await boot('/?explore=1&sat=0#ridge');
+  expect(linked).toMatchObject({satelliteOverlay:false,aerialOrigin:'link'});
+  expect(localStorage.getItem('ayelet-satellite-v1')).toBe('1');
+  linked.setSatelliteOverlay(true);
+  expect(location.search+location.hash).toBe('?explore=1&sat=1#ridge');
+  (await boot('/?project=1960')).setSatelliteOverlay(false);
+  expect(await boot('/?project=1961')).toMatchObject({satelliteOverlay:false,aerialOrigin:'saved'});
+  expect(await boot('/?sat=1')).toMatchObject({satelliteOverlay:true,aerialOrigin:'link'});
+  expect(localStorage.getItem('ayelet-satellite-v1')).toBe('0');
 });
 
 it('labels the actual canvas and lowers mobile pixel density on a constrained connection', () => {

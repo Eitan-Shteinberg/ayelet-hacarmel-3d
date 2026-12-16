@@ -4,7 +4,7 @@ import { validCameraPose } from '../lib/cameraPose';
 import type { DroneAxes, DroneTelemetry } from '../store/drone';
 import type { FlightFix, FlightReason, Point3 } from '../store/flightGuide';
 import type { Plot1961, Project1961Data, ProjectScope, TerrainMode } from '../types';
-import { DroneWorld, FLIGHT_CEILING_ASL_M, ROTOR_CLEARANCE, type FlightContact } from './droneWorld';
+import { DroneWorld, FLIGHT_CEILING_ASL_M, ROTOR_CLEARANCE, flightScale, type FlightContact } from './droneWorld';
 
 const { clamp, degToRad, radToDeg } = MathUtils;
 const TAU = Math.PI*2;
@@ -18,8 +18,9 @@ const LAUNCH_GAZE_DOWN = .18; // About 10° below level: leave the distant skyli
 export type FlightLens = ReturnType<typeof flightLens>;
 export const finitePoint = (p: unknown): p is Point3 => Array.isArray(p) && p.length===3 &&
   [p[0],p[1],p[2]].every(Number.isFinite);
-const cause = (hit: ReturnType<DroneWorld['constraint']>): FlightReason =>
-  hit==='boundary' ? 'boundary' : hit ? 'obstacle' : null;
+type SweepHit = ReturnType<DroneWorld['constraint']> | 'camera';
+const cause = (hit: SweepHit): FlightReason =>
+  hit==='boundary' || hit==='camera' ? hit : hit ? 'obstacle' : null;
 
 export function flightLens(aspect: number, mobile: boolean) {
   const fov = clamp(radToDeg(2*Math.atan(Math.tan(degToRad(31))/aspect)),38,74);
@@ -92,17 +93,42 @@ export class DroneSimulation {
     this.stillOptics=focus ? {target:focus.clone().sub(this.eye).clampLength(0,100).add(this.eye),fov:lens.fov} : undefined;
   }
 
-  moveChecked(world: DroneWorld, p: Vector3, heading: number, elevation: number, lens: FlightLens,focus?:Vector3): FlightReason {
-    const hit=world.constraint(this.position,p);
-    if (hit || p.y>MAX_HOVER_Y) return cause(hit) ?? 'boundary';
+  private checkMove(world:DroneWorld,p:Vector3,heading:number,lens:FlightLens,mix:number,frameChord=false):SweepHit {
+    const hit=world.constraint(this.position,p) ?? (frameChord ? world.constraint(this.frameOrigin,p) : null);
+    if (hit || p.y>MAX_HOVER_Y) return hit ?? 'boundary';
+    if (!this.chase(world,p,heading,lens,mix) || !world.boomClear(this.position,this.eye,p,this.nextEye) ||
+        (frameChord && !world.boomClear(this.frameOrigin,this.frameEye,p,this.nextEye))) return 'camera';
+    return null;
+  }
+
+  /** Never commit a failed probe. Bisection starts with a chart-sized segment,
+   * not the unbounded user request; even a blocked diagonal costs at most 18 probes. */
+  private safePrefix(end:Vector3,check:(p:Vector3)=>SweepHit,hit:NonNullable<SweepHit>) {
+    const p=new Vector3(),distance=end.distanceTo(this.position);
+    let lo=0,hi=1;
+    for(let i=0;i<18 && (hi-lo)*distance>.02;i++) {
+      const mid=(lo+hi)*.5;
+      const blocked=check(p.lerpVectors(this.position,end,mid));
+      if(blocked){hi=mid;hit=blocked;}else lo=mid;
+    }
+    return {p:lo>0 && !check(p.lerpVectors(this.position,end,lo)) ? p : null,hit};
+  }
+
+  moveChecked(world: DroneWorld, p: Vector3, heading: number, elevation: number, lens: FlightLens,focus?:Vector3,
+    approach=false): FlightReason {
     const old=this.elevation;
     this.elevation=clamp(elevation,.1,1.1);
-    if (!this.chase(world,p,heading,lens,1) || !world.boomClear(this.position,this.eye,p,this.nextEye) ||
-        (focus && !this.framesFocus(world,p,focus,lens))) {
-      this.elevation=old; this.settled=false; return 'camera';
+    const check=(end:Vector3):SweepHit=>this.checkMove(world,end,heading,lens,1) ??
+      (focus && !this.framesFocus(world,end,focus,lens) ? 'camera' : null);
+    let hit:SweepHit=check(p);
+    if (hit) {
+      const prefix=approach ? this.safePrefix(p,check,hit) : null;
+      hit=prefix?.hit ?? hit;
+      if(!prefix?.p){this.elevation=old; this.settled=false; return cause(hit);}
+      p=prefix.p;
     }
     this.lastLens=lens; this.heading=heading;
-    this.position.copy(p); this.eye.copy(this.nextEye); this.lockFocus(focus,lens); return null;
+    this.position.copy(p); this.eye.copy(this.nextEye); this.lockFocus(focus,lens); return cause(hit);
   }
 
   restore(world: DroneWorld, fix: FlightFix, lens: FlightLens): FlightReason {
@@ -209,7 +235,7 @@ export class DroneSimulation {
   }
 
   advance(world: DroneWorld, axes: DroneAxes, look: {yaw:number; pitch:number}, seconds: number,
-    lens: FlightLens, reducedMotion: boolean, guided = false): DroneTelemetry['status'] {
+    lens: FlightLens, reducedMotion: boolean, speedMultiplier = 1): DroneTelemetry['status'] {
     this.reason=null;
     if (this.stillOptics && !axes.forward && !axes.right && !axes.turn && !axes.lift && !look.pitch && !look.yaw) return 'flying';
     const dt = clamp(seconds,0,.1); // Never replay suspended-tab time or a long GC stall.
@@ -227,45 +253,54 @@ export class DroneSimulation {
       const oldElevation = this.elevation;
       // Positive look pitch raises the gaze, lowering the behind/above boom.
       this.elevation = clamp(this.elevation-look.pitch/steps,.10,1.10);
-      const k = this.wish.lengthSq() ? 4.8 : 7.5, response = -Math.expm1(-k*h);
-      this.delta.copy(this.velocity).sub(this.wish).multiplyScalar(response/k).addScaledVector(this.wish,h);
+      const speed=this.wish.length(), k=speed ? 4.8 : 7.5, response=-Math.expm1(-k*h);
+      const driveTime=Math.max(0,h-response/k);
+      // Integrate in chart space. A request that could accelerate from rest
+      // beyond the entire map in this step is equivalent to reaching its edge.
+      // Limit BEFORE multiplying, leaving the store's speed selection untouched.
+      const scale=flightScale(speedMultiplier,world.span/Math.max(speed,Number.EPSILON)/Math.max(driveTime,Number.EPSILON));
+      this.wish.multiplyScalar(scale);
+      this.delta.copy(this.velocity).multiplyScalar(response/k).addScaledVector(this.wish,driveTime).clampLength(0,world.span);
       this.velocity.lerp(this.wish,response);
-      if (!this.wish.lengthSq() && this.velocity.lengthSq()<.008**2) this.velocity.set(0,0,0);
+      if (!speed && this.velocity.lengthSq()<.008**2) this.velocity.set(0,0,0);
       if (this.delta.y>MAX_HOVER_Y-this.position.y) {
         this.delta.y=MAX_HOVER_Y-this.position.y; this.velocity.y=0; contact='limited'; this.reason='boundary';
       }
       const next = this.next.copy(this.position).add(this.delta);
-      const hit = this.delta.lengthSq() ? world.constraint(this.position,next) : null;
-      if (hit) {
-        contact = hit==='solid' ? 'blocked' : 'limited'; this.reason=cause(hit); next.copy(this.position);
-        // Slide along clear components; a blocked forward move never prevents climbing away.
-        for (const axis of ['y','x','z'] as const) {
-          if (!this.delta[axis]) continue;
-          this.part.copy(next); this.part[axis] += this.delta[axis];
-          if (!world.contact(next,this.part)) next.copy(this.part);
-          else this.velocity[axis] = 0;
-        }
-        // The rendered segment connects the two poses, not the three slide probes.
-        if (world.contact(this.position,next)) { next.copy(this.position); this.velocity.set(0,0,0); }
-      }
       const updateView = !this.settled || lens!==this.lastLens || yaw!==0 ||
         oldElevation!==this.elevation || !next.equals(this.position);
-      // The visible displacement also spans several physics steps on a slow frame.
-      // Don't let its chord cut a corner that the individual substeps passed around.
-      const chord=updateView && i>0 ? world.constraint(this.frameOrigin,next) : null;
-      if (updateView && (chord || !this.chase(world,next,heading,lens,mix) ||
-          (i>0 && world.contact(this.frameEye,this.nextEye,.28)) ||
-          (guided && !world.boomClear(this.frameOrigin,this.frameEye,next,this.nextEye)))) {
-        this.elevation = oldElevation; this.settled=false; this.brake(); this.reason=cause(chord) ?? 'camera'; contact = 'blocked'; break;
+      let shortened=false;
+      if(updateView) {
+        const check=(end:Vector3)=>this.checkMove(world,end,heading,lens,mix,i>0);
+        const hit=check(next);
+        if(hit) {
+          const prefix=this.delta.length()>ROTOR_CLEARANCE ? this.safePrefix(next,check,hit) : null;
+          const limit=prefix?.hit ?? hit;
+          this.reason=cause(limit);contact=limit==='boundary'||limit==='terrain'?'limited':'blocked';
+          if(prefix?.p){next.copy(prefix.p);this.brake();shortened=true;}
+          else {
+            next.copy(this.position);
+            // Slide along clear components, but always check the resulting displayed chord.
+            if(hit!=='camera')for (const axis of ['y','x','z'] as const) {
+              if (!this.delta[axis]) continue;
+              this.part.copy(next); this.part[axis] += this.delta[axis];
+              if (!world.contact(next,this.part)) next.copy(this.part); else this.velocity[axis] = 0;
+            }
+            if(hit==='camera'||check(next)) {
+              this.elevation=oldElevation; this.settled=false; this.brake(); break;
+            }
+          }
+        }
       }
       if (updateView) {this.eye.copy(this.nextEye); this.stillOptics=undefined;}
       this.position.copy(next); this.heading = heading; this.lastLens = lens;
       const lean = reducedMotion ? .045 : .21;
-      const pitch = -clamp((this.velocity.x*s-this.velocity.z*c)/throttle,-1,1)*lean;
-      const roll = -clamp((this.velocity.x*c+this.velocity.z*s)/throttle+axes.turn*.25,-1,1)*lean;
+      const pitch = -clamp((this.velocity.x*s-this.velocity.z*c)/(throttle*scale),-1,1)*lean;
+      const roll = -clamp((this.velocity.x*c+this.velocity.z*s)/(throttle*scale)+axes.turn*.25,-1,1)*lean;
       this.pitch += (pitch-this.pitch)*mix; this.roll += (roll-this.roll)*mix;
       if (!pitch && Math.abs(this.pitch)<1e-4) this.pitch=0;
       if (!roll && Math.abs(this.roll)<1e-4) this.roll=0;
+      if(shortened)break;
     }
     if (!this.reason && this.constrainedView) this.reason='camera';
     return contact ?? (this.constrainedView ? 'limited' : 'flying');

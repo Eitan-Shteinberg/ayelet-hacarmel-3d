@@ -28,7 +28,7 @@ function captureExplorer() {
     travelPace:s.travelPace,dragMode:s.dragMode,comparisonTrip:s.comparisonTrip,comparisonSlots:s.comparisonSlots,timelineOpen:s.timelineOpen};
 }
 type Parked=ReturnType<typeof captureExplorer>;
-let origin:{state:Parked;scroll:number;detour:boolean}|null=null,visit:{scene:Parked;fix:FlightFix;fast:boolean;stop:StopId|null;next:StopId|null}|null=null;
+let origin:{state:Parked;scroll:number;detour:boolean}|null=null,visit:{scene:Parked;fix:FlightFix;speedMultiplier:number;stop:StopId|null;next:StopId|null}|null=null;
 function restore(s:Parked,scroll?:number) {
   const live=useAppStore.getState();
   useAppStore.setState({...s,comparisonSlots:live.planMode===s.planMode?live.comparisonSlots:s.comparisonSlots,
@@ -76,7 +76,7 @@ export function inspectFromFlight(plot:Plot1961,building?:string) {
   const g=useFlightGuide.getState(),fix=g.fix;
   if(!fix||!useDrone.getState().active)return;
   if(origin)origin.detour=true;
-  visit={scene:captureExplorer(),fix,fast:g.fast,stop:g.stop,next:g.next};
+  visit={scene:captureExplorer(),fix,speedMultiplier:useDrone.getState().speedMultiplier,stop:g.stop,next:g.next};
   useExploration.setState({inspecting:true,surface:null});
   useDrone.getState().exit();
   const s=useAppStore.getState();
@@ -89,8 +89,9 @@ export function inspectionHeight(){return visit?.fix.position[1]??null;}
 export function backToFlight() {
   if(!visit)return;
   const parked=visit;visit=null;restore(parked.scene);
-  useFlightGuide.getState().begin({kind:'restore',fix:parked.fix,stop:parked.stop,next:parked.next});useFlightGuide.setState({fast:parked.fast});
+  useFlightGuide.getState().begin({kind:'restore',fix:parked.fix,stop:parked.stop,next:parked.next});
   useExploration.setState({inspecting:false,surface:null});useDrone.getState().enter();
+  useDrone.setState({speedMultiplier:parked.speedMultiplier});
 }
 export function observeFlightExit() {
   return useDrone.subscribe((s,prev)=>{

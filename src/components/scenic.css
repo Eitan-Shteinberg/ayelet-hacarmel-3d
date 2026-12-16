@@ -44,6 +44,7 @@
 .scenic-received button {min-width:44px; min-height:44px; text-decoration:underline;}
 .scenic-fallback-actions {display:flex; flex-wrap:wrap; gap:5px;}
 .scenic-imagery-credit {position:absolute; z-index:20; inset-inline-end:max(12px,env(safe-area-inset-right)); bottom:max(10px,env(safe-area-inset-bottom));}
+.scenic-map-control {pointer-events:auto;position:absolute;inset-inline-start:max(16px,env(safe-area-inset-left));top:max(66px,calc(env(safe-area-inset-top) + 60px));}
 .scenic-received button:focus-visible {outline:2px solid var(--coast-sky);}
 @media(max-width:640px){
   .scenic-caption {inset-inline:16px; max-width:none;bottom:max(8px,env(safe-area-inset-bottom));}

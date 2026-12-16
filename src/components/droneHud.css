@@ -132,14 +132,6 @@
   .drone-identity { justify-self: start; }
   .drone-telemetry { grid-area: 2 / 1 / 3 / -1; grid-template-columns: repeat(4, minmax(min-content, 1fr)); }
   .drone-telemetry > div { padding-inline: 5px; }
-  .drone-pads { bottom: calc(var(--edge-bottom) + 84px); }
-  .drone-tools { width: calc(100% - var(--edge-left) - var(--edge-right)); }
-  #drone-flight-hint { white-space: normal; text-align: center; }
-}
-@media (min-width: 641px) and (max-width: 950px) {
-  .drone-telemetry > div { padding-inline: 6px; }
-}
-@media (max-width: 380px) {
   .drone-deck {
     display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) auto auto;
     row-gap: 6px; padding: 0 var(--edge-right) var(--edge-bottom) var(--edge-left);
@@ -147,6 +139,12 @@
   .drone-pads, .drone-tools { position: relative; inset: auto; width: auto; transform: none; }
   .drone-pads { grid-row: 2; }
   .drone-tools { grid-row: 3; grid-template-columns: minmax(0,1fr); }
+  #drone-flight-hint { white-space: normal; text-align: center; }
+}
+@media (min-width: 641px) and (max-width: 950px) {
+  .drone-telemetry > div { padding-inline: 6px; }
+}
+@media (max-width: 380px) {
   .drone-actions { display: grid; width: 100%; grid-template-columns: repeat(4,minmax(44px,1fr)); }
   .drone-actions button { flex-direction: column; gap: 1px; padding: 2px; line-height: 1.15; }
   .drone-telemetry { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 4px; }
@@ -226,4 +224,24 @@
   .guided-hud .drone-stick { width: 64px; }
   .guided-hud .flight-pilot-hint { display: none; }
   .guided-hud .drone-stick-label { display:none; }
+}
+.flight-speed-control {display:flex;align-items:center;gap:8px;max-width:100%;padding:2px 6px;pointer-events:auto;}
+.flight-speed-caption {font-weight:650;font-size:.8rem;line-height:1.15;}
+.flight-speed-caption small {display:block;font-weight:400;color:var(--coast-muted);font-size:.72rem;}
+.flight-speed-control > div {display:flex;align-items:center;}
+.flight-speed-control button {padding:2px 4px;border-radius:6px;min-width:44px;min-height:44px;}
+.flight-speed-control #flight-faster {background:var(--coast-amber);color:var(--coast-base);}
+.flight-speed-control button:disabled {color:var(--coast-border-strong);cursor:default;}
+.flight-speed-control bdi {font-variant-numeric:tabular-nums;white-space:nowrap;}
+.flight-map-control {grid-area:2/3;justify-self:end;pointer-events:auto;min-width:0;display:grid;justify-items:end;gap:2px;}
+.flight-map-credit {max-width:8rem;font-size:10px;background:var(--coast-panel);padding-inline:3px;border-radius:4px;}
+:root:has(.flight-map-credit) .drone-imagery-credit {display:none;}
+@media (max-width:640px) {
+  .flight-map-control {grid-area:3/2;}
+  .guided-hud .flight-hud-locator {grid-area:3/1;min-width:0;}
+  .guided-hud:has(.flight-pilot-steps) .flight-pilot-hint {display:none;}
+}
+@media (max-height:460px) {
+  .guided-hud .flight-pilot-hint {display:none;}
+  .flight-speed-control {gap:4px;}
 }

@@ -38,6 +38,9 @@ it('shares planning annotations without changing the legacy mask, the camera sna
     expect(decodeUrlState(location.search)).toEqual({...decodeUrlState(before),approvedNearby:true});
     act(() => get().setFutureSightlineRisk(true));
     expect(decodeUrlState(location.search)).toEqual({...decodeUrlState(before),approvedNearby:true,futureSightlineRisk:true});
+    act(() => get().setSatelliteOverlay(true));
+    expect(decodeUrlState(location.search)).toEqual({...decodeUrlState(before),satelliteOverlay:true,approvedNearby:true,futureSightlineRisk:true});
+    act(() => get().setSatelliteOverlay(false));
     act(() => get().setFutureSightlineRisk(false));
     expect(decodeUrlState(location.search)).toEqual({...decodeUrlState(before),approvedNearby:true});
     expect(shareQuery(get(),old.pose)).toBe(location.search);

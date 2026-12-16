@@ -23,7 +23,7 @@ import type { ActiveTerrainSunStudy } from '../lib/terrainHorizon';
 import { isBookmarked, resolveComparisonSlot, validatedComparisonSlots, type ComparisonLetter, type ComparisonSlots, type ComparisonTrip } from '../lib/balconyComparison';
 import { DEFAULT_LAYERS, decodeUrlState, inferProjectForPlot } from '../lib/geo';
 import { needsCatalogLink, resolveCatalogLink } from '../lib/catalogLink';
-import { constrainedConnection, prefersReducedMotion } from '../lib/devicePreferences';
+import { savesData, prefersReducedMotion } from '../lib/devicePreferences';
 import { readCameraPose, type CameraPose } from '../lib/cameraPose';
 import { BALCONY_LENS, clampBalconyFov } from '../lib/balconyLens';
 import { directoryAllowed, nearbyViewAllowed, type NearbyFilter } from '../lib/nearby';
@@ -74,9 +74,15 @@ interface AppState {
   planMode: PlanMode;
   satelliteOverlay: boolean;
   aerialPreference: 'auto' | 'on' | 'off';
-  aerialStatus: 'loading' | 'preview' | 'ready' | 'fallback';
+  aerialOrigin: 'link' | 'device' | 'saved';
+  aerialStatus: 'off' | 'reference' | 'loading' | 'preview' | 'ready' | 'fallback';
   aerialVisible: boolean;
-  setAerialStatus: (status: AppState['aerialStatus'], visible: boolean) => void;
+  aerialRetryable: boolean;
+  aerialRetrySeq: number;
+  aerialRetryAfter: number;
+  retryAerial: () => void;
+  syncAerialAuto: (saveData: boolean) => void;
+  setAerialStatus: (status: AppState['aerialStatus'], visible: boolean, retryable?: boolean) => void;
   layers: LayerVisibility;
   approvedNearby: boolean;
   setApprovedNearby: (enabled: boolean) => void;
@@ -161,6 +167,10 @@ function writePreference(key:string,value:string) {
   catch (error) { console.warn('Scene preference applies to this visit only',error); }
 }
 const savedProject=readPreference('ayelet-project-v1');
+const AERIAL_KEY = 'ayelet-satellite-v1';
+const savedAerial = readPreference(AERIAL_KEY);
+const explicitAerial = initialUrl.satelliteOverlay ?? (savedAerial === '1' ? true : savedAerial === '0' ? false : undefined);
+const initialAerial = explicitAerial ?? !savesData();
 const initialProject=initialUrl.project ?? (initialUrl.plot ? inferProjectForPlot(initialUrl.plot) :
   savedProject==='1960' || savedProject==='1961' ? savedProject : 'both');
 const NEARBY_KEY = 'ayelet-nearby-v1';
@@ -316,11 +326,19 @@ const initialState = (set: (patch: Patch) => void): AppState => ({
   terrainMode: initialUrl.terrain ?? 'proposed',
   visualStyle: initialUrl.style ?? 'concept',
   planMode: initialUrl.plan ?? 'sheves_2026',
-  satelliteOverlay: initialUrl.satelliteOverlay ?? !constrainedConnection(),
-  aerialPreference: initialUrl.satelliteOverlay === undefined ? 'auto' : initialUrl.satelliteOverlay ? 'on' : 'off',
-  aerialStatus: 'loading',
+  satelliteOverlay: initialAerial,
+  aerialPreference: explicitAerial === undefined ? 'auto' : explicitAerial ? 'on' : 'off',
+  aerialOrigin: initialUrl.satelliteOverlay !== undefined ? 'link' : explicitAerial !== undefined ? 'saved' : 'device',
+  aerialStatus: initialAerial && initialUrl.style !== 'zoning' ? 'loading' : 'off',
   aerialVisible: false,
-  setAerialStatus: (aerialStatus, aerialVisible) => set({ aerialStatus, aerialVisible }),
+  aerialRetryable: false, aerialRetrySeq: 0, aerialRetryAfter: 0,
+  setAerialStatus: (aerialStatus, aerialVisible, aerialRetryable = false) => set(s =>
+    s.aerialStatus === aerialStatus && s.aerialVisible === aerialVisible && s.aerialRetryable === aerialRetryable
+      ? s : {aerialStatus, aerialVisible, aerialRetryable}),
+  retryAerial: () => set(s => s.satelliteOverlay && s.visualStyle === 'concept' && s.aerialRetryable && Date.now() >= s.aerialRetryAfter
+    ? {aerialRetrySeq:s.aerialRetrySeq+1, aerialRetryable:false, aerialRetryAfter:Date.now()+5_000} : s),
+  syncAerialAuto: saveData => set(s => s.aerialPreference === 'auto' && s.satelliteOverlay === saveData
+    ? {satelliteOverlay:!saveData, aerialStatus:saveData ? 'off' : 'loading', aerialVisible:false, aerialRetryable:false} : s),
   layers: initialUrl.layers ?? {...DEFAULT_LAYERS},
   approvedNearby: initialUrl.approvedNearby ?? false,
   setApprovedNearby: approvedNearby => set(approvedNearby ? {approvedNearby} : {approvedNearby, futureSightlineRisk:false}),
@@ -467,10 +485,23 @@ const initialState = (set: (patch: Patch) => void): AppState => ({
       cameraPreset: s.cameraPreset.startsWith('balcony') ? 'west_uphill' : s.cameraPreset,
       cameraSeq: s.cameraPreset.startsWith('balcony') ? s.cameraSeq + 1 : s.cameraSeq,
     })),
-  setSatelliteOverlay: satelliteOverlay => set(s => ({
-    satelliteOverlay, aerialPreference:satelliteOverlay ? 'on' : 'off',
-    ...(s.satelliteOverlay !== satelliteOverlay && {aerialStatus:'loading', aerialVisible:false}),
-  })),
+  setSatelliteOverlay: satelliteOverlay => {
+    const value = satelliteOverlay ? '1' : '0';
+    writePreference(AERIAL_KEY, value);
+    set(s => ({
+      satelliteOverlay, aerialPreference:satelliteOverlay ? 'on' : 'off', aerialOrigin:'saved',
+      ...(s.satelliteOverlay !== satelliteOverlay && {aerialStatus:satelliteOverlay ? 'loading' : 'off', aerialVisible:false, aerialRetryable:false}),
+    }));
+    // Scenic and postcard entries preserve their own address instead of syncing the project URL.
+    // Replace only an existing link override, otherwise a reload would undo this direct choice.
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('sat') && url.searchParams.get('sat') !== value) {
+        url.searchParams.set('sat', value);
+        try { window.history.replaceState(window.history.state, '', url.href); } catch { /* Optional in embeds. */ }
+      }
+    }
+  },
   toggleLayer: (key) =>
     set((s) => ({ layers: { ...s.layers, [key]: !s.layers[key] }, ...emptySightline })),
   setSeason: (season) => set(s => {

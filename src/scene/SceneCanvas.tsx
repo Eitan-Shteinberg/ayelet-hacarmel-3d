@@ -28,6 +28,8 @@ import { useBalconySplit } from '../store/balconySplit';
 import type { PhotoReference } from '../lib/photoMatch';
 import { FloorPointerSurface } from '../components/FloorPointerSurface';
 import {useDrone} from '../store/drone';
+import {pageIsAway,stopInterruptedFlight,watchPageActivity} from '../lib/flightLifecycle';
+import {readCameraPose} from '../lib/cameraPose';
 import {DroneBoundary} from '../components/DroneBoundary';
 import {useFlightGuide} from '../store/flightGuide';
 import {ScenicDisplay} from './displayQuality';
@@ -216,7 +218,27 @@ export function SceneCanvas(props: SceneCanvasProps) {
   const [density,setDensity]=useState<number|null>(null);
   const ceiling=props.isMobile ? limited ? 1.25 : 1.5 : 2;
   const previousCanvas=useRef<HTMLCanvasElement|null>(null);
-  const loseContext=useCallback((event:Event)=>{event.preventDefault();setContextLost(true);},[]);
+  const autoRetry=useRef(true);
+  const lostInBackground=useRef(false);
+  const loseContext=useCallback((event:Event)=>{
+    event.preventDefault();
+    stopInterruptedFlight();
+    const pose=readCameraPose();if(pose)useAppStore.setState({pendingSharedPose:pose});
+    lostInBackground.current=pageIsAway();setContextLost(true);
+  },[]);
+  useEffect(()=>{
+    if(!contextLost||!autoRetry.current)return;
+    const tryOnReturn=()=>{
+      if(!lostInBackground.current||pageIsAway()||!autoRetry.current)return;
+      autoRetry.current=false;setContextLost(false);
+    };
+    const unsubscribe=watchPageActivity(event=>{
+      if(event==='away')lostInBackground.current=true;
+      if(event==='back')tryOnReturn();
+    });
+    tryOnReturn();
+    return unsubscribe;
+  },[contextLost]);
   const labelCanvas = useCallback((canvas:HTMLCanvasElement | null) => {
     previousCanvas.current?.removeEventListener('webglcontextlost',loseContext);
     previousCanvas.current=canvas;
@@ -227,7 +249,7 @@ export function SceneCanvas(props: SceneCanvasProps) {
   },[lang,loseContext]);
   if (contextLost) {
     return (
-      <RendererUnavailable retry={()=>setContextLost(false)}/>
+      <RendererUnavailable recoverFlight retry={()=>{autoRetry.current=true;setContextLost(false);}}/>
     );
   }
   return (

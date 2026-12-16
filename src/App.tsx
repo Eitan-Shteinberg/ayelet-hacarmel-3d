@@ -317,13 +317,13 @@ export function App() {
       </div>}
       </div>}
       {scenic&&!flying&&!noRenderer&&<ScenicOpening/>}
-      {flying&&!suppressPilot&&<DroneBoundary><Suspense fallback={<DroneStarting he={lang==='he'}/>}>
+      {flying&&!suppressPilot&&<div hidden={noRenderer}><DroneBoundary><Suspense fallback={<DroneStarting he={lang==='he'}/>}>
         <DroneHud isMobile={isMobile} directory={directory} project={combinedProjects} crestBounds={activeMeta.terrain.carmel_crest.bounds_local}
           onInspect={(id,building)=>{const pl=combinedProjects.plots.find(p=>p.plot===id);if(pl)inspectFromFlight(pl,building);}}
           onNotes={()=>openSurface('notes')} onCompose={()=>openSurface('compose')}
           onCompare={()=>{const s=useAppStore.getState();useDrone.getState().brake();
-            s.setTerrainMode(s.terrainMode==='existing'?'proposed':'existing');}}/></Suspense></DroneBoundary>}
-      {explore&&(surface||inspecting)&&<ScenicBoundary onBack={inspecting?backToFlight:()=>{closeSurface();if(useDrone.getState().active)useDrone.getState().exit();}} he={lang==='he'}>
+            s.setTerrainMode(s.terrainMode==='existing'?'proposed':'existing');}}/></Suspense></DroneBoundary></div>}
+      {explore&&(surface||inspecting)&&!(noRenderer&&(surface==='compose'||surface==='received'))&&<ScenicBoundary onBack={inspecting?backToFlight:()=>{closeSurface();if(useDrone.getState().active)useDrone.getState().exit();}} he={lang==='he'}>
         <Suspense fallback={<p className="scenic-received" role="status">{t(lang,'loadingScene')}</p>}>
           <ScenicDesk project={combinedProjects} directory={directory} crest={activeMeta.terrain.carmel_crest.bounds_local}
             directoryError={nearbyState.status==='error'} retryDirectory={retryNearby}/>
