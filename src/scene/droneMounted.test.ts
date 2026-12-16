@@ -17,6 +17,9 @@ import { DroneFlight } from './DroneFlight';
 import { Occluders, useOccluder, useOccluderRoots } from './Occluders';
 import { droneRootKeys, buildDroneWorld } from './droneWorld';
 import { DroneSimulation, flightLens, launchPlot } from './droneSimulation';
+import { ScenicGuide } from './exploreRoute';
+import { SCENIC_STOPS } from '../lib/scenicStops';
+import { useFlightGuide, type FlightFix, type Point3 } from '../store/flightGuide';
 
 const file=(name:string)=>resolve('public','data',name);
 const json=(name:string)=>JSON.parse(readFileSync(file(name),'utf8'));
@@ -38,6 +41,78 @@ function Observe() {
   return null;
 }
 
+function exerciseChapters(world:NonNullable<ReturnType<typeof buildDroneWorld>>,variant:string,aspect:number,mobile:boolean,
+  coast:SceneMetadata['terrain']['coastline_local_en']) {
+  const lens=flightLens(aspect,mobile),guide=new ScenicGuide(),cam=new THREE.PerspectiveCamera();
+  const axes={forward:0,right:0,lift:0,turn:0,boost:false},look={yaw:0,pitch:0};
+  const [ridge,terraces]=SCENIC_STOPS;
+  expect(world.contact(new THREE.Vector3(...ridge.point),new THREE.Vector3(...terraces.point)),'straight descent hits the last rise').toBe('limited');
+  guide.command(world,lens,{kind:'stop',stop:'ridge'});
+  guide.sim.frame(cam,lens);
+  for(const offshore of [300,500]) {
+    const water=nearshoreTarget(cam.position.x,cam.position.z,270-THREE.MathUtils.radToDeg(guide.sim.heading),coast)!;
+    const point=new THREE.Vector3(...water.point);
+    point.add(point.clone().sub(cam.position).setY(0).setLength(offshore-60));
+    const screen=point.clone().project(cam);
+    expect(Math.abs(screen.x)).toBeLessThan(.02);expect(Math.abs(screen.y)).toBeLessThan(.05);
+    const ray=new THREE.Raycaster(cam.position,point.clone().sub(cam.position).normalize(),.15,cam.position.distanceTo(point)-.1);
+    expect(ray.intersectObjects([...registered.values()],true),`${variant}: ridge to ${offshore} m offshore`).toHaveLength(0);
+    expect(world.passage(cam.position,point.addScaledVector(ray.ray.direction,-4),.025),'including city and tree envelopes').toBeNull();
+  }
+  const follow=(dest:string)=>{
+    let frames=0, closestInward=1;
+    while ((guide.mode==='tour'||guide.mode==='orbit') && frames++<1800) {
+      const before=guide.sim.position.clone(),eye=guide.sim.eye.clone(),orbit=guide.mode==='orbit';
+      guide.advance(world,lens,axes,look,.1,false);
+      if(world.contact(before,guide.sim.position) || world.contact(eye,guide.sim.eye,.28) ||
+        !world.boomClear(before,eye,guide.sim.position,guide.sim.eye))throw new Error(`Obstructed displayed chord: ${variant} ${dest} frame ${frames}`);
+      if(orbit) {
+        const inward=new THREE.Vector3(-.28-before.x,0,-41.51-before.z).normalize();
+        closestInward=Math.min(closestInward,inward.dot(new THREE.Vector3(Math.sin(guide.sim.heading),0,-Math.cos(guide.sim.heading))));
+      }
+    }
+    expect(closestInward).toBeGreaterThan(.995);expect(frames,`${variant}/${dest}/${guide.reason}`).toBeGreaterThan(0);
+    expect(guide.mode).toBe('still');expect(guide.reason,`${variant}/${dest}/${aspect}`).toBeNull();expect(guide.stop).toBe(dest);
+    expect(guide.sim.position.distanceTo(new THREE.Vector3(...SCENIC_STOPS.find(s=>s.id===dest)!.point))).toBeLessThan(1e-7);
+    expect(guide.sim.velocity.length()).toBe(0);
+  };
+  for(const s of SCENIC_STOPS.slice(1)) {
+    guide.command(world,lens,{kind:'resume',stop:s.id});follow(s.id);
+    guide.sim.frame(cam,lens);
+    const fix=guide.sim.fix(world,cam),restored=new DroneSimulation();
+    expect(restored.restore(world,fix,flightLens(1/aspect,!mobile))).toBeNull();
+    const ship=guide.sim.position.clone().project(cam);
+    expect(Math.abs(ship.x)).toBeLessThan(.01);expect(ship.y).toBeCloseTo(-.24,5);
+    if(s.id==='bend'&&variant!=='existing'){
+      const island=new THREE.Vector3(18.1,98.86,117.6).project(cam);
+      expect(Math.abs(island.x)).toBeLessThan(.25);expect(Math.abs(island.y)).toBeLessThan(.4);
+      expect(world.passage(cam.position,new THREE.Vector3(18.1,100.36,117.6),.1),'roundabout sightline').toBeNull();
+    }
+    if(s.id==='terraces'){guide.command(world,lens,{kind:'orbit'});follow(s.id);}
+  }
+  guide.command(world,lens,{kind:'stop',stop:'ridge'});guide.command(world,lens,{kind:'resume',stop:'terraces'});
+  for(let i=0;i<80;i++)guide.advance(world,lens,axes,look,.1,false);
+  const underway=guide.sim.position.clone();
+  for(let i=0;i<24;i++)guide.advance(world,lens,{...axes,right:1,lift:.3},look,.1,false);
+  expect(guide.mode).toBe('manual');expect(guide.sim.position.distanceTo(underway)).toBeGreaterThan(15);
+  guide.command(world,lens,{kind:'pause'});guide.command(world,lens,{kind:'resume',stop:'terraces'});follow('terraces');
+  // Shipped existing street, civic landmark and Plot 16 reference, not invented
+  // entrances. The cuts select open sky nearby; Look remains at that same rotor.
+  const directory=json('local-wayfinding.json');
+  const points:Point3[]=[...['street-almog','municipal-library'].map(id=>{
+    const p=directory.items.find((entry:{id:string})=>entry.id===id);
+    return [p.pos_local[0],p.y_asl_m,-p.pos_local[1]] as Point3;
+  }),[-.28,123.72,-41.51]];
+  for(const point of points) {
+    guide.command(world,lens,{kind:'jump',point});
+    expect(guide.reason,`${variant}/${point}`).toBeNull();expect(guide.mode).toBe('still');
+    const hover=guide.sim.position.clone();
+    expect(Math.hypot(hover.x-point[0],hover.z-point[2])).toBeLessThan(80);expect(hover.y).toBeGreaterThan(point[1]);
+    guide.command(world,lens,{kind:'look',point});expect(guide.reason).toBeNull();expect(guide.sim.position).toEqual(hover);
+    guide.sim.frame(cam,lens);expect(guide.sim.restore(world,guide.sim.fix(world,cam),lens)).toBeNull();
+  }
+}
+
 it('launches the real mounted airframe for Plot 16 and both project scopes with complete registered scene geometry',async()=>{
   const meta:SceneMetadata=json('scene-metadata.json'), trees:TreeTuple[]=json('carmel-trees.json'), city:OsmBuildingInstance[]=json('osm-buildings.json');
   const base:Project1961Data[]=['1960','1961'].map(id=>json(`project${id}-architecture.json`));
@@ -53,12 +128,14 @@ it('launches the real mounted airframe for Plot 16 and both project scopes with 
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
   vi.spyOn(THREE.TextureLoader.prototype,'load').mockImplementation(()=>new THREE.Texture());
   const gl={render:vi.fn<(_:THREE.Scene,camera:THREE.Camera)=>void>(),setSize(){},setPixelRatio(){}};
+  const visibility=Object.assign(new EventTarget(),{hidden:false});
   const root=createRoot({} as HTMLCanvasElement), scene=new THREE.Scene(), saved=useAppStore.getState();
   const gates={...saved.layers,p1960:false,p1961:false,osmExisting:false,trees:false,proposedInfrastructure:false};
-  let state!:RootState, now=0;
+  let state!:RootState, now=0, sharedSea:FlightFix|null=null;
   try {
     await root.configure({gl:gl as unknown as THREE.WebGLRenderer,scene,frameloop:'never',dpr:1,
       size:{width:1280,height:720,left:0,top:0},onCreated:s=>{state=s;}});
+    vi.stubGlobal('document',visibility);
     useDrone.getState().enter(); useAppStore.setState({layers:gates});
     for (const variant of ['base_2019','sheves_2026','existing'] as const) {
       const mode=variant==='existing'?'existing':'proposed';
@@ -76,12 +153,19 @@ it('launches the real mounted airframe for Plot 16 and both project scopes with 
           h(Observe),h(DroneFlight,{meta,project:combined,trees,isMobile:false}))}));
       });
       expect([...registered.keys()].sort()).toEqual(droneRootKeys(mode).sort());
+      if(sharedSea) {
+        act(()=>state.advance(now+=.25));
+        expect(useFlightGuide.getState()).toMatchObject({fix:sharedSea,mode:'still',stop:'sea',reason:null});
+        expect(gl.render.mock.lastCall![1].position.toArray()).toEqual(sharedSea.eye);
+        useFlightGuide.getState().close();
+      }
       expect(registered.get('osm-instances')!.getObjectByName('osm-existing-buildings')).toMatchObject({count:city.length});
       if (mode==='proposed') {
         expect(registered.get('proposed-infrastructure')!.getObjectByName('graphite-streetlight-posts')).toMatchObject({
           count:physicalProps.lamps[501].length+physicalProps.lamps[502].length});
       }
       const world=buildDroneWorld(meta.terrain,registered,mode,trees)!;
+      for (const [aspect,mobile] of [[1366/768,false],[390/844,true]] as const)exerciseChapters(world,variant,aspect,mobile,meta.terrain.coastline_local_en);
       for (const key of droneRootKeys(mode)) {
         const missing=new Map(registered); missing.delete(key);
         expect(buildDroneWorld(meta.terrain,missing,mode,trees),key).toBeNull();
@@ -172,9 +256,23 @@ it('launches the real mounted airframe for Plot 16 and both project scopes with 
         expect(world.contact(ship.position,eye.position)).toBeNull();
         expect(Math.hypot(ship.position.x-target.centroid_3js[0],ship.position.z-target.centroid_3js[2])).toBeLessThan(62);
       }
+      useFlightGuide.getState().begin({kind:'stop',stop:'bend'});
+      act(()=>state.advance(now+=.25));
+      expect(useFlightGuide.getState()).toMatchObject({mode:'still',stop:'bend',fix:{position:SCENIC_STOPS[2].point}});
+      if(variant==='base_2019'){
+        useFlightGuide.getState().send({kind:'resume',stop:'city'});act(()=>state.advance(now+=.25));
+        act(()=>state.advance(now+=.1));const aircraft=scene.getObjectByName('virtual-flight-airframe')!,before=aircraft.position.clone();
+        visibility.hidden=true;visibility.dispatchEvent(new Event('visibilitychange'));
+        visibility.hidden=false;visibility.dispatchEvent(new Event('visibilitychange')); // No background frame at all.
+        act(()=>state.advance(now+=8));expect(useDrone.getState().paused).toBe(true);
+        expect(useFlightGuide.getState().mode).toBe('still');expect(aircraft.position).toEqual(before);
+        useDrone.getState().setPaused(false);
+      }
+      useFlightGuide.getState().send({kind:'stop',stop:'sea'});act(()=>state.advance(now+=.25));
+      sharedSea=useFlightGuide.getState().fix;expect(sharedSea).not.toBeNull();
     }
   } finally {
-    await act(async()=>root.unmount()); useDrone.getState().exit(); useAppStore.setState(saved);
+    await act(async()=>root.unmount()); useFlightGuide.getState().close();useDrone.getState().exit(); useAppStore.setState(saved);
     vi.restoreAllMocks(); vi.unstubAllGlobals();
   }
-},15000);
+},35000);

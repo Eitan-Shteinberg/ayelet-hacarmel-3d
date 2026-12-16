@@ -1,6 +1,8 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { inferProjectForPlot } from '../lib/geo';
+import { validCameraPose } from '../lib/cameraPose';
 import type { DroneAxes, DroneTelemetry } from '../store/drone';
+import type { FlightFix, FlightReason, Point3 } from '../store/flightGuide';
 import type { Plot1961, Project1961Data, ProjectScope, TerrainMode } from '../types';
 import { DroneWorld, FLIGHT_CEILING_ASL_M, ROTOR_CLEARANCE, type FlightContact } from './droneWorld';
 
@@ -14,6 +16,10 @@ const MAX_HOVER_Y = FLIGHT_CEILING_ASL_M-ROTOR_CLEARANCE-1;
 const VIEW_Y = -.24; // Normalized screen height: drone centre is 62% down the canvas.
 const LAUNCH_GAZE_DOWN = .18; // About 10° below level: leave the distant skyline in view.
 export type FlightLens = ReturnType<typeof flightLens>;
+export const finitePoint = (p: unknown): p is Point3 => Array.isArray(p) && p.length===3 &&
+  [p[0],p[1],p[2]].every(Number.isFinite);
+const cause = (hit: ReturnType<DroneWorld['constraint']>): FlightReason =>
+  hit==='boundary' ? 'boundary' : hit ? 'obstacle' : null;
 
 export function flightLens(aspect: number, mobile: boolean) {
   const fov = clamp(radToDeg(2*Math.atan(Math.tan(degToRad(31))/aspect)),38,74);
@@ -44,7 +50,9 @@ export class DroneSimulation {
   heading = 0;
   pitch = 0;
   roll = 0;
-  private elevation = .36;
+  elevation = .36;
+  reason: FlightReason = null;
+  private stillOptics?: {target:Vector3; fov:number};
   private readonly next = new Vector3();
   private readonly part = new Vector3();
   private readonly wish = new Vector3();
@@ -59,6 +67,80 @@ export class DroneSimulation {
   private lastLens?: FlightLens;
 
   brake() { this.velocity.set(0,0,0); this.pitch = this.roll = 0; }
+
+  /** Explicit cuts enter from open sky. The city shells have faces rather than filled
+   * interiors, so a clear endpoint alone is not enough to place a new aircraft. */
+  place(world: DroneWorld, p: Vector3, heading: number, elevation: number, lens: FlightLens, focus?:Vector3): FlightReason {
+    const hit=world.constraint(p.clone().setY(FLIGHT_CEILING_ASL_M-ROTOR_CLEARANCE-.001),p);
+    if (hit || p.y>MAX_HOVER_Y) return cause(hit) ?? 'boundary';
+    const old=this.elevation;
+    this.elevation=elevation;
+    if (!this.chase(world,p,heading,lens,1,true) || (focus && !this.framesFocus(world,p,focus,lens))) {
+      this.elevation=old; return 'camera';
+    }
+    this.brake(); this.position.copy(p); this.eye.copy(this.nextEye); this.heading=heading;
+    this.lockFocus(focus,lens); this.lastLens=lens; return null;
+  }
+
+  private framesFocus(world: DroneWorld, p: Vector3, focus:Vector3,lens:FlightLens) {
+    const gaze=focus.clone().sub(this.nextEye),ship=p.clone().sub(this.nextEye);
+    return gaze.length()>=1 && gaze.normalize().dot(ship.normalize())>=Math.cos(degToRad(lens.fov*.42)) &&
+      !world.passage(this.nextEye,focus,.1);
+  }
+
+  private lockFocus(focus:Vector3|undefined,lens:FlightLens) {
+    this.stillOptics=focus ? {target:focus.clone().sub(this.eye).clampLength(0,100).add(this.eye),fov:lens.fov} : undefined;
+  }
+
+  moveChecked(world: DroneWorld, p: Vector3, heading: number, elevation: number, lens: FlightLens,focus?:Vector3): FlightReason {
+    const hit=world.constraint(this.position,p);
+    if (hit || p.y>MAX_HOVER_Y) return cause(hit) ?? 'boundary';
+    const old=this.elevation;
+    this.elevation=clamp(elevation,.1,1.1);
+    if (!this.chase(world,p,heading,lens,1) || !world.boomClear(this.position,this.eye,p,this.nextEye) ||
+        (focus && !this.framesFocus(world,p,focus,lens))) {
+      this.elevation=old; this.settled=false; return 'camera';
+    }
+    this.lastLens=lens; this.heading=heading;
+    this.position.copy(p); this.eye.copy(this.nextEye); this.lockFocus(focus,lens); return null;
+  }
+
+  restore(world: DroneWorld, fix: FlightFix, lens: FlightLens): FlightReason {
+    if (!fix || !finitePoint(fix.position) || !finitePoint(fix.home) || !finitePoint(fix.eye) ||
+        !finitePoint(fix.target) || !validCameraPose(fix) || !Number.isFinite(fix.heading) ||
+        Math.abs(fix.heading)>TAU+.001 || !Number.isFinite(fix.elevation) || fix.elevation<.099 || fix.elevation>1.101) return 'invalid';
+    const p=new Vector3(...fix.position), home=new Vector3(...fix.home), eye=new Vector3(...fix.eye), target=new Vector3(...fix.target);
+    for (const point of [p,home]) {
+      if (point.y>MAX_HOVER_Y) return 'boundary';
+      const hit=world.constraint(point.clone().setY(FLIGHT_CEILING_ASL_M-ROTOR_CLEARANCE-.001),point);
+      if (hit) return cause(hit);
+    }
+    const boom=p.clone().sub(eye), arm=boom.length(), gaze=target.clone().sub(eye).normalize();
+    const behind=boom.x*Math.sin(fix.heading)-boom.z*Math.cos(fix.heading);
+    if (arm<1.59 || arm>16.01 || behind<-.001 || eye.y<p.y-.001 ||
+        gaze.dot(boom.normalize())<Math.cos(degToRad(fix.fov/2)+.005)) return 'invalid';
+    if (world.contact(p,eye) || world.contact(eye,target,.05)) return 'camera';
+    this.brake(); this.position.copy(p); this.eye.copy(eye); this.home.copy(home);
+    this.heading=fix.heading; this.elevation=fix.elevation; this.lastLens=lens; this.settled=true;
+    this.constrainedView=false; this.stillOptics={target,fov:fix.fov}; return null;
+  }
+
+  fix(world: DroneWorld, camera: PerspectiveCamera): FlightFix {
+    const target=this.stillOptics?.target.clone() ?? camera.getWorldDirection(new Vector3()).multiplyScalar(100).add(this.eye);
+    if (!this.stillOptics && world.contact(this.eye,target,.05)) {
+      // Stop the optical axis just before the first surface/chart edge. A postcard
+      // can then recheck its actual sight line against another scenario.
+      const probe=new Vector3(); let lo=0, hi=1;
+      for (let i=0;i<14;i++) {
+        const mid=(lo+hi)/2;
+        if (world.contact(this.eye,probe.lerpVectors(this.eye,target,mid),.05)) hi=mid; else lo=mid;
+      }
+      target.lerpVectors(this.eye,target,Math.max(0,lo-.0001));
+    }
+    const point=(v: Vector3) => {const a=v.toArray(); Object.freeze(a); return a;};
+    return Object.freeze({position:point(this.position),home:point(this.home),eye:point(this.eye),target:point(target),
+      fov:camera.fov,heading:this.heading,elevation:this.elevation});
+  }
 
   // The full rotor silhouette gets a clear tube to the lens. A second sweep protects
   // the camera's own movement, so switching shoulders cannot teleport through a wall.
@@ -119,7 +201,7 @@ export class DroneSimulation {
           return !!world.contact(p,backdrop,ROTOR_CLEARANCE);
         })) continue;
         this.position.copy(p); this.home.copy(p); this.eye.copy(this.nextEye);
-        this.heading = heading; this.brake(); this.lastLens = lens;
+        this.heading = heading; this.brake(); this.lastLens = lens; this.stillOptics=undefined; this.reason=null;
         return true;
       }
     }
@@ -127,7 +209,9 @@ export class DroneSimulation {
   }
 
   advance(world: DroneWorld, axes: DroneAxes, look: {yaw:number; pitch:number}, seconds: number,
-    lens: FlightLens, reducedMotion: boolean): DroneTelemetry['status'] {
+    lens: FlightLens, reducedMotion: boolean, guided = false): DroneTelemetry['status'] {
+    this.reason=null;
+    if (this.stillOptics && !axes.forward && !axes.right && !axes.turn && !axes.lift && !look.pitch && !look.yaw) return 'flying';
     const dt = clamp(seconds,0,.1); // Never replay suspended-tab time or a long GC stall.
     const steps = Math.max(1,Math.ceil(dt*60)), h = dt/steps;
     const gain = reducedMotion ? 20 : 10, mix = -Math.expm1(-gain*h);
@@ -148,12 +232,12 @@ export class DroneSimulation {
       this.velocity.lerp(this.wish,response);
       if (!this.wish.lengthSq() && this.velocity.lengthSq()<.008**2) this.velocity.set(0,0,0);
       if (this.delta.y>MAX_HOVER_Y-this.position.y) {
-        this.delta.y=MAX_HOVER_Y-this.position.y; this.velocity.y=0; contact='limited';
+        this.delta.y=MAX_HOVER_Y-this.position.y; this.velocity.y=0; contact='limited'; this.reason='boundary';
       }
       const next = this.next.copy(this.position).add(this.delta);
-      const hit = this.delta.lengthSq() ? world.contact(this.position,next) : null;
+      const hit = this.delta.lengthSq() ? world.constraint(this.position,next) : null;
       if (hit) {
-        contact = hit; next.copy(this.position);
+        contact = hit==='solid' ? 'blocked' : 'limited'; this.reason=cause(hit); next.copy(this.position);
         // Slide along clear components; a blocked forward move never prevents climbing away.
         for (const axis of ['y','x','z'] as const) {
           if (!this.delta[axis]) continue;
@@ -168,11 +252,13 @@ export class DroneSimulation {
         oldElevation!==this.elevation || !next.equals(this.position);
       // The visible displacement also spans several physics steps on a slow frame.
       // Don't let its chord cut a corner that the individual substeps passed around.
-      if (updateView && ((i>0 && world.contact(this.frameOrigin,next)) || !this.chase(world,next,heading,lens,mix) ||
-          (i>0 && world.contact(this.frameEye,this.nextEye,.28)))) {
-        this.elevation = oldElevation; this.settled=false; this.brake(); contact = 'blocked'; break;
+      const chord=updateView && i>0 ? world.constraint(this.frameOrigin,next) : null;
+      if (updateView && (chord || !this.chase(world,next,heading,lens,mix) ||
+          (i>0 && world.contact(this.frameEye,this.nextEye,.28)) ||
+          (guided && !world.boomClear(this.frameOrigin,this.frameEye,next,this.nextEye)))) {
+        this.elevation = oldElevation; this.settled=false; this.brake(); this.reason=cause(chord) ?? 'camera'; contact = 'blocked'; break;
       }
-      if (updateView) this.eye.copy(this.nextEye);
+      if (updateView) {this.eye.copy(this.nextEye); this.stillOptics=undefined;}
       this.position.copy(next); this.heading = heading; this.lastLens = lens;
       const lean = reducedMotion ? .045 : .21;
       const pitch = -clamp((this.velocity.x*s-this.velocity.z*c)/throttle,-1,1)*lean;
@@ -181,15 +267,19 @@ export class DroneSimulation {
       if (!pitch && Math.abs(this.pitch)<1e-4) this.pitch=0;
       if (!roll && Math.abs(this.roll)<1e-4) this.roll=0;
     }
+    if (!this.reason && this.constrainedView) this.reason='camera';
     return contact ?? (this.constrainedView ? 'limited' : 'flying');
   }
 
   frame(camera: PerspectiveCamera, lens: FlightLens) {
-    if (camera.aspect!==lens.aspect || camera.fov!==lens.fov) {
-      camera.aspect = lens.aspect; camera.fov = lens.fov; camera.updateProjectionMatrix();
+    const fov=this.stillOptics?.fov ?? lens.fov;
+    if (camera.aspect!==lens.aspect || camera.fov!==fov || camera.zoom!==1) {
+      camera.aspect = lens.aspect; camera.fov = fov; camera.zoom=1; camera.updateProjectionMatrix();
     }
     camera.position.copy(this.eye); camera.up.copy(UP);
-    camera.lookAt(this.position); camera.rotateX(lens.bias); camera.updateMatrixWorld(true);
+    camera.lookAt(this.stillOptics?.target ?? this.position);
+    if (!this.stillOptics) camera.rotateX(lens.bias);
+    camera.updateMatrixWorld(true);
   }
 
   telemetry(world: DroneWorld, status: DroneTelemetry['status']): DroneTelemetry {

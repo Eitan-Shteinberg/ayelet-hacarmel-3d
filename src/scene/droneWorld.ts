@@ -126,6 +126,11 @@ export class DroneWorld {
   constructor(private readonly meta: Terrain, readonly ground: Pick<TerrainElevationIndex,'groundY'|'heightIn'>,
     readonly solids: DroneSolids) {}
 
+  inside(x: number, z: number, margin = ROTOR_CLEARANCE) {
+    return inChart(this.meta.regional_bounds_local,this.meta.carmel_crest.bounds_local,
+      x-margin,z-margin,x+margin,z+margin);
+  }
+
   private clearsGround(x: number, y: number, z: number, bx: number, by: number, bz: number, r: number, depth: number): boolean {
     const h = this.ground.heightIn(Math.min(x,bx)-r,Math.min(z,bz)-r,Math.max(x,bx)+r,Math.max(z,bz)+r);
     if (Math.min(y,by) > h+r) return true;
@@ -135,12 +140,44 @@ export class DroneWorld {
     return this.clearsGround(x,y,z,mx,my,mz,r,depth-1) && this.clearsGround(mx,my,mz,bx,by,bz,r,depth-1);
   }
 
-  contact(a: Vector3, b: Vector3, r = ROTOR_CLEARANCE): FlightContact {
+  constraint(a: Vector3, b: Vector3, r = ROTOR_CLEARANCE) {
     if (!inChart(this.meta.regional_bounds_local,this.meta.carmel_crest.bounds_local,
       Math.min(a.x,b.x)-r,Math.min(a.z,b.z)-r,Math.max(a.x,b.x)+r,Math.max(a.z,b.z)+r) ||
-      Math.max(a.y,b.y)+r > FLIGHT_CEILING_ASL_M) return 'limited';
-    if (!this.clearsGround(a.x,a.y,a.z,b.x,b.y,b.z,r,4)) return 'limited';
-    return this.solids.intersects(a,b,r) ? 'blocked' : null;
+      Math.max(a.y,b.y)+r > FLIGHT_CEILING_ASL_M) return 'boundary';
+    if (!this.clearsGround(a.x,a.y,a.z,b.x,b.y,b.z,r,4)) return 'terrain';
+    return this.solids.intersects(a,b,r) ? 'solid' : null;
+  }
+
+  contact(a: Vector3, b: Vector3, r = ROTOR_CLEARANCE): FlightContact {
+    const hit=this.constraint(a,b,r);
+    return hit==='solid' ? 'blocked' : hit ? 'limited' : null;
+  }
+
+  passage(a: Vector3, b: Vector3, radius: number) {
+    const count=Math.max(1,Math.ceil(a.distanceTo(b)/32));
+    const start=a.clone(), end=new Vector3();
+    for (let i=1;i<=count;i++) {
+      end.lerpVectors(a,b,i/count);
+      const hit=this.constraint(start,end,radius);
+      if (hit) return hit==='boundary' ? 'boundary' : 'obstacle';
+      start.copy(end);
+    }
+    return null;
+  }
+
+  // A local segment padded by the longest boom contains every intermediate rotor,
+  // eye and boom, including a change of heading or a look gesture during the leg.
+  corridor(a: Vector3, b: Vector3, arm: number) {
+    return this.passage(a,b,arm+ROTOR_CLEARANCE);
+  }
+
+  // Bound the continuously moving boom by its middle segment expanded by half
+  // the greater endpoint travel. Refine near surfaces rather than sample instants.
+  boomClear(a: Vector3, eye: Vector3, b: Vector3, nextEye: Vector3, depth=4): boolean {
+    const pad=Math.max(a.distanceTo(b),eye.distanceTo(nextEye))*.5;
+    const mid=new Vector3().lerpVectors(a,b,.5), lens=new Vector3().lerpVectors(eye,nextEye,.5);
+    if (!this.contact(mid,lens,ROTOR_CLEARANCE+pad)) return true;
+    return depth>0 && pad>.015 && this.boomClear(a,eye,mid,lens,depth-1) && this.boomClear(mid,lens,b,nextEye,depth-1);
   }
 }
 
