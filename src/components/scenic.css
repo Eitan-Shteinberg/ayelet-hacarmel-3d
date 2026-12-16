@@ -1,0 +1,63 @@
+.scenic-overlook { position:absolute; inset:0; z-index:12; pointer-events:none; color:var(--coast-text); }
+.scenic-mast, .scenic-caption, .scenic-dialog, .scenic-return { font-family:"Segoe UI",Arial,sans-serif; }
+.scenic-mast { position:absolute; inset-block-start:max(12px,env(safe-area-inset-top)); inset-inline:max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right)); display:flex; justify-content:space-between; align-items:start; gap:8px; }
+.scenic-mast-place,.scenic-mast nav { display:flex; align-items:center; background:var(--coast-panel); color:var(--coast-text); border:1px solid var(--coast-border); border-radius:8px; }
+.scenic-mast-place { gap:8px; padding:0 12px; min-height:44px; font-size:.85rem; font-weight:650; }
+.scenic-mast-place svg,.scenic-kicker svg { color:var(--coast-amber); }
+.scenic-mast nav,.scenic-actions,.scenic-foot { pointer-events:auto; }
+.scenic-overlook button,.scenic-dialog button,.scenic-return button,.scenic-fallback-actions button { min-width:44px; min-height:44px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; font-weight:600; }
+.scenic-overlook button:focus-visible,.scenic-dialog :focus-visible,.scenic-return button:focus-visible { outline:3px solid var(--coast-sky); outline-offset:-3px; }
+.scenic-mast button {padding:0 12px; font-size:.875rem;}
+.scenic-overlook::before { content:""; position:absolute; inset:36% 0 0; background:linear-gradient(to top,var(--coast-base),color-mix(in srgb,var(--coast-base) 70%,transparent) 25%,transparent 73%); }
+.scenic-caption { position:absolute; inset-inline-start:max(4vw,env(safe-area-inset-left)); bottom:max(14px,env(safe-area-inset-bottom)); max-width:min(42rem,92%); }
+.scenic-kicker {display:flex; gap:6px; align-items:center; font-size:.78rem; font-weight:650; letter-spacing:.03em;}
+.scenic-caption h1 { font-size:clamp(1.7rem,3vw,3rem); font-weight:650; line-height:1.04; letter-spacing:-.03em; text-wrap:balance; margin:.18em 0; }
+.scenic-intro { color:var(--coast-muted); font-size:.96rem; line-height:1.38; text-wrap:pretty; }
+.scenic-actions,.scenic-foot { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.scenic-actions { margin-top:.75rem; }
+.scenic-actions button,.scenic-dialog button,.scenic-return button,.scenic-fallback-actions button { border-radius:8px; padding:6px 14px; border:1px solid var(--coast-border-strong); background:var(--coast-panel); color:var(--coast-text); }
+.scenic-actions .scenic-primary,.scenic-dialog button[aria-pressed=true] { background:var(--coast-amber); border-color:var(--coast-amber); color:var(--coast-base); }
+.scenic-foot {width:fit-content; color:var(--coast-muted); font-size:.75rem; gap:12px;}
+.scenic-foot button { text-decoration:underline; text-underline-offset:3px; }
+.scenic-dialog { position:fixed; z-index:80; inset:0; padding:0; margin:auto; width:min(30rem,calc(100% - 24px)); max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow:auto; overscroll-behavior:contain; background:var(--coast-base); color:var(--coast-text); border:1px solid var(--coast-border-strong); border-radius:14px; box-shadow:var(--coast-shadow); }
+.scenic-dialog::backdrop {background:color-mix(in srgb,var(--coast-base) 45%,transparent);}
+.scenic-dialog[data-compose] {inset:auto; inset-inline-start:max(12px,env(safe-area-inset-left)); bottom:max(10px,env(safe-area-inset-bottom)); width:min(24rem,calc(100% - 24px)); max-height:34dvh; margin:0;}
+.scenic-dialog[data-compose]::backdrop {background:transparent;}
+.scenic-dialog[data-compose] header {padding-block:3px;}
+.scenic-dialog[data-compose] .scenic-dialog-body {gap:5px;padding-block:6px;}
+.scenic-dialog[data-compose] small {color:var(--coast-muted);}
+.scenic-dialog header,.scenic-dialog .scenic-dialog-body {padding:12px 16px;}
+.scenic-dialog header {position:sticky; top:0; z-index:1; display:flex; align-items:center; justify-content:space-between; gap:8px; background:var(--coast-base); border-block-end:1px solid var(--coast-border);}
+.scenic-dialog h2 {font-size:1.22rem; font-weight:650;}
+.scenic-dialog-body {display:grid; gap:12px;}
+.scenic-dialog-body p {line-height:1.45; color:var(--coast-muted);}
+.scenic-dialog-body input,.scenic-dialog-body select {width:100%; min-height:44px; padding:4px 8px; background:var(--coast-surface); color:var(--coast-text); border:1px solid var(--coast-border-strong); border-radius:6px;}
+.scenic-row {display:flex; gap:6px; flex-wrap:wrap; align-items:center;}
+.scenic-stops {display:grid; gap:3px;}
+.scenic-stops button {justify-content:start; text-align:start;}
+.scenic-stops bdi {font-variant-numeric:tabular-nums; color:var(--coast-amber);}
+.scenic-notes-list {display:grid; gap:8px;}
+.scenic-notes-list li {padding-inline-start:10px; border-inline-start:2px solid var(--coast-border-strong);}
+.scenic-notes-list strong {display:block;}
+.scenic-return {position:fixed; inset-inline-end:max(12px,env(safe-area-inset-right)); top:max(66px,calc(env(safe-area-inset-top) + 60px)); z-index:39; max-width:calc(100% - 24px);}
+.scenic-received {position:fixed; inset-inline-start:max(12px,env(safe-area-inset-left)); bottom:max(3rem,env(safe-area-inset-bottom)); z-index:49; display:grid; gap:6px; max-width:min(26rem,calc(100% - 24px)); padding:12px; background:var(--coast-panel); color:var(--coast-text); border-radius:10px;}
+.scenic-received button {min-width:44px; min-height:44px; text-decoration:underline;}
+.scenic-fallback-actions {display:flex; flex-wrap:wrap; gap:5px;}
+.scenic-imagery-credit {position:absolute; z-index:20; inset-inline-end:max(12px,env(safe-area-inset-right)); bottom:max(10px,env(safe-area-inset-bottom));}
+.scenic-received button:focus-visible {outline:2px solid var(--coast-sky);}
+@media(max-width:640px){
+  .scenic-caption {inset-inline:16px; max-width:none;bottom:max(8px,env(safe-area-inset-bottom));}
+  .scenic-mast {inset-inline:10px; gap:4px;}
+  .scenic-mast button {padding:0 8px;}
+  .scenic-mast-place {font-size:.77rem; padding:0 7px; gap:4px;}
+  .scenic-foot {gap:6px;}
+  .scenic-imagery-credit {bottom:auto; top:max(64px,calc(env(safe-area-inset-top) + 60px));}
+}
+@media(max-height:500px){
+  .scenic-intro {display:none;}
+  .scenic-dialog {margin-inline-end:10px; width:min(25rem,70%);}
+  .scenic-caption h1 {font-size:1.65rem;}
+  .scenic-actions {margin-top:5px;}
+  .scenic-dialog[data-compose] {width:min(33%,22rem);max-height:calc(100dvh - 26px);}
+}
+@media(max-height:350px){.scenic-caption {max-height:calc(100% - 62px);overflow:auto;pointer-events:auto;}}

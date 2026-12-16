@@ -21,6 +21,8 @@ import { installSpacePan } from './spacePan';
 import { carmelOutlook, fitPlots, fitProject, TOP_BACK } from '../lib/projectFit';
 import { clearSceneRect, measureSceneViewport } from '../lib/sceneViewport';
 import { paintMapScale } from '../components/MapScale';
+import {panoramaPose} from '../lib/exploreEntry';
+import {useExploration} from '../store/exploration';
 
 interface CameraRigProps {
   meta: SceneMetadata;
@@ -69,6 +71,7 @@ function takeStep(s: Steps, axis: keyof Steps, alpha: number) {
 
 export function CameraRig({ meta, p1961, paused:photo = false, piloting=false, isMobile = false }: CameraRigProps) {
   const paused=photo||piloting;
+  const panorama=useExploration(s=>s.panorama&&!s.inspecting);
   const reduced = useReducedMotion();
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const isPaused = useRef(paused);
@@ -147,7 +150,7 @@ export function CameraRig({ meta, p1961, paused:photo = false, piloting=false, i
   const comparison = useRef<{ eye: THREE.Vector3; pivot: THREE.Vector3; safeEye: THREE.Vector3; gaze: THREE.Vector3 } | null>(null);
   useLayoutEffect(() => {
     const ctrl = controlsRef.current;
-    if (!ctrl || !activeTerrain.ready || comparedMode.current === terrainMode) return;
+    if (paused || !ctrl || !activeTerrain.ready || comparedMode.current === terrainMode) return;
     comparedMode.current = terrainMode;
     if (cameraPreset.startsWith('balcony') || animating.current) { comparison.current = null; return; }
     const eye = camera.position.clone(), pivot = ctrl.target.clone(), last = comparison.current;
@@ -160,7 +163,7 @@ export function CameraRig({ meta, p1961, paused:photo = false, piloting=false, i
     guardFreeOrbit(activeTerrain,camera,ctrl,0,cameraPreset === 'section',nearRadius);
     camera.lookAt(ctrl.target);
     comparison.current = { eye, pivot, safeEye: camera.position.clone(), gaze: camera.getWorldDirection(new THREE.Vector3()) };
-  }, [activeTerrain, camera, cameraPreset, nearRadius, terrainMode]);
+  }, [activeTerrain, camera, cameraPreset, nearRadius, terrainMode, paused]);
 
   const applyCameraTarget = (
     pos: [number, number, number],
@@ -194,6 +197,8 @@ export function CameraRig({ meta, p1961, paused:photo = false, piloting=false, i
   } | null>(null);
   const browsingLook = useRef<ReturnType<typeof readBalconyLook> | null>(null);
   const sharedFreeBasis = useRef(false);
+  const panoramaMoved=useRef(false);
+  useLayoutEffect(()=>{panoramaMoved.current=false;},[panorama]);
   const lastViewRequest=useRef('');
   // Place the eye before painting a new slot's label or sampling its in-frame rays.
   useLayoutEffect(() => {
@@ -204,7 +209,7 @@ export function CameraRig({ meta, p1961, paused:photo = false, piloting=false, i
     if(!isBalcony) {
       // Geometry, viewport, modal and language may all change after entry. Only a
       // deliberate request takes ownership of a free camera (never a live exact pose).
-      const request=[cameraPreset,cameraSeq,cameraPreset==='section'?sectionZ:'',
+      const request=[cameraPreset,cameraSeq,panorama?(panoramaMoved.current?'user':`${size?.width}:${size?.height}`):'',cameraPreset==='section'?sectionZ:'',
         isStreetPreset(cameraPreset)?`${s.selectedPlot}:${s.selectedBuildingCode}:${frontage?.x}:${frontage?.z}`:''].join('|');
       if(lastViewRequest.current===request)return;
       lastViewRequest.current=request;
@@ -216,6 +221,15 @@ export function CameraRig({ meta, p1961, paused:photo = false, piloting=false, i
     const { comparisonTrip, balconyExit } = useAppStore.getState();
     const ctrl = controlsRef.current;
 
+    if(panorama&&!isBalcony){
+      if(!panoramaMoved.current&&ctrl&&size?.width&&size.height&&camera instanceof THREE.PerspectiveCamera){
+        const pose=panoramaPose(size.width,size.height);
+        flushOrbitDamping(ctrl);setOpticalLens(camera,pose.fov);
+        camera.position.set(...pose.eye);ctrl.target.set(...pose.target);ctrl.update();
+        desiredPos.current.copy(camera.position);desiredTarget.current.copy(ctrl.target);animating.current=false;
+      }
+      return;
+    }
     if (deck) {
       const { plot, apt } = deck;
       if (apt && plot) {
@@ -299,7 +313,7 @@ export function CameraRig({ meta, p1961, paused:photo = false, piloting=false, i
     if (presetCfg) {
       applyCameraTarget(presetCfg.pos, presetCfg.target, snapNow);
     }
-  }, [cameraPreset, cameraSeq, balconyAptId, selectedPlot, sectionZ, meta, p1961, frontage, paused, size?.width, size?.height]);
+  }, [cameraPreset, cameraSeq, balconyAptId, selectedPlot, sectionZ, meta, p1961, frontage, paused, panorama, size?.width, size?.height]);
 
   // Double-click anywhere on terrain -> smoothly glide & zoom onto that exact spot!
   useEffect(() => {
@@ -565,6 +579,7 @@ export function CameraRig({ meta, p1961, paused:photo = false, piloting=false, i
     const ctrl = controlsRef.current;
     if (!ctrl) return;
     const onStart = () => {
+      panoramaMoved.current=true;
       animating.current = false;
       clearSteps(steps.current);
       const s = useAppStore.getState();

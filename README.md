@@ -6,7 +6,13 @@ Interactive, georeferenced 3D terrain, building, and apartment explorer for **Ay
 
 ## Highlights
 
-**Plots → Rank apartments** uses the full proposed scene, not the current camera direction or hidden layers. Select **60, 250 or 500 m past the shore** to rank the same seven bearings at different distances. A single clear bearing is a *glimpse*, not “blocked”. Pin A and B directly from results, inspect their modeled decks, and use **Back to results** to recover the filters and position. Alternative slots are scenarios, not surveyed apartments.
+**Plots → Compare modeled views** uses the full proposed scene, not the current camera direction or hidden layers. Select **60, 250 or 500 m past the shore** to rank the same seven bearings at different distances. A single clear bearing is a *glimpse*, not “blocked”. Pin A and B directly from results, inspect their modeled decks, and use **Back to results** to recover the filters and position. Alternative slots are scenarios, not surveyed apartments. The viewer does not estimate room counts or sellable floor area.
+
+The **Ridge to Sea** opening is a still panorama, not an autoplay sequence. Choose **Fly freely**, **Take the tour**, **Places** or **Projects**. Every tour stop can also be read without animation or WebGL. Assisted steps and the flight speed selector work without holding two controls. The flight locator uses map north in both languages; distances are straight-line model distances, not public-road directions.
+
+Inspecting a project parks the aircraft. **Back to flight** restores the flight view; **Exit flight** restores the prior explorer. A saved postcard is a versioned link to a stationary model composition with its scene and light, not an exported photograph. **Field Notes** is optional: progress is stored only on this device, can be erased, and never gates a destination. No flight history is stored.
+
+The release candidate defaults to exploration. `?explore=0` selects the project-first experience without a rebuild. A maintainer can also build with `VITE_EXPLORE_DEFAULT=0` to roll back the default (`?explore=1` explicitly opts in). Existing exact project, floor, camera, layer and comparison links take precedence over the scenic opening in either build.
 
 **Future skyline check** is off by default (`?futrisk=1`). It counts clear **60 m** samples crossing verified planning-cell sides, once per ray, and lists the plans. “No crossing in the checked plans” is not a forecast of low risk. These are parcel indicators, not building footprints; Stage A point markers never count. This check is not extrapolated to the 250 or 500 m targets.
 

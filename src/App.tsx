@@ -14,7 +14,11 @@ import { resolveSharedPin, useSceneClock } from './lib/sceneClock';
 import { SceneCanvas } from './scene/SceneCanvas';
 import {restoreDroneFocus,useDrone} from './store/drone';
 import {DroneBoundary,DroneStarting} from './components/DroneBoundary';
-import { CanvasRecovery, LayerRecovery } from './components/SceneRecovery';
+import {backToFlight,closeSurface,initialExploreSearch,inspectFromFlight,observeFlightExit,openSurface,showPanorama,startExploration,useExploration} from './store/exploration';
+import {useFlightGuide} from './store/flightGuide';
+import {readPostcard} from './lib/postcard';
+import {ScenicOpening} from './components/ScenicOpening';
+import { CanvasRecovery, LayerRecovery, ScenicBoundary } from './components/SceneRecovery';
 import { useSceneAsset } from './lib/useSceneAsset';
 import { TopBar, MobileDock } from './components/TopBar';
 import { WelcomeChooser } from './components/WelcomeChooser';
@@ -36,6 +40,7 @@ import './components/explorer.css';
 
 const BASE = import.meta.env.BASE_URL;
 const DroneHud=lazy(()=>import('./components/DroneHud').then(m=>({default:m.DroneHud})));
+const ScenicDesk=lazy(()=>import('./components/ScenicDesk'));
 const NO_BUILDINGS:OsmBuildingInstance[]=[];
 const BalconyHud=lazy(()=>import('./components/BalconyHud').then(m=>({default:m.BalconyHud})));
 const NearbyPanel=lazy(()=>import('./components/NearbyPanel').then(m=>({default:m.NearbyPanel})));
@@ -66,13 +71,19 @@ function useVisited(open:boolean) {
 export function App() {
   const isMobile = useIsMobile();
   const flying=useDrone(s=>s.active),droneUnavailable=useDrone(s=>s.unavailable);
+  const {enabled:explore,panorama,inspecting,surface,noRenderer}=useExploration();
+  const scenic=panorama&&!inspecting;
+  const guide=useFlightGuide(s=>s.enabled);
+  const suppressPilot=!!surface&&guide;
+  const entered=useRef(false);
+  useLayoutEffect(observeFlightExit,[]);
   const wasFlying=useRef(false);
   useLayoutEffect(()=>{
     if(wasFlying.current&&!flying)restoreDroneFocus();
     wasFlying.current=flying;
   },[flying]);
   const [studyOpen,setStudyOpen] = useState(false), [photo,setPhoto] = useState<PhotoReference | null>(null);
-  useSceneClock(studyOpen||flying);
+  useSceneClock(studyOpen||flying,explore&&(panorama||guide||inspecting));
   const lang = useAppStore((s) => s.lang);
   const planMode = useAppStore((s) => s.planMode);
   const linkStatus = useAppStore(s => s.catalogLinkStatus);
@@ -91,12 +102,13 @@ export function App() {
   const deckStudyActive=useAppStore(s=>s.cameraPreset.startsWith('balcony')||!!s.selectedAptId||
     (s.toolsOpen&&(['plots','sun','sections'].includes(s.toolsTab))));
   const deckStudy=useLoadDeckStudy(loadContext&&!studyOpen&&deckStudyActive,p1961,p1960);
-  const {state: nearbyState, retry: retryNearby} = useNearbyDirectory(loadContext && (nearbyActive||guideOpen) && !studyOpen);
+  const {state: nearbyState, retry: retryNearby} = useNearbyDirectory(loadContext &&
+    ((!scenic&&nearbyActive)||guideOpen||guide||surface==='places'||(noRenderer&&surface==='stops')) && !studyOpen);
   const nearby = nearbyActive && nearbyState.status === 'ready' && nearbyState.geometry === 'ready' ? nearbyState.directory : null;
   const directory = nearbyState.status === 'ready' ? nearbyState.directory : null;
   useEffect(() => { if (linkStatus === 'ready') resolveSharedPin(directory); }, [linkStatus, nearbyActive, directory]);
-  const osmBuildings=useSceneAsset<OsmBuildingInstance[]>('osm-buildings.json',loadContext)??NO_BUILDINGS;
-  const trees=useSceneAsset<TreeTuple[]>('carmel-trees.json',loadContext);
+  const osmBuildings=useSceneAsset<OsmBuildingInstance[]>('osm-buildings.json',loadContext&&!noRenderer)??NO_BUILDINGS;
+  const trees=useSceneAsset<TreeTuple[]>('carmel-trees.json',loadContext&&!noRenderer);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const badgeElMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -185,6 +197,23 @@ export function App() {
     };
   }, [meta, activeP1961, activeP1960, planMode]);
 
+  useLayoutEffect(()=>{
+    if(!panorama||entered.current||!combinedProjects||linkStatus!=='ready')return;
+    entered.current=true;
+    const q=new URLSearchParams(initialExploreSearch);
+    if(q.has('card')){
+      const card=readPostcard(initialExploreSearch);
+      if(!card){openSurface('invalid');return;}
+      const {fix,stop,clean,...scene}=card;useAppStore.setState({...scene,activeProject:'both'});
+      if(noRenderer){openSurface('stops');return;}
+      startExploration({kind:'restore',fix,stop});
+      useDrone.getState().setPaused(true);useFlightGuide.setState({clean:clean!==false});useExploration.setState({surface:'received'});
+    }else{
+      showPanorama();useAppStore.setState({sunHour:17.5});
+      if(q.has('chapter'))openSurface('stops');
+    }
+  },[panorama,combinedProjects,linkStatus,noRenderer]);
+
   if (loadError) {
     return (
       <main lang={lang} dir={lang === 'he' ? 'rtl' : 'ltr'} className="grid min-h-dvh place-items-center bg-slate-950 p-6">
@@ -231,7 +260,7 @@ export function App() {
     <DeckStudy.Provider value={deckStudy}><div className="relative w-full h-[100dvh] overflow-hidden bg-slate-950">
       {/* Unobstructed Full-Bleed Interactive 3D Viewport */}
       <main className="w-full h-full">
-        <CanvasRecovery><SceneCanvas
+        <CanvasRecovery><SceneCanvas exploring={scenic||guide}
           meta={activeMeta}
           p1961={activeP1961}
           p1960={activeP1960}
@@ -248,7 +277,7 @@ export function App() {
           photoStudy={photo ? {photo,air:photoAir,frame:photoFrame,onReady:setReadyPhoto} : undefined}
         /></CanvasRecovery>
         {!flying&&<LayerRecovery/>}
-        {!studyOpen && aerialVisible && <div className={flying?'drone-imagery-credit':'absolute start-2 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-10'}>
+        {!studyOpen && aerialVisible && <div className={flying?'drone-imagery-credit':scenic?'scenic-imagery-credit':'absolute start-2 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-10'}>
           <a href={ESRI_WORLD_IMAGERY} target="_blank" rel="noreferrer" dir="ltr" className="glass-panel px-1.5 rounded text-[10px] text-slate-200">
             © Esri World Imagery · Vantor
           </a>
@@ -256,7 +285,7 @@ export function App() {
       </main>
 
       {/* Crisp Zero-Portal Screen-Space 3D Plot Badges (z-10, never overlaps drawers/modals!) */}
-      <div hidden={studyOpen||flying}>
+      {!scenic&&<div hidden={studyOpen||flying}>
       <SceneAnnouncement project={combinedProjects}/>
       <PlotBadgesOverlay badges={activeMeta.plot_badges} elMapRef={badgeElMapRef} />
       {nearby && <NearbyLabelsOverlay directory={nearby} labelRefs={nearbyLabels}/>}
@@ -286,9 +315,19 @@ export function App() {
         {lang==='he'?'הרחפן לא נטען. אפשר להמשיך בסיור או לנסות שוב דרך תצוגה.':'The drone could not start. Continue exploring or try Drone again from View.'}
         <button type="button" onClick={()=>useDrone.setState({unavailable:false})}>{lang==='he'?'סגירה':'Dismiss'}</button>
       </div>}
-      </div>
-      {flying&&<DroneBoundary><Suspense fallback={<DroneStarting he={lang==='he'}/>}>
-        <DroneHud isMobile={isMobile}/></Suspense></DroneBoundary>}
+      </div>}
+      {scenic&&!flying&&!noRenderer&&<ScenicOpening/>}
+      {flying&&!suppressPilot&&<DroneBoundary><Suspense fallback={<DroneStarting he={lang==='he'}/>}>
+        <DroneHud isMobile={isMobile} directory={directory} project={combinedProjects} crestBounds={activeMeta.terrain.carmel_crest.bounds_local}
+          onInspect={(id,building)=>{const pl=combinedProjects.plots.find(p=>p.plot===id);if(pl)inspectFromFlight(pl,building);}}
+          onNotes={()=>openSurface('notes')} onCompose={()=>openSurface('compose')}
+          onCompare={()=>{const s=useAppStore.getState();useDrone.getState().brake();
+            s.setTerrainMode(s.terrainMode==='existing'?'proposed':'existing');}}/></Suspense></DroneBoundary>}
+      {explore&&(surface||inspecting)&&<ScenicBoundary onBack={inspecting?backToFlight:()=>{closeSurface();if(useDrone.getState().active)useDrone.getState().exit();}} he={lang==='he'}>
+        <Suspense fallback={<p className="scenic-received" role="status">{t(lang,'loadingScene')}</p>}>
+          <ScenicDesk project={combinedProjects} directory={directory} crest={activeMeta.terrain.carmel_crest.bounds_local}
+            directoryError={nearbyState.status==='error'} retryDirectory={retryNearby}/>
+        </Suspense></ScenicBoundary>}
       {studyOpen && <Suspense fallback={<div role="status" className="absolute inset-0 z-50 grid place-content-center bg-slate-900 text-white">{t(lang,'loadingScene')}</div>}>
         <PhotoComparison lang={lang} frame={photoFrame} readyId={readyPhoto} onSelect={setPhoto} onClose={closeStudy}
           air={photoAir} setAir={setPhotoAir}/>

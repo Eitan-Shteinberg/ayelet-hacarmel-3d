@@ -10,6 +10,7 @@ import { CopyViewAction } from './CopyViewAction';
 import './sceneNavigation.css';
 import {useCloseRequest} from '../lib/useCloseRequest';
 import {useDrone} from '../store/drone';
+import {showPanorama,startExploration,useExploration} from '../store/exploration';
 
 export function ProjectFocus() {
   const lang=useAppStore(s=>s.lang), selected=useAppStore(s=>s.activeProject), choose=useAppStore(s=>s.setActiveProject);
@@ -21,6 +22,7 @@ export function ProjectFocus() {
 
 export function ViewChoices({onSelect,showStreetChoices=false}:{onSelect?:()=>void;showStreetChoices?:boolean}) {
   const he=useAppStore(s=>s.lang==='he'), current=useAppStore(s=>s.cameraPreset), scope=useAppStore(s=>s.activeProject);
+  const parked=useExploration(s=>s.inspecting),droneLabel=parked?(he?'חזרה לרחפן':'Back to flight'):(he?'רחפן':'Drone');
   const plot=useAppStore(s=>s.selectedPlot), set=useAppStore(s=>s.setCameraPreset);
   const frontage=frontagePreset(plot), streetName=he?'רחוב':'Street';
   const streets = frontage ? [frontage] : showStreetChoices||isStreetPreset(current)
@@ -37,13 +39,13 @@ export function ViewChoices({onSelect,showStreetChoices=false}:{onSelect?:()=>vo
     <button key={id} type="button" aria-label={label} title={isStreetPreset(id)&&plot
       ? `${label} · ${he?'מבט מהרחוב לכיוון הבניין, לא דרך גישה':'View toward the building, not an access route'}` : label} aria-pressed={active}
       onClick={()=>{set(id);onSelect?.();}}>{short}</button>)}
-    <button id="enter-drone" type="button" className="view-drone" aria-label={he?'רחפן':'Drone'}
+    <button id="enter-drone" type="button" className="view-drone" aria-label={droneLabel}
       title={he?'הטסת רחפן וירטואלי במבט מאחור':'Pilot a virtual drone in third person'}
-      onClick={e=>{const opener=e.currentTarget;onSelect?.();useDrone.getState().enter(opener);}}>
+      onClick={e=>{const opener=e.currentTarget;onSelect?.();if(useExploration.getState().enabled)startExploration(undefined,opener);else useDrone.getState().enter(opener);}}>
       <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
         <path d="m6 6 12 12M18 6 6 18"/><rect x="9" y="8.5" width="6" height="7" rx="2" fill="currentColor"/>
         <circle cx="5" cy="5" r="3.3"/><circle cx="19" cy="5" r="3.3"/><circle cx="5" cy="19" r="3.3"/><circle cx="19" cy="19" r="3.3"/>
-      </svg>{he?'רחפן':'Drone'}</button>
+      </svg>{droneLabel}</button>
   </nav>;
 }
 
@@ -87,6 +89,7 @@ export function MobileDock() {
 
 export function TopBar({isMobile,onCopyShareUrl}:{isMobile:boolean;onCopyShareUrl?:()=>Promise<CopyViewResult>}) {
   const he=useAppStore(s=>s.lang==='he'), chooser=useAppStore(s=>s.chooserOpen), balcony=useAppStore(s=>s.cameraPreset.startsWith('balcony'));
+  const explore=useExploration(s=>s.enabled&&!s.inspecting);
   const allowed=useAppStore(directoryAllowed), nearby=useAppStore(s=>s.nearbyPanelOpen), terrain=useAppStore(s=>s.terrainMode);
   const showLegend=useAppStore(s=>!s.toolsOpen&&!s.nearbyPanelOpen&&!s.helpOpen&&!s.provenanceOpen);
   const wasOpen=useRef(chooser), brand=useRef<HTMLButtonElement>(null);
@@ -102,8 +105,9 @@ export function TopBar({isMobile,onCopyShareUrl}:{isMobile:boolean;onCopyShareUr
         onClick={()=>get().setChooserOpen(true)}><Mountain size={20} aria-hidden="true"/><span>{he?'איילת הכרמל':'Ayelet HaCarmel'}</span></button>
       <ProjectFocus/><ViewChoices/>
     </>}
-    <button type="button" className="top-search" id="nearby-open-map" aria-expanded={nearby} disabled={!allowed}
-      aria-controls="explore-panel" onClick={()=>nearby?get().closeNearby():get().openNearby('map')}><Search size={16} aria-hidden="true"/>{he?'בסביבה':'Nearby'}</button>
+    {explore&&<button type="button" id="explore-panorama" onClick={showPanorama}><Compass size={16}/>{he?'נוף':'Explore'}</button>}
+    {(!isMobile||!explore)&&<button type="button" className="top-search" id="nearby-open-map" aria-expanded={nearby} disabled={!allowed}
+      aria-controls="explore-panel" onClick={()=>nearby?get().closeNearby():get().openNearby('map')}><Search size={16} aria-hidden="true"/>{he?'בסביבה':'Nearby'}</button>}
     <button type="button" className="terrain-chip" aria-pressed={terrain==='existing'}
       aria-label={he?'מעבר בין מצב קיים לבינוי מוצע':'Switch existing / proposed terrain'} onClick={()=>get().setTerrainMode(terrain==='existing'?'proposed':'existing')}>
       <Layers size={15} aria-hidden="true"/>{terrain==='existing'?(he?'מצב קיים':'Existing'):(he?'בינוי מוצע':'Proposed')}</button>

@@ -66,7 +66,7 @@ export const TRANSLATIONS = {
     // Apartment inspector
     aptDetailsHeading: 'פרטי משבצת דירה משוערת',
     aptCaveat:
-      'היתר הבנייה של 1961 נמצא בסטטוס "הוגשה בקשה" וטרם פורסמו תכניות דירה סופיות של ספייס/לאטי. המיקומים, הגבהים והחדרים מבוססים על תב״ע 355-0578310 ונספחי הבינוי 2019 בלבד.',
+      'היתר הבנייה של 1961 נמצא בסטטוס "הוגשה בקשה". המיקומים והגבהים במודל מבוססים על תב״ע 355-0578310 ונספחי הבינוי של 2019; אין כאן תכניות פנים מאומתות.',
     aptCaveat1960:
       'ברישום המקדמי לתקן 5281 (5745) מדווחים 190 יח״ד, 9 קומות ו־42,434 מ״ר לכל הפרויקט. אין בכך אישור היתר. החלוקה למגרשים ולדירות מוצגת כתרחיש המבוסס על דגם O16-UP.',
     floorElevation: 'גובה רצפה משוער',
@@ -255,7 +255,7 @@ export const TRANSLATIONS = {
     // Apartment inspector
     aptDetailsHeading: 'Estimated Apartment Slot',
     aptCaveat:
-      'Project 1961 permit status is still "Application Filed" (הוגשה בקשה); final Space/Lati floorplans are not yet published. Floor stacks, elevations, and room bands are derived from Plan 355-0578310 and the 2019 appendices.',
+      'Project 1961 is marked “Application Filed”. Modeled floor positions and elevations refer to Plan 355-0578310 and its 2019 appendices; verified interior layouts are not available here.',
     aptCaveat1960:
       'Preliminary SI 5281 record 5745 reports 190 units, 9 floors and 42,434 m² for the whole project. It is not a building permit. Allocations to plots and apartments are scenario estimates based on O16-UP.',
     floorElevation: 'Est. Floor Elevation',

@@ -14,6 +14,8 @@ import { useAppStore } from '../store/useAppStore';
 import type { NavigationAction, Project1961Data, SceneMetadata } from '../types';
 import { CameraRig } from './CameraRig';
 import { projectLabel } from '../lib/nearbyLabels';
+import {initializeExploration,useExploration} from '../store/exploration';
+import {panoramaPose} from '../lib/exploreEntry';
 
 // Use a real camera and OrbitControls; only replace the renderer/frame scheduler.
 let frame: (_: unknown, dt: number) => void, camera: PerspectiveCamera, controls: OrbitControls;
@@ -105,9 +107,20 @@ afterEach(() => {
   act(() => root.unmount());
   controls.dispose(); host.remove();
   useAppStore.setState(useAppStore.getInitialState());
+  useExploration.setState(useExploration.getInitialState());
   vi.restoreAllMocks(); vi.unstubAllGlobals();
 });
 
+it.each([[390,844],[844,390],[1366,768]])('keeps the first panoramic frame stationary at %i by %i, and leaves a gesture alone', (w,h)=>{
+  size={width:w,height:h,left:0,top:0};camera.aspect=w/h;camera.updateProjectionMatrix();act(()=>initializeExploration(''));mountShippedTerrain();
+  const pose=panoramaPose(w,h);tick(30);
+  expect(camera.position.distanceTo(new Vector3(...pose.eye))).toBeLessThan(.02);
+  expect(camera.fov).toBeCloseTo(pose.fov,5);const from=camera.position.clone();
+  tick(30);expect(camera.position.distanceTo(from)).toBeLessThan(.001);
+  controls.dispatchEvent({type:'start'});camera.position.x+=6;controls.update();const moved=camera.position.clone();
+  size={...size,width:w+4};act(()=>root.render(createElement(CameraRig,{key:'ridge',meta,p1961:project})));
+  tick(10);expect(camera.position.distanceTo(moved)).toBeLessThan(.01);
+});
 it('parks the precise free camera for the separate drone renderer and discards held motion before resuming',()=>{
   key('keydown','KeyW');tick(5);
   const {position,quaternion}=camera,eye=position.clone(),look=quaternion.clone(),target=controls.target.clone();

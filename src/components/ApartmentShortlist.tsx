@@ -56,7 +56,7 @@ export default function ApartmentShortlist({p1961,p1960,onChoose}:{p1961:Project
     if(balcony){s().setTerrainMode('proposed');s().selectApt(apt.id,true);}
   }
   return <section className="apt-shortlist">
-    <h2>{he?'דירוג דירות':'Rank apartments'}</h2>
+    <h2>{he?'השוואת מבטים מהמודל':'Compare modeled views'}</h2>
     <small>{he?'תרחיש':'Scenario'}: {plan==='base_2019'?(he?'בסיס 2019':'2019 base'):(he?'חלופת 2026 להמחשה':'Illustrative 2026 alternative')} · {scope==='both'?(he?'שני הפרויקטים':'Both projects'):scope}</small>
     <p>{he?'ההשוואה מתייחסת למרפסות הממודלות בתרחיש הפעיל, עם כל שכבות הבינוי. שבע דגימות מים סמוך לחוף אינן הבטחה לנוף או היתר בנייה.':
       'Compare modeled decks in the active scenario with all building layers. Seven nearshore samples are not a guaranteed view or a final permit.'}</p>
@@ -83,7 +83,7 @@ export default function ApartmentShortlist({p1961,p1960,onChoose}:{p1961:Project
     <label className="shortlist-check"><input type="checkbox" checked={risk&&low} onChange={e=>{
       if(e.target.checked&&!risk)s().setFutureSightlineRisk(true);setLow(e.target.checked);setLimit(24);
     }}/>{he?'לפחות דגימה פתוחה ב־60 מ׳ וללא חצייה בתכניות שנבדקו בלבד':'At least one open 60 m sample and no crossing in the checked plans'}</label>
-    {!index?<p role="status">{error?(he?'טעינת הדירוג נכשלה.':'Apartment study could not load.'):(he?'טוען את הדירוג…':'Loading apartment study…')}
+    {!index?<p role="status">{error?(he?'טעינת השוואת המבטים נכשלה.':'View comparison could not load.'):(he?'טוען את השוואת המבטים…':'Loading modeled views…')}
       {error&&<button type="button" onClick={retry}>{he?'נסו שוב':'Retry'}</button>}</p>:<>
       <p role="status">{rows.length} {he?'דירות בתרחיש שנבחר':'slots in this scenario and selection'}</p>
       {rows.length===0&&<p>{he?'אין דירות המתאימות למסננים האלה. נסו רף נמוך יותר או קטגוריית ים אחרת.':

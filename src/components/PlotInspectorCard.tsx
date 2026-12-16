@@ -14,6 +14,7 @@ import { DeckSunTimeline } from './DeckSunTimeline';
 import {DeckWaterStudy,FloorUpStudy} from './DeckWaterStudy';
 import {StreetCut} from './StreetCut';
 import {sevenOpen,slotIdentity,scenarioName} from '../lib/deckReading';
+import {inspectionHeight,useExploration} from '../store/exploration';
 import './balconyExplorer.css';
 
 interface PlotInspectorCardProps {
@@ -46,6 +47,7 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
   returnTo: RefObject<{ plot: string; sunset: boolean } | null>;
 }) {
   const lang = useAppStore((s) => s.lang);
+  const detour=useExploration(s=>s.inspecting);
   const copy = balconyCopy[lang];
   const selectedBuildingCode = useAppStore((s) => s.selectedBuildingCode);
   const selectedAptId = useAppStore((s) => s.selectedAptId);
@@ -126,6 +128,8 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
       </div>
 
       <div className="inspector-entry">
+        {detour&&<p>{lang==='he'?'הרחפן ממתין. המבט הממודל הקרוב לגובה הטיסה נבחר כנקודת התחלה, לא כמדידת נוף מהרחפן.':'Flight is parked. The closest modeled deck height is the starting selection, not a water or sun reading from the drone.'}
+          {' · '}<bdi>{inspectionHeight()?.toFixed(0)} m ASL</bdi></p>}
         <p className="exact-preview">{entrySlot?<>{selectedApt?(lang==='he'?'בחירה':'Selected'):(lang==='he'?'תצוגה מקדימה':'Preview')}: {slotIdentity(entrySlot,planMode,lang)}</>:
           (lang==='he'?'בחרו קומה ואגף':'Choose a floor and wing')}</p>
         <button ref={entryRef} type="button" disabled={!entrySlot} onClick={() => enter(false)} className="inspector-balcony">
@@ -209,10 +213,6 @@ function Inspector({ plots, plot, projectData, is1960, isMobile, returnTo, fromB
               <SeaViewReadout result={sightline} lang={lang}/></details>}
             <div className="text-[11px] text-slate-300 flex flex-wrap gap-x-2.5 gap-y-0.5">
               <span><bdi dir="ltr">~{Math.round(selectedApt.elevation_asl_m)}</bdi> {t(lang, 'aslShort')}</span>
-              <span>·</span>
-              <span>
-                <bdi dir="ltr">{selectedApt.est_rooms}</bdi> {copy.roomsShort} (<bdi dir="ltr">{selectedApt.est_net_sqm_band}</bdi> {t(lang, 'sqmShort')})
-              </span>
               <span>·</span>
               <span>
                 {copy.terrace} <bdi dir="ltr">~{selectedApt.terrace_depth_m}</bdi> {t(lang, 'metersShort')}

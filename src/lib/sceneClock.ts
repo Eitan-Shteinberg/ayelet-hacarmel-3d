@@ -38,6 +38,13 @@ export function shareQuery(s: SceneState, pose?: CameraPose, retainIncoming = fa
 
 export type CopyViewResult = { status:'copied' | 'manual'; url:string } | { status:'unavailable' };
 
+function withRollout(location:Location,search:string) {
+  const rollout=new URLSearchParams(location.search).get('explore');
+  if(rollout==='0'||rollout==='1'){
+    const q=new URLSearchParams(search);q.set('explore',rollout);return `?${q}`;
+  }
+  return search;
+}
 function replaceQuery(location: Location, history: History, search: string) {
   if (search === location.search) return;
   // Embeds can disallow address-bar changes; the generated link remains usable.
@@ -51,7 +58,7 @@ export async function copyViewLink(): Promise<CopyViewResult> {
   const s = useAppStore.getState();
   if (s.sunsetPlayback === 'playing') s.toggleSunsetPlayback();
   const url = new URL(window.location.pathname, window.location.origin);
-  url.search = shareQuery(useAppStore.getState(), pose);
+  url.search = withRollout(window.location,shareQuery(useAppStore.getState(), pose));
   replaceQuery(window.location, window.history, url.search);
   try {
     if (navigator.clipboard) {
@@ -65,13 +72,14 @@ export async function copyViewLink(): Promise<CopyViewResult> {
 /** Skip all transient playback frames; on pause/selection the settled share URL is written once. */
 export function syncShareUrl(s: SceneState, location: Location, history: History, pose?: CameraPose) {
   if (s.catalogLinkStatus !== 'ready' || s.chooserOpen || s.sunsetPlayback === 'playing') return;
-  replaceQuery(location, history, shareQuery(s, pose, true));
+  replaceQuery(location, history, withRollout(location,shareQuery(s, pose, true)));
 }
 
-export function useSceneClock(suspended = false) {
+export function useSceneClock(suspended = false, preserveAddress = false) {
   const reduced = useReducedMotion();
   const playing = useAppStore(s => s.sunsetPlayback === 'playing');
   useEffect(() => {
+    if(preserveAddress)return;
     const sync = (s: SceneState, pose?: CameraPose) => syncShareUrl(s, window.location, window.history, pose);
     // Keep an explicit inbound snapshot intact across startup and StrictMode remounts.
     sync(useAppStore.getState(), decodeUrlState(window.location.search).pose);
@@ -104,7 +112,7 @@ export function useSceneClock(suspended = false) {
         sync(s, pose);
       }
     });
-  }, []);
+  }, [preserveAddress]);
   useEffect(() => {
     if (playing && reduced) { useAppStore.setState({sunsetPlayback:'paused'}); return; }
     if (!playing || suspended) return;

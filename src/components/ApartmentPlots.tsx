@@ -39,7 +39,7 @@ export function ApartmentPlots(props:{p1961:Project1961Data;p1960:Project1961Dat
       {he?'חזרה לתוצאות':'Back to results'}</button>}
     {!peek&&<div className="segmented apt-views-switch" role="group" aria-label={he?'עיון בדירות':'Browse apartments'}>
       <button type="button" aria-pressed={!ranked} onClick={()=>setRanked(false)}>{he?'לפי מגרש':'By plot'}</button>
-      <button type="button" aria-pressed={ranked} onClick={returnToResults}>{he?'דירוג דירות':'Rank apartments'}</button>
+      <button type="button" aria-pressed={ranked} onClick={returnToResults}>{he?'השוואת מבטים מהמודל':'Compare modeled views'}</button>
     </div>}
     <StudyPanelBoundary key={attempt} he={he} retry={retry}>
     {visited&&<div hidden={!ranked||peek}><Suspense fallback={<StudyPanelPending he={he} retry={retry}/>}>
