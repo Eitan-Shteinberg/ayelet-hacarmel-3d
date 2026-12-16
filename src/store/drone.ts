@@ -55,6 +55,7 @@ export const useDrone=create<DroneSession>((set,get)=>{
 });
 
 export function restoreDroneFocus(){
-  const el=returnFocus?.isConnected?returnFocus:document.getElementById('dock-views')??document.getElementById('enter-drone');
+  const el=returnFocus?.isConnected&&!returnFocus.closest('[hidden]')?returnFocus:document.getElementById('scenic-fly')??
+    document.getElementById('dock-views')??document.getElementById('enter-drone');
   returnFocus=null;el?.focus({preventScroll:true});
 }

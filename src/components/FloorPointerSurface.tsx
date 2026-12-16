@@ -6,6 +6,7 @@ import { isSpacePanPress } from '../scene/spacePan';
 import type { BuildingPick } from '../scene/buildingPickOwners';
 import './floorPointer.css';
 import {useDrone} from '../store/drone';
+import {useExploration} from '../store/exploration';
 
 type Point = Pick<MouseEvent, 'clientX' | 'clientY'>;
 const sceneBlocked = (s: ReturnType<typeof useAppStore.getState>) =>
@@ -47,6 +48,8 @@ class FloorPointer {
     this.reset();
     if (!pick) return;
     const s = useAppStore.getState();
+    const visit=useExploration.getState();
+    if(visit.panorama&&!visit.inspecting)useExploration.setState({panorama:false,surface:null});
     s.selectPlotFromScene(apt.plot, apt.id ?? null, apt.building);
   }
   readonly reset = () => { this.press = null; this.out(); };

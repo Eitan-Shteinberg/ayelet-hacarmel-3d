@@ -4,6 +4,8 @@ import type { ThreeElements, ThreeEvent } from '@react-three/fiber';
 import type { BuildingVolume, Project1961Data, ProjectId } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import {useDrone} from '../store/drone';
+import {useExploration} from '../store/exploration';
+import { flightOwnerData, useFlightIdentification } from '../lib/flightIdentification';
 import { sameModeledFloor, useFloorPointer } from '../components/FloorPointerSurface';
 import { useArchTextures, type ArchTextures } from './useArchTextures';
 import { useOccluder } from './Occluders';
@@ -28,7 +30,7 @@ interface BoxInstance {
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 type SlotHandlers = Pick<ThreeElements['mesh'], 'onPointerDown' | 'onClick' | 'onPointerMove' | 'onPointerOut'>;
-type HitOwner = (hit: ThreeEvent<MouseEvent>) => BuildingPick | undefined;
+type HitOwner = (hit: Pick<THREE.Intersection,'instanceId'|'faceIndex'>) => BuildingPick | undefined;
 
 // BoxGeometry UVs span 0..1 even after the mesh/instance is scaled. Pass face
 // dimensions in metres to both maps without cloning textures per facade.
@@ -103,6 +105,7 @@ function InstancedBoxes({
   decorative = false,
   handlers,
   highlighted,
+  sharedOwner,
 }: {
   items: BoxInstance[];
   material: THREE.Material;
@@ -112,6 +115,7 @@ function InstancedBoxes({
   decorative?: boolean;
   handlers?: SlotHandlers;
   highlighted?: ReadonlySet<string>;
+  sharedOwner?: BuildingPick;
 }) {
   const ref = useRef<THREE.InstancedMesh>(null);
 
@@ -146,7 +150,7 @@ function InstancedBoxes({
     <instancedMesh
       ref={ref}
       name={name}
-      userData={{ sightlineOccluder: !decorative }}
+      userData={{ sightlineOccluder: !decorative, ...flightOwnerData(sharedOwner ?? (hit => items[hit.instanceId ?? -1]?.owner)) }}
       args={[UNIT_BOX, undefined, items.length]}
       material={material}
       castShadow={castShadow}
@@ -185,6 +189,7 @@ function VaultRoofMesh({
   angleRad,
   material,
   handlers,
+  owner,
 }: {
   vol: BuildingVolume;
   cx: number;
@@ -192,6 +197,7 @@ function VaultRoofMesh({
   angleRad: number;
   material: THREE.Material;
   handlers?: SlotHandlers;
+  owner: BuildingPick;
 }) {
   const du = vol.u1 - vol.u0;
   const dv = vol.v1 - vol.v0;
@@ -212,6 +218,7 @@ function VaultRoofMesh({
       position={[wx, vol.y0, wz]}
       rotation={[0, angleRad, 0]}
       geometry={geo}
+      userData={flightOwnerData(owner)}
       material={material}
       castShadow
       receiveShadow
@@ -251,6 +258,22 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
   glazing: { window: THREE.MeshPhysicalMaterial; alcove: THREE.MeshStandardMaterial };
 }) {
   const selectedPlot = useAppStore((s) => s.selectedPlot);
+  const selectedBuilding=useAppStore(s=>s.selectedBuildingCode);
+  const canMark=useExploration(s=>s.enabled),pilot=useDrone(s=>s.active),balcony=useAppStore(s=>s.cameraPreset.startsWith('balcony'));
+  const picked=useFlightIdentification(s=>s.picked);
+  const outline=useMemo(()=>{
+    if(pilot ? !picked : !canMark||balcony)return null;
+    const b=data.plots.find(p=>p.plot===(pilot?picked?.plot:selectedPlot))?.buildings.find(b=>b.code===(pilot?picked?.building:selectedBuilding));
+    if(!b)return null;
+    const positions:number[]=[],[cx,cn]=b.center_local,c=Math.cos(b.angle_rad),s=Math.sin(b.angle_rad);
+    for(const v of b.volumes){
+      if(v.kind!=='unit_slab'||v.y1===undefined)continue;
+      const u0=v.balcony_u0??v.u0,points=[[u0,v.v0],[v.u1,v.v0],[v.u1,v.v1],[u0,v.v1]];
+      for(let i=0;i<4;i++)for(const [u,n] of [points[i],points[(i+1)%4]])
+        positions.push(cx+c*u-s*n,v.y1+.09,-cn-s*u-c*n);
+    }
+    return positions.length?new Float32Array(positions):null;
+  },[canMark,pilot,picked,balcony,selectedPlot,selectedBuilding,data]);
   const occluder = useOccluder(`project-${variant}`);
   const selectedAptId = useAppStore((s) => s.selectedAptId);
   const hoveredAptId = useAppStore((s) => s.hoveredAptId);
@@ -545,7 +568,10 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
   }
 
   return (
-    <group ref={occluder} name={`project-${variant}-buildings`}>
+    <>{outline&&<lineSegments name="selected-modeled-building-outline" raycast={()=>{}}>
+      <bufferGeometry><bufferAttribute attach="attributes-position" args={[outline,3]}/></bufferGeometry>
+      <lineBasicMaterial color="#fbbf24" clippingPlanes={clippingPlanes} depthWrite={false}/>
+    </lineSegments>}<group ref={occluder} name={`project-${variant}-buildings`}>
       <InstancedBoxes name={`p${variant}-stone`} items={compiled.stone} material={mats.stone}
         handlers={slotHandlers(compiled.stone)} castShadow receiveShadow />
       <InstancedBoxes name={`p${variant}-cornice`} items={compiled.cornice} material={mats.cornice}
@@ -561,7 +587,8 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
       <InstancedBoxes name={`p${variant}-frames`} items={compiled.frame} material={mats.frame}
         highlighted={highlighted} handlers={slotHandlers(compiled.frame)} castShadow />
       <InstancedBoxes name={`p${variant}-garage`} items={compiled.garageDark} material={mats.garageDark} handlers={slotHandlers(compiled.garageDark)} />
-      <mesh name={`p${variant}-forecourts`} geometry={approach.geometry} material={mats.forecourt} receiveShadow {...slotHandlers(approach.owner)} />
+      <mesh name={`p${variant}-forecourts`} geometry={approach.geometry} material={mats.forecourt} userData={flightOwnerData(approach.owner)}
+        receiveShadow {...slotHandlers(approach.owner)} />
       <InstancedBoxes name={`p${variant}-prototype-finishes`} items={compiled.details} material={mats.detail}
         decorative castShadow receiveShadow handlers={slotHandlers(compiled.details)} />
       <InstancedBoxes name={`p${variant}-planter`} items={compiled.planter} material={mats.planter} handlers={slotHandlers(compiled.planter)} receiveShadow />
@@ -575,6 +602,7 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
           cn={r.cn}
           angleRad={r.angleRad}
           material={mats.roof}
+          owner={r.owner}
           handlers={slotHandlers(r.owner)}
         />
       ))}
@@ -595,7 +623,7 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
         const handlers = slotHandlers(apt);
         if (s.boxes.length > 1) return (
           <InstancedBoxes key={s.slotId} name={`apt-${s.slotId}`} items={s.boxes} material={mat}
-            handlers={handlers} castShadow receiveShadow />
+            sharedOwner={apt} handlers={handlers} castShadow receiveShadow />
         );
         const box = s.boxes[0];
         return (
@@ -603,6 +631,7 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
             key={s.slotId}
             name={`apt-${s.slotId}`}
             geometry={UNIT_BOX}
+            userData={flightOwnerData(apt)}
             material={mat}
             position={box.pos}
             rotation={[0, box.rotY, 0]}
@@ -613,7 +642,7 @@ const ProjectBuildingsInner = memo(function ProjectBuildingsInner({
           />
         );
       })}
-    </group>
+    </group></>
   );
 });
 

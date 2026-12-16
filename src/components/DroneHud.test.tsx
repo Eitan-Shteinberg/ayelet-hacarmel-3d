@@ -1,9 +1,13 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reportLayerFailure } from '../lib/sceneIssues';
 import { useAppStore } from '../store/useAppStore';
 import { useDrone } from '../store/drone';
+import { useFlightGuide, type FlightFix, type GuideReading } from '../store/flightGuide';
+import { identifyFlightBuilding, registerFlightIdentification, useFlightIdentification } from '../lib/flightIdentification';
+import type { Project1961Data } from '../types';
+import type { DiscoveryProps } from './FlightDiscovery';
 import { DroneHud } from './DroneHud';
 
 let host: HTMLDivElement, root: Root;
@@ -20,11 +24,12 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   flight().exit();
+  useFlightGuide.getState().close();
   useAppStore.setState({ lang: originalLang });
   host.remove();
   vi.restoreAllMocks(); vi.unstubAllGlobals();
 });
-const mount = (mobile = false) => act(() => root.render(<DroneHud isMobile={mobile}/>));
+const mount = (mobile = false, props:DiscoveryProps = {}) => act(() => root.render(<DroneHud isMobile={mobile} {...props}/>));
 const find = (selector: string) => host.querySelector<HTMLElement>(selector)!;
 const group = (name: string) => find(`[role="group"][aria-label="${name}"]`);
 const button = (name: string) => Array.from(host.querySelectorAll('button'))
@@ -234,4 +239,123 @@ it('uses mobile platform Back to dismiss the guide first, then exits on a fresh 
   expect(watcher!).not.toBe(guideWatcher);
   act(() => { watcher.dispatchEvent(new Event('close')); });
   expect(flight().active).toBe(false); expect(host.childElementCount).toBe(0);
+});
+
+describe('opt-in discovery cockpit', () => {
+  const fix: FlightFix = {position:[10,100,-10],home:[-10,70,-20],heading:Math.PI/2,elevation:.2,
+    eye:[7,102,-10],target:[10,100,-10],fov:48};
+  function begin(reading: Partial<GuideReading> = {}) {
+    const g = useFlightGuide.getState(); g.begin();
+    g.publish({fix,stop:'ridge',next:'terraces',mode:'still',reason:null,remaining:0,...reading});
+  }
+  const click = (selector: string) => act(() => find(selector).click());
+  const input = (el:HTMLInputElement,value:string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,value);
+    el.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+
+  it('keeps checked chapter actions distinct from static jumps, camera look and interrupted recovery', () => {
+    begin(); mount(true);
+    expect(find('#flight-primary').textContent).toBe('Continue tour');
+    click('#flight-primary'); expect(useFlightGuide.getState().action).toEqual({kind:'resume',stop:'terraces'});
+    act(() => useFlightGuide.setState({mode:'tour',stop:null,next:'terraces'}));
+    const surface = group('Drag to look around'); padGeometry(surface,0);
+    pointer(surface,'pointerdown',2,45,20); pointer(surface,'pointermove',2,53,24); pointer(surface,'pointerup',2);
+    expect(flight().consumeLook().yaw).toBeGreaterThan(0);
+    expect(useFlightGuide.getState().action).toEqual({kind:'resume',stop:'terraces'});
+    key('KeyW'); expect(flight().axes.forward).toBe(1);
+    click('#flight-brake');
+    expect(flight().paused).toBe(false); expect(flight().axes).toEqual(neutral);
+    expect(useFlightGuide.getState().action).toEqual({kind:'pause'});
+    click('#flight-navigate'); click('[data-flight-stop="terraces"]');
+    expect(useFlightGuide.getState().action).toEqual({kind:'stop',stop:'terraces'});
+    expect(flight().paused).toBe(false); expect(host.querySelector('.flight-sheet')).toBeNull();
+    act(() => useFlightGuide.setState({mode:'still',stop:'terraces',next:'bend'}));
+    click('#flight-navigate');click('#flight-orbit');expect(useFlightGuide.getState().action).toEqual({kind:'orbit'});
+    act(() => useFlightGuide.setState({reason:'connection',stop:null,next:'city',mode:'still'}));
+    click('#flight-navigate');expect(host.querySelector('#flight-resume-tour')).toBeNull();
+    click('#flight-recovery-stop');expect(useFlightGuide.getState().action).toEqual({kind:'stop',stop:'city'});
+  });
+
+  it('supports dual physical pads, one-thumb steering, speed parity and checked steps without held contacts', () => {
+    useAppStore.setState({lang:'he'}); begin(); mount(true);
+    expect(find('.drone-pads').dir).toBe('ltr');
+    click('#flight-navigate');click('#flight-tab-controls');click('#flight-speed');
+    expect(useFlightGuide.getState().fast).toBe(true);
+    click('[data-flight-control="assist"]');click('#flight-close-navigation');
+    const move = find('.drone-stick');padGeometry(move,0);
+    pointer(move,'pointerdown',1,85,15);
+    expect(flight().axes.forward).toBeGreaterThan(0);expect(flight().axes.turn).toBeCloseTo(flight().axes.forward);expect(flight().axes.right).toBe(0);
+    pointer(move,'pointerup',1);
+    click('[data-flight-step="lift:1"]');expect(useFlightGuide.getState().action).toEqual({kind:'step',axis:'lift',sign:1});
+    click('#flight-navigate');click('#flight-tab-controls');click('[data-flight-control="steps"]');key('Escape');
+    expect(host.querySelector('.drone-stick')).toBeNull();
+    click('[data-flight-step="right:-1"]');expect(useFlightGuide.getState().action).toEqual({kind:'step',axis:'right',sign:-1});
+    expect(flight().axes).toEqual(neutral);
+    click('#flight-navigate');click('#flight-tab-controls');click('#flight-show-pads');key('Escape');
+    expect(host.querySelector('.flight-step-keys')).toBeNull();expect(find('#flight-brake')).toBeTruthy();
+  });
+
+  it('clears inputs on resize and background interruption, and does not restart flight when leaving a search', () => {
+    begin({mode:'tour',stop:null,next:'sea'});mount(true);
+    const move=group('Travel pad'),captured=padGeometry(move,0);
+    pointer(move,'pointerdown',1,90,50);key('KeyW');
+    act(() => window.dispatchEvent(new Event('resize')));
+    expect(captured.size).toBe(0);expect(flight().axes).toEqual(neutral);expect(flight().paused).toBe(true);
+    click('#flight-navigate');click('#flight-tab-places');
+    expect(document.activeElement).toBe(find('[data-flight-search]'));
+    expect(key('KeyW').defaultPrevented).toBe(false);expect(key('Home').defaultPrevented).toBe(false);
+    input(find('[data-flight-search]') as HTMLInputElement,'bend');
+    click('[data-explore-place="stop-bend"]');
+    expect(document.activeElement).toBe(find('.flight-place h4'));
+    key('Escape');expect(flight().active).toBe(true);expect(document.activeElement).toBe(find('[data-explore-place="stop-bend"]'));
+    expect((find('[data-flight-search]') as HTMLInputElement).value).toBe('bend');
+    key('Escape');expect(flight().active).toBe(true);expect(flight().paused).toBe(true);
+    expect(document.activeElement).toBe(find('#flight-navigate'));key('Escape');expect(flight().active).toBe(false);
+  });
+
+  it('pauses and clears the pilot before opening external composition and leaves the explorer snapshot to its owner', () => {
+    const compose = vi.fn(() => {
+      expect(flight().paused).toBe(true);
+      expect(flight().axes).toEqual(neutral);
+      expect(useFlightGuide.getState().action).toEqual({kind:'pause'});
+    });
+    begin({mode:'tour'});mount(false,{onCompose:compose});
+    key('KeyW');click('#flight-navigate');click('#flight-postcard');
+    expect(compose).toHaveBeenCalledOnce();expect(flight().active).toBe(true);
+  });
+
+  it('only a primary single tap identifies a building; inspection requires its own action and outline is temporary', () => {
+    const resolve=vi.fn(()=>({plot:'1',building:'1B'})), remove=registerFlightIdentification(resolve);
+    const project={plots:[{plot:'1',buildings:[{code:'1B',name_en:'Building 1B (South)',name_he:'בניין 1ב׳'}]}]} as Project1961Data;
+    const inspect=vi.fn(), explorer=useAppStore.getState();
+    try {
+      begin({mode:'manual',stop:null,next:null});mount(true,{project,onInspect:inspect});
+      const surface=find('#flight-look-surface');padGeometry(surface,0);
+      const down=()=>pointer(surface,'pointerdown',1,20,20);
+      const up=()=>pointer(surface,'pointerup',1,20,20,'touch',0);
+      down();pointer(surface,'pointermove',1,50,20);pointer(surface,'pointermove',1,20,20);up();
+      down();pointer(surface,'lostpointercapture',1);up();
+      down();pointer(surface,'pointerdown',2,27,24);pointer(surface,'pointerup',2);up();
+      down();pointer(find('#flight-brake'),'pointerdown',2);pointer(find('#flight-brake'),'pointerup',2);up();
+      down();pointer(surface,'pointercancel',1);up();
+      act(()=>flight().setPaused(false));
+      pointer(surface,'pointerdown',2,20,20);pointer(surface,'pointerup',2,20,20);
+      pointer(find('#flight-brake'),'pointerdown',1,20,20);pointer(find('#flight-brake'),'pointerup',1,20,20);
+      act(()=>useFlightGuide.setState({mode:'tour'}));down();up();
+      expect(resolve).not.toHaveBeenCalled();expect(useFlightIdentification.getState().picked).toBeNull();
+      act(()=>useFlightGuide.setState({mode:'manual'}));down();pointer(surface,'pointermove',1,21,21);up();
+      expect(resolve).toHaveBeenCalledOnce();expect(flight().paused).toBe(true);expect(inspect).not.toHaveBeenCalled();
+      expect(find('.flight-place[data-picked-building="1B"] h4').textContent).toBe('Building 1B (South)');
+      expect(host.querySelector('.flight-place #flight-jump-place,.flight-place #flight-look-place,.flight-place .flight-locator')).toBeNull();
+      expect(useFlightIdentification.getState().picked).toEqual({plot:'1',building:'1B'});
+      expect(useAppStore.getState().selectedPlot).toBe(explorer.selectedPlot);
+      expect(useAppStore.getState().selectedBuildingCode).toBe(explorer.selectedBuildingCode);
+      key('Escape');expect(flight().active).toBe(true);expect(useFlightIdentification.getState().picked).toBeNull();
+      down();up();click('#flight-inspect-place');expect(inspect).toHaveBeenCalledWith('1','1B');
+      act(()=>flight().setPaused(false));down();up();act(()=>flight().exit());
+      expect(useFlightIdentification.getState().picked).toBeNull();
+    } finally { remove(); }
+    expect(identifyFlightBuilding(20,20)).toBeNull();
+  });
 });

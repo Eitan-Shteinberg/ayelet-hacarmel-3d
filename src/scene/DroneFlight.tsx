@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, type RootState } from '@react-three/fiber';
 import { Group, PerspectiveCamera, type Object3D } from 'three';
 import { useReducedMotion } from '../lib/devicePreferences';
@@ -11,6 +11,8 @@ import { useOccluderRoots } from './Occluders';
 import { DroneSimulation, flightLens, launchPlot, type FlightLens } from './droneSimulation';
 import { buildDroneWorld, droneRootKeys, type DroneWorld } from './droneWorld';
 import { ScenicGuide } from './exploreRoute';
+import { registerFlightIdentification } from '../lib/flightIdentification';
+import { pickVisibleFlightBuilding } from './flightBuildingPick';
 
 type Props = { meta: SceneMetadata; project: Project1961Data; trees: TreeTuple[] | null; isMobile: boolean };
 type Frame = Pick<RootState,'gl'|'scene'|'camera'|'clock'|'size'>;
@@ -119,6 +121,13 @@ export class DroneFlightPass {
   private mobile?: boolean;
   private telemetryAt = -Infinity;
   private last?: DroneTelemetry;
+  private pickFrame?: {camera:PerspectiveCamera; scene:Frame['scene']; canvas:HTMLCanvasElement; ship:Group};
+  identify = (x:number,y:number) => {
+    const g=useFlightGuide.getState(), f=this.pickFrame;
+    if (!f || !this.roots || !useDrone.getState().active || !g.enabled || !g.fix || g.clean ||
+      (g.mode!=='manual' && g.mode!=='still') || !f.ship.visible || !f.canvas?.getBoundingClientRect) return null;
+    return pickVisibleFlightBuilding(f.camera,f.scene,this.roots,f.ship,f.canvas.getBoundingClientRect(),x,y);
+  };
 
   constructor(private readonly terrain: SceneMetadata['terrain'], private readonly mode: TerrainMode,
     private readonly trees: TreeTuple[] | null) {
@@ -190,6 +199,10 @@ export class DroneFlightPass {
     const show = !!ship && state.active && aspect>0 && this.flying;
     if (ship) ship.visible=show && !(guide.enabled && guide.clean);
     gl.render(scene,show ? (guide.enabled ? guided!.camera : this.camera) : camera);
+    if (show && guide.enabled && !guide.clean) {
+      if (this.pickFrame?.camera!==guided!.camera || this.pickFrame.scene!==scene || this.pickFrame.ship!==ship)
+        this.pickFrame={camera:guided!.camera,scene,canvas:gl.domElement,ship};
+    } else this.pickFrame=undefined;
   }
 }
 
@@ -202,6 +215,7 @@ export function DroneFlight({meta,project,trees,isMobile}: Props) {
   // Instance matrices are installed in layout effects. Snapshot in the first frame AFTER
   // commit, not during React render, including a change of plan or facade style.
   const pass = useMemo(() => new DroneFlightPass(meta.terrain,mode,trees),[meta.terrain,mode,trees,project,style]);
+  useLayoutEffect(()=>registerFlightIdentification(pass.identify),[pass]);
   // Browsers need not deliver a single frame between hiding and showing a tab.
   // This guard also applies while another explore surface temporarily owns input.
   useEffect(()=>{

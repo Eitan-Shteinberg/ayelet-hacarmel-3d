@@ -12,6 +12,7 @@ import { Occluders } from './Occluders';
 import { Project1961Buildings } from './Project1961Buildings';
 import { installSpacePan } from './spacePan';
 import { OrbitControls } from 'three-stdlib';
+import {useExploration} from '../store/exploration';
 
 vi.mock('./useArchTextures', () => ({ useArchTextures: () => textures }));
 const textures = { stone:null, stoneBump:null, plaster:null, roofTiles:null, deck:null };
@@ -48,6 +49,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => root.unmount()); host.remove();
   useAppStore.setState(useAppStore.getInitialState());
+  useExploration.setState(useExploration.getInitialState());
   vi.unstubAllGlobals(); vi.restoreAllMocks();
 });
 function pointAt(apt: ApartmentSlot) {
@@ -81,6 +83,11 @@ function tapAndExpect(apt: ApartmentSlot, pointerType = 'mouse') {
   expect(useAppStore.getState()).toMatchObject({selectedPlot:apt.plot, selectedBuildingCode:apt.building,
     selectedAptId:apt.id, toolsOpen:true, toolsTab:'plots', sheetSnap:'peek'});
 }
+it('keeps the original panorama parked when a different floor is tapped during the flight inspection detour',()=>{
+  act(()=>useExploration.setState({enabled:true,panorama:true,inspecting:true}));
+  pointAt(wing);tapAndExpect(wing,'touch');
+  expect(useExploration.getState()).toMatchObject({panorama:true,inspecting:true});
+});
 it('picks the actual split slab and the correct second-building wing; hover changes materials but not geometry or ray hits', () => {
   for (const apt of [split,wing]) {
     const hit = pointAt(apt), before = hit(), slab = mesh(apt), geometry = slab.geometry, base = slab.material;

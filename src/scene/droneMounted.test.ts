@@ -20,6 +20,7 @@ import { DroneSimulation, flightLens, launchPlot } from './droneSimulation';
 import { ScenicGuide } from './exploreRoute';
 import { SCENIC_STOPS } from '../lib/scenicStops';
 import { useFlightGuide, type FlightFix, type Point3 } from '../store/flightGuide';
+import { clearFlightIdentification, identifyFlightBuilding, useFlightIdentification } from '../lib/flightIdentification';
 
 const file=(name:string)=>resolve('public','data',name);
 const json=(name:string)=>JSON.parse(readFileSync(file(name),'utf8'));
@@ -127,7 +128,8 @@ it('launches the real mounted airframe for Plot 16 and both project scopes with 
   extend(THREE);
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
   vi.spyOn(THREE.TextureLoader.prototype,'load').mockImplementation(()=>new THREE.Texture());
-  const gl={render:vi.fn<(_:THREE.Scene,camera:THREE.Camera)=>void>(),setSize(){},setPixelRatio(){}};
+  const gl={render:vi.fn<(_:THREE.Scene,camera:THREE.Camera)=>void>(),setSize(){},setPixelRatio(){},
+    domElement:{getBoundingClientRect:()=>({left:0,top:0,width:1280,height:720})}};
   const visibility=Object.assign(new EventTarget(),{hidden:false});
   const root=createRoot({} as HTMLCanvasElement), scene=new THREE.Scene(), saved=useAppStore.getState();
   const gates={...saved.layers,p1960:false,p1961:false,osmExisting:false,trees:false,proposedInfrastructure:false};
@@ -259,6 +261,21 @@ it('launches the real mounted airframe for Plot 16 and both project scopes with 
       useFlightGuide.getState().begin({kind:'stop',stop:'bend'});
       act(()=>state.advance(now+=.25));
       expect(useFlightGuide.getState()).toMatchObject({mode:'still',stop:'bend',fix:{position:SCENIC_STOPS[2].point}});
+      if(variant==='sheves_2026') {
+        useFlightGuide.getState().send({kind:'stop',stop:'terraces'});act(()=>state.advance(now+=.25));
+        const cam=gl.render.mock.lastCall![1], physical=registered.get('project-1961')!;
+        const roof=physical.children.find(o=>o instanceof THREE.Mesh && o.geometry.type==='ExtrudeGeometry' &&
+          o.userData.flightBuildingOwner?.building==='16')!;
+        expect(roof).toBeTruthy();
+        const center=new THREE.Box3().setFromObject(roof).getCenter(new THREE.Vector3()).project(cam);
+        const picked=identifyFlightBuilding((1+center.x)*640,(1-center.y)*360);
+        expect(picked).toEqual({plot:'16',building:'16'});
+        await act(async()=>useFlightIdentification.setState({picked}));
+        const outlines=scene.getObjectsByProperty('name','selected-modeled-building-outline');
+        expect(outlines).toHaveLength(1);expect(physical.getObjectByName('selected-modeled-building-outline')).toBeUndefined();
+        await act(async()=>clearFlightIdentification());
+        expect(scene.getObjectByName('selected-modeled-building-outline')).toBeUndefined();
+      }
       if(variant==='base_2019'){
         useFlightGuide.getState().send({kind:'resume',stop:'city'});act(()=>state.advance(now+=.25));
         act(()=>state.advance(now+=.1));const aircraft=scene.getObjectByName('virtual-flight-airframe')!,before=aircraft.position.clone();
