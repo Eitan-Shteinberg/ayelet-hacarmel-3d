@@ -1,6 +1,23 @@
 import { Box3, Vector3 } from 'three';
 import type { Plot1961, SceneMetadata } from '../types';
 
+type Anchor = {x:number; z:number; floor:number; top:number};
+/** Keep the same texel grid while hovering, including on the boundary of two anchor cells. */
+export function flightShadowAnchor(old:Anchor|null, position:readonly number[], agl:number): Anchor {
+  const [x,y,z]=position, ground=y-agl;
+  const snap=(n:number,step:number)=>Math.round(n/step)*step;
+  if(old && Math.abs(old.x-x)<=24 && Math.abs(old.z-z)<=24 &&
+    Math.abs(old.floor-ground)<=12 && Math.abs(old.top-y)<=12) return old;
+  return {x:snap(x,32),z:snap(z,32),floor:snap(ground,16),top:snap(y,16)};
+}
+
+export function fitFlightShadow(at:Anchor,direction:[number,number,number],resolution:number,
+  crest: Pick<SceneMetadata['terrain']['carmel_crest'],'bounds_local'|'peak_m'>) {
+  const points=[at.x-128,at.x+128].flatMap(x=>[at.z-128,at.z+128].flatMap(z=>
+    [at.floor-32,at.top+48].map(y=>new Vector3(x,y,z))));
+  return fitSunShadow(points,direction,resolution,crest);
+}
+
 /** Bounds include the full rotated decks and roof crests, not just plot centroids. */
 export function shadowReceivers(plots: Plot1961[]): Vector3[] {
   const points: Vector3[] = [];

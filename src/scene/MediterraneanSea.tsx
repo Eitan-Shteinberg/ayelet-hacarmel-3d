@@ -5,10 +5,14 @@ import { useReducedMotion } from '../lib/devicePreferences';
 import { SEA_SURFACE_Y, type Coast } from '../lib/coast';
 import { seaHazeRange, type SolarPosition3D } from '../lib/solar';
 import { SKY_GRADIENT, setSolarUniforms, solarUniforms } from './SolarAtmosphere';
+import {usePageHidden} from './displayQuality';
+
+const OFFSHORE_EXTENT=12000;
 
 const fragmentShader = /* glsl */`
   ${SKY_GRADIENT}
   uniform float uTime;
+  uniform bool uScenic;
   uniform vec2 uFogRange;
   uniform vec3 uChart; // western regional boundary, southern and northern chart limits
   varying float vOffshore;
@@ -50,6 +54,11 @@ const fragmentShader = /* glsl */`
     vec3 eye = cameraPosition - vWorldPos;
     float dist = length(eye);
     vec3 V = eye / max(dist, 0.001), N = waveNormal(vWorldPos.xz, dist);
+    if(uScenic) {
+      // Grazing pixels span many facets; preserve the broad sun path, not long glint stripes.
+      float footprint=max(fwidth(vWorldPos.x),fwidth(vWorldPos.z));
+      N=normalize(mix(N,vec3(0.,1.,0.),.65*smoothstep(.7,12.,footprint)));
+    }
     vec3 R = reflect(-V, N);
     float metres = max(0.0, vOffshore);
     vec3 water = mix(vec3(0.040, 0.37, 0.34), vec3(0.012, 0.071, 0.195), smoothstep(24.0, 220.0, metres));
@@ -79,6 +88,10 @@ const fragmentShader = /* glsl */`
     float rings = foamCrest(wash / 16.0 + t * 0.095) + 0.46 * foamCrest(wash / 26.0 + t * 0.072);
     float lace = 0.55 + 0.24 * filteredCos(z * 0.11 + wash * 0.21) + 0.16 * filteredCos(z * 0.42 - wash * 0.34 + t);
     float foam = (1.0 - smoothstep(5.0, 55.0, metres)) * (0.10 + rings * lace);
+    if(uScenic) {
+      float sets=sin(z*.017+wash*.035-t*.12)+.58*sin(z*.049-wash*.024+t*.16);
+      foam*=mix(.18,.86,smoothstep(-.65,.85,sets));
+    }
     vec3 whitewater = mix(uHorizon * 0.75 + vec3(0.28), uHorizon * 0.65, uDusk);
     col = mix(col, whitewater, clamp(foam, 0.0, 0.83));
 
@@ -87,6 +100,11 @@ const fragmentShader = /* glsl */`
     float chartMargin = min(north - uChart.y, uChart.z - north);
     float offshoreMargin = uChart.x - vWorldPos.x;
     float coverage = smoothstep(0.0, 220.0, max(chartMargin, offshoreMargin));
+    if(uScenic) {
+      float exterior=min(vWorldPos.x+${OFFSHORE_EXTENT}.,chartMargin+${OFFSHORE_EXTENT}.);
+      coverage=smoothstep(0.,620.,length(max(vec2(chartMargin,offshoreMargin),vec2(0.))))
+              *smoothstep(0.,1200.,exterior);
+    }
     col = mix(skyGradient(-V), col, coverage * (1.0 - haze));
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
@@ -94,8 +112,8 @@ const fragmentShader = /* glsl */`
   }
 `;
 
-export function MediterraneanSea({ solar, coast, regionalWest }: {
-  solar: SolarPosition3D; coast: Coast; regionalWest: number;
+export function MediterraneanSea({ solar, coast, regionalWest,scenic=false }: {
+  solar: SolarPosition3D; coast: Coast; regionalWest: number; scenic?:boolean;
 }) {
   const chart = useMemo(() => new THREE.Vector3(regionalWest, coast[0]?.[1] ?? 0, coast.at(-1)?.[1] ?? 0),
     [regionalWest, coast]);
@@ -103,7 +121,7 @@ export function MediterraneanSea({ solar, coast, regionalWest }: {
     const positions: number[] = [], depths: number[] = [], indices: number[] = [];
     const addRow = (n: number, shore?: number) => {
       const start = depths.length;
-      const xs = shore === undefined ? [-12000, chart.x] : [-12000, chart.x, shore];
+      const xs = shore === undefined ? [-OFFSHORE_EXTENT, chart.x] : [-OFFSHORE_EXTENT, chart.x, shore];
       for (const x of xs) {
         positions.push(x, SEA_SURFACE_Y, -n);
         depths.push(shore === undefined ? 1000 : shore - x);
@@ -116,13 +134,13 @@ export function MediterraneanSea({ solar, coast, regionalWest }: {
     if (coast.length >= 2) {
       // Outside the surveyed N/S range only draw offshore background WEST
       // of the regional rectangle. No new coastline, swash, or sightline target.
-      let prev = addRow(chart.y - 12000);
+      let prev = addRow(chart.y - OFFSHORE_EXTENT);
       coast.forEach(([x, n], i) => {
         const row = addRow(n, x);
         stitch(prev, row, i === 0 ? 1 : 2);
         prev = row;
       });
-      stitch(prev, addRow(chart.z + 12000), 1);
+      stitch(prev, addRow(chart.z + OFFSHORE_EXTENT), 1);
     }
     const geo = new THREE.BufferGeometry();
     geo.setIndex(indices);
@@ -131,7 +149,7 @@ export function MediterraneanSea({ solar, coast, regionalWest }: {
     return geo;
   }, [chart, coast]);
   const uniforms = useMemo(() => ({
-    ...solarUniforms(), uTime: { value: 0 }, uFogRange: { value: new THREE.Vector2() }, uChart: { value: chart },
+    ...solarUniforms(), uTime: { value: 0 },uScenic:{value:false}, uFogRange: { value: new THREE.Vector2() }, uChart: { value: chart },
   }), [chart]);
   const material = useMemo(() => new THREE.ShaderMaterial({
     uniforms, fragmentShader,
@@ -149,12 +167,13 @@ export function MediterraneanSea({ solar, coast, regionalWest }: {
     `,
   }), [uniforms]);
   useLayoutEffect(() => {
+    uniforms.uScenic.value=scenic;
     setSolarUniforms(uniforms, solar);
     uniforms.uFogRange.value.set(...seaHazeRange(solar.sunsetFactor, solar.visibilityMode));
-  }, [uniforms, solar]);
+  }, [uniforms, solar,scenic]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   useEffect(() => () => material.dispose(), [material]);
-  const reduced = useReducedMotion();
-  useFrame((_, delta) => { if (!reduced) uniforms.uTime.value += Math.min(delta, 0.05); });
+  const reduced = useReducedMotion(), hidden=usePageHidden();
+  useFrame((_, delta) => { if (!reduced && (!scenic || !hidden)) uniforms.uTime.value += Math.min(delta, scenic ? .2 : .05); });
   return <mesh name="mediterranean-sea" geometry={geometry} material={material} />;
 }

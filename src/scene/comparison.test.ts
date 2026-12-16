@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { Blob as FetchBlob } from 'node:buffer';
 import { resolve } from 'node:path';
-import { Group, Mesh, MeshStandardMaterial, PlaneGeometry, Texture } from 'three';
+import { Group, Mesh, MeshStandardMaterial, PlaneGeometry, Texture,Vector3 } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ContextLayers } from './ContextLayers';
 import { TerrainLayer } from './TerrainLayer';
@@ -14,13 +14,18 @@ import { usePlanningRecords } from '../lib/approvedNearby';
 import { useAppStore } from '../store/useAppStore';
 import { SeaViewReadout } from '../components/SeaViewReadout';
 import { analyzeSightline } from '../lib/sightline';
-import { imageryExport, regionalPixelsPerMetre, REGIONAL_PREVIEW_PIXELS_PER_METRE } from '../lib/geo';
+import { AERIAL_PIXELS_PER_METRE,detailWindow,imageryExport, regionalPixelsPerMetre, REGIONAL_PREVIEW_PIXELS_PER_METRE } from '../lib/geo';
+import {useDrone} from '../store/drone';
+import {useFlightGuide,type FlightFix} from '../store/flightGuide';
 
 // Exercise the real layer composition; only the mesh loaders/rendering leaves are stubs.
 const setTerrain = (terrainMode:TerrainMode) => useAppStore.setState({terrainMode});
 const requests: string[] = [];
 const drawn = new Map<string, Group>();
 let maxTextureSize=4096;
+const groundRoots=new Map<string,Group>();
+type Frame = {clock:{elapsedTime:number};camera:{position:Vector3};controls:{target:Vector3}};
+let frame:(s:Frame)=>void;
 vi.mock('../store/useAppStore', async load => {
   const original = await load<typeof import('../store/useAppStore')>(), store = original.useAppStore;
   // Static-render probes should also observe the test's current site mode rather than the boot snapshot.
@@ -28,7 +33,7 @@ vi.mock('../store/useAppStore', async load => {
   const select = <T>(read:(s:ReturnType<typeof store.getState>)=>T) => useStore(api,read);
   return {...original,useAppStore:Object.assign(select,store)};
 });
-vi.mock('@react-three/fiber', () => ({ useFrame: () => {}, useThree: (read: (s: unknown) => unknown) => read({gl:{capabilities:{maxTextureSize}}}) }));
+vi.mock('@react-three/fiber', () => ({ useFrame: (cb:typeof frame) => {frame=cb;}, useThree: (read: (s: unknown) => unknown) => read({gl:{capabilities:{maxTextureSize}}}) }));
 vi.mock('@react-three/drei', () => ({ useGLTF: (path: string) => {
   const file = path.split('/').pop()!;
   requests.push(file);
@@ -37,7 +42,7 @@ vi.mock('@react-three/drei', () => ({ useGLTF: (path: string) => {
     drawn.set(file,root); return root;
   }}};
 } }));
-vi.mock('./Occluders', () => ({ useOccluder: () => () => {} }));
+vi.mock('./Occluders', () => ({ useOccluder: () => () => {},useOccluderRoots:()=>groundRoots }));
 vi.mock('./useArchTextures', () => ({ useArchTextures: () => ({}) }));
 vi.mock('./Project1961Buildings', () => ({ Project1961Buildings: ({variant}: {variant:string}) => h('i',null,`project-${variant}`) }));
 vi.mock('./ProposedInfrastructure', () => ({ ProposedInfrastructure: () => h('i',null,'planned-street-furniture') }));
@@ -143,6 +148,7 @@ describe('progressive regional satellite imagery',()=>{
   });
   afterEach(()=>{
     act(()=>root.unmount());useAppStore.setState(useAppStore.getInitialState());maxTextureSize=4096;
+    useDrone.setState(useDrone.getInitialState());useFlightGuide.getState().close();groundRoots.clear();
     vi.useRealTimers();vi.unstubAllGlobals();vi.restoreAllMocks();
   });
   const draw=(mobile:boolean,props:Partial<Parameters<typeof TerrainLayer>[0]>={},strict=false)=>act(async()=>{
@@ -152,6 +158,11 @@ describe('progressive regional satellite imagery',()=>{
   const regionUrl=(ppm:number)=>imageryExport(terrain.regional_bounds_local,ppm,maxTextureSize);
   const preview=()=>regionUrl(REGIONAL_PREVIEW_PIXELS_PER_METRE);
   const request=(url:string)=>pending.get(url)!.at(-1)!;
+  const mountFlightGround=()=>{
+    const regionGround=new Group().add(new Mesh(new PlaneGeometry(4000,3000).rotateX(-Math.PI/2)));
+    regionGround.position.set(-1400,65,0);
+    for (const [k,v] of [['site-proposed',new Group()],['terrain-regional',regionGround],['terrain-carmel-crest',new Group()]] as const) groundRoots.set(k,v);
+  };
   const finish=(url:string,status=200)=>act(async()=>request(url).reply(status));
   const finishOther=()=>act(async()=>{for(const [url,calls] of pending)if(url.startsWith('https:')&&!url.includes(new URL(preview()).searchParams.get('bbox')!))calls.at(-1)!.reply();});
   const material=(file:string)=>(drawn.get(file)!.children[0] as Mesh<PlaneGeometry,MeshStandardMaterial>).material;
@@ -247,6 +258,70 @@ describe('progressive regional satellite imagery',()=>{
     const full=regionUrl(regionalPixelsPerMetre(true));expect(full).toBe(preview());
     expect(pending.get(full)).toHaveLength(1);expect(pending.size).toBe(3);
     await finishOther();await finish(full);expect(state().aerialStatus).toBe('ready');
+  });
+
+  it('swaps hover windows atomically, retaining bounds on failed, superseded and stalled decodes; revokes on opt-out',async()=>{
+    mountFlightGround();
+    const layer='terrain-regional.glb', tile=(x:number)=>detailWindow(x,0,40,terrain.site_bounds_local,terrain.regional_bounds_local)!;
+    const url=(x:number)=>imageryExport(tile(x),AERIAL_PIXELS_PER_METRE);
+    const u=()=>uniforms(layer);
+    const fix=(x:number)=>({eye:[x,105,0],target:[x,104,0],position:[x,103,0]} as FlightFix);
+    let t=0;
+    const tick=(dt:number)=>act(async()=>frame({clock:{elapsedTime:t+=dt},camera:{position:new Vector3(0,100,0)},controls:{target:new Vector3(0,95,0)}}));
+    const look=(x:number)=>useFlightGuide.setState({fix:fix(x)});
+    const hover=async(x:number)=>{look(x);await tick(.25);await tick(.81);};
+    useDrone.setState({active:true});await draw(true);await finishOther();await finish(regionUrl(regionalPixelsPerMetre(true)));
+    const baseCount=pending.size, [A,B,C]=[-960,-1440,-1920].map(url);
+    await hover(-960);expect(pending.size).toBe(baseCount); // Legacy flight has no detail window.
+    await act(async()=>useFlightGuide.getState().begin());
+    await hover(-960);const initial=request(A);
+    for(let i=1;i<=12;i++){look(-960+i);await tick(.25);}
+    expect(initial.signal.aborted).toBe(false);expect(pending.get(A)).toHaveLength(1);
+    await finish(A);
+    const first=u().detailImage.value!, rect=u().detailRect.value.toArray(), dispose=vi.spyOn(first,'dispose');
+    expect(asset(first)).toBe(A);expect(rect).toEqual([-1200,240,480,480]);
+    expect(new URL(A).searchParams.get('size')).toBe('1600,1600');
+    for(let i=0;i<5;i++){look(-1440+i*30);await tick(.25);}
+    expect(pending.size).toBe(baseCount+1); // No requests during continuous travel through a window.
+    await hover(-1440);await finish(B,503);
+    expect(state()).toMatchObject({aerialStatus:'fallback',aerialVisible:true});
+    expect(u().detailImage.value).toBe(first);expect(u().detailRect.value.toArray()).toEqual(rect);
+    pauseDecode=C;await hover(-1920);await finish(C);expect(blobs.size).toBe(1);
+    await hover(-1440);expect(request(C).signal.aborted).toBe(true);
+    expect(pending.get(B)).toHaveLength(2);expect(u().detailImage.value).toBe(first);
+    expect(dispose).not.toHaveBeenCalled();await act(async()=>resumeDecode!());
+    expect(u().detailRect.value.toArray()).toEqual(rect);expect(blobs.size).toBe(0);
+    await finish(B);expect(dispose).toHaveBeenCalledTimes(1);expect(asset(u().detailImage.value)).toBe(B);
+    expect(u().detailRect.value.toArray()).toEqual([-1680,240,480,480]);
+    expect(state()).toMatchObject({aerialStatus:'ready',aerialVisible:true});
+    const release=vi.spyOn(u().detailImage.value,'dispose');
+    await hover(-960);await act(async()=>state().setSatelliteOverlay(false));
+    expect(request(A).signal.aborted).toBe(true);expect(release).toHaveBeenCalledTimes(1);
+    expect(u().showDetail.value).toBe(false);expect(state().aerialVisible).toBe(false);
+    await act(async()=>state().setSatelliteOverlay(true));await finishOther();await finish(regionUrl(regionalPixelsPerMetre(true)));
+    await hover(-960);await finish(A);expect(asset(u().detailImage.value)).toBe(A);
+    expect(state().aerialVisible).toBe(true);
+  });
+
+  it('does not request optional flight detail on data saver even with satellite explicitly enabled',async()=>{
+    const prev=Object.getOwnPropertyDescriptor(navigator,'connection');
+    const network=Object.assign(new EventTarget(),{saveData:true});
+    Object.defineProperty(navigator,'connection',{configurable:true,value:network});
+    try {
+      mountFlightGround();
+      useDrone.setState({active:true});useFlightGuide.getState().begin();
+      await draw(true);await finishOther();await finish(regionUrl(regionalPixelsPerMetre(true)));
+      useFlightGuide.setState({fix:{eye:[-1000,120,0],target:[-1000,110,0]} as FlightFix});
+      for (const t of [0,1,2]) await act(async()=>frame({clock:{elapsedTime:t},camera:{position:new Vector3(-1200,100,0)},controls:{target:new Vector3(-1200,20,0)}}));
+      expect(pending.size).toBe(4);expect(uniforms('terrain-regional.glb').showDetail.value).toBe(false);
+      expect(state().aerialVisible).toBe(true);
+      await act(async()=>{network.saveData=false;network.dispatchEvent(new Event('change'));});
+      for (const t of [3,4]) await act(async()=>frame({clock:{elapsedTime:t},camera:{position:new Vector3()},controls:{target:new Vector3()}}));
+      expect(pending.size).toBe(5);
+      const request=[...pending.values()].at(-1)!.at(-1)!;
+      await act(async()=>{network.saveData=true;network.dispatchEvent(new Event('change'));});
+      expect(request.signal.aborted).toBe(true);expect(state().aerialVisible).toBe(true);
+    } finally {if(prev)Object.defineProperty(navigator,'connection',prev);else Reflect.deleteProperty(navigator,'connection');}
   });
 });
 

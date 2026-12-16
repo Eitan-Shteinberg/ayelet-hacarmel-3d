@@ -3,17 +3,43 @@ import {act, createElement, type ComponentProps} from 'react';
 import {createRoot} from 'react-dom/client';
 import {SceneCanvas} from '../scene/SceneCanvas';
 import {useAppStore} from '../store/useAppStore';
+import {CanvasRecovery} from '../components/SceneRecovery';
+import {useExploration} from '../store/exploration';
 
 // Exercise the outer scene contract without creating a renderer or a GPU context.
+let cannotCreate=false;
 vi.mock('@react-three/fiber', async original => ({
   ...await original<typeof import('@react-three/fiber')>(),
-  Canvas:({ref,dpr}:{ref:(el:HTMLCanvasElement|null)=>void; dpr:number[]}) => createElement('canvas',{ref,'data-dpr':dpr.join(',')}),
+  Canvas:({ref,dpr}:{ref:(el:HTMLCanvasElement|null)=>void; dpr:number[]}) => {
+    if(cannotCreate) throw new Error('Renderer configuration rejected');
+    return createElement('canvas',{ref,'data-dpr':dpr.join(',')});
+  },
 }));
 const prior = Object.getOwnPropertyDescriptor(navigator,'connection');
 afterEach(() => {
   if(prior) Object.defineProperty(navigator,'connection',prior); else Reflect.deleteProperty(navigator,'connection');
   useAppStore.setState(useAppStore.getInitialState());
   history.replaceState(null,'','/'); vi.unstubAllGlobals();
+});
+
+it.each(['creation','loss'])('offers the static journey after renderer %s on the panorama and clears it after retry',failure=>{
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+  const host=document.createElement('div'),root=createRoot(host),original=useExploration.getState();
+  const err=vi.spyOn(console,'error').mockImplementation(()=>{}),warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+  useAppStore.setState({lang:'en'});useExploration.setState({enabled:true,panorama:true});
+  const scene=createElement(SceneCanvas,{isMobile:true,exploring:true} as ComponentProps<typeof SceneCanvas>);
+  try {
+    cannotCreate=failure==='creation';
+    act(()=>root.render(createElement(CanvasRecovery,{children:scene})));
+    if(failure==='loss') {
+      expect(useExploration.getState().noRenderer).toBe(false);
+      act(()=>host.querySelector('canvas')!.dispatchEvent(new Event('webglcontextlost',{cancelable:true})));
+    }
+    expect(useExploration.getState().noRenderer).toBe(true);
+    expect(host.textContent).toContain('Read the stops');cannotCreate=false;
+    act(()=>Array.from(host.querySelectorAll('button')).find(b=>b.textContent==='Retry 3D')!.click());
+    expect(host.querySelector('canvas')).not.toBeNull();expect(useExploration.getState().noRenderer).toBe(false);
+  } finally {cannotCreate=false;act(()=>root.unmount());useExploration.setState(original);err.mockRestore();warn.mockRestore();}
 });
 
 it.each([

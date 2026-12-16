@@ -1,4 +1,4 @@
-import { lazy,Suspense,memo, useCallback, useEffect, useLayoutEffect, useMemo, useState, type RefObject, type MutableRefObject } from 'react';
+import { lazy,Suspense,memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
@@ -29,8 +29,12 @@ import type { PhotoReference } from '../lib/photoMatch';
 import { FloorPointerSurface } from '../components/FloorPointerSurface';
 import {useDrone} from '../store/drone';
 import {DroneBoundary} from '../components/DroneBoundary';
+import {useFlightGuide} from '../store/flightGuide';
+import {ScenicDisplay} from './displayQuality';
+import {FlightShadow,installShadow,ScenicQuality} from './ScenicRendering';
 
 const NO_TREES: TreeTuple[] = [];
+const INITIAL_CAMERA={fov:46,near:.6,far:25000,position:[-340,185,145] as [number,number,number]};
 const DroneFlight=lazy(()=>import('./DroneFlight').then(m=>({default:m.DroneFlight})));
 const PhotoRenderPass=lazy(()=>import('./PhotoRenderPass').then(m=>({default:m.PhotoRenderPass})));
 const BalconySplitRenderPass=lazy(()=>import('./BalconySplitRenderPass').then(m=>({default:m.BalconySplitRenderPass})));
@@ -47,6 +51,7 @@ interface SceneCanvasProps {
   nearbyLabels: MutableRefObject<Map<string,HTMLButtonElement>>;
   isMobile: boolean;
   loadContext: boolean;
+  exploring?: boolean;
   photoStudyOpen?: boolean;
   onCoreMounted: () => void;
   photoStudy?: {photo:PhotoReference; air:VisibilityMode; frame:RefObject<HTMLDivElement|null>; onReady:(id:string|null)=>void};
@@ -107,8 +112,8 @@ function SceneContents({
   trees,
   badgeElMapRef,
   nearby, nearbyLabels,
-  isMobile, photoStudy, photoStudyOpen, loadContext, onCoreMounted,
-}: SceneCanvasProps) {
+  isMobile, photoStudy, photoStudyOpen, loadContext, onCoreMounted,exploring,onDensity,
+}: SceneCanvasProps & {onDensity:(dpr:number|null)=>void}) {
   const season = useAppStore((s) => s.season);
   const scope = useAppStore(s => s.activeProject);
   const selectedPlot = useAppStore(s => s.selectedPlot);
@@ -118,8 +123,11 @@ function SceneContents({
   const sectionZ = useAppStore((s) => s.sectionZ);
   const sectionId = useAppStore((s) => s.sectionId);
   const flying=useDrone(s=>s.active);
+  const guided=useFlightGuide(s=>s.enabled);
   const slope = meta.sections.find(s => s.id === sectionId)?.north_per_east ?? 0;
   const photo = photoStudy?.photo, air = photoStudy?.air ?? visibility, reference = Boolean(photo);
+  // An inspection detour keeps its guide snapshot but uses the ordinary calibrated project view.
+  const scenic=!reference && !photoStudyOpen && (flying ? guided : !!exploring && !guided);
   const solar = useMemo(() => photo
     ? photoSun(photo.taken.replace(' ','T')+photo.utcOffset,photo.station.lat,photo.station.lon,air)
     : computeSolarPosition(season,sunHour,900,air), [season,sunHour,air,photo]);
@@ -142,20 +150,7 @@ function SceneContents({
   const light = useMemo(() => new THREE.DirectionalLight(), []);
   useLayoutEffect(() => {
     light.target = lightTarget;
-    lightTarget.position.copy(shadow.target);
-    lightTarget.updateMatrixWorld();
-    light.position.copy(shadow.eye);
-    Object.assign(light.shadow.camera, { left: -shadow.width/2, right: shadow.width/2,
-      top: shadow.height/2, bottom: -shadow.height/2, near: shadow.near, far: shadow.far });
-    light.shadow.camera.updateProjectionMatrix();
-    light.shadow.bias = shadow.bias;
-    light.shadow.normalBias = shadow.normalBias;
-    light.shadow.mapSize.set(shadowMapSize, shadowMapSize);
-    // Three allocates the shadow target lazily, but doesn't resize an existing one.
-    if (light.shadow.map && light.shadow.map.width !== shadowMapSize) {
-      light.shadow.map.dispose();
-      light.shadow.map = null;
-    }
+    installShadow(light,shadow,shadowMapSize);
   }, [light, lightTarget, shadow, shadowMapSize]);
   useEffect(() => () => light.dispose(), [light]);
 
@@ -170,7 +165,9 @@ function SceneContents({
   );
 
   return (
-    <>
+    <ScenicDisplay.Provider value={scenic}>
+      {scenic && <ScenicQuality mobile={isMobile} flight={flying} onDensity={onDensity}/>}
+      {flying && scenic && <FlightShadow light={light} solar={solar} resolution={shadowMapSize} crest={crest} project={shadow}/>}
       <SolarAtmosphere solar={solar} />
       <fog attach="fog" args={[0xffffff]} color={solar.skyHorizonColor} near={fogNear} far={fogFar} />
       <PhaseEnvironment phase={solar.phase}
@@ -208,19 +205,26 @@ function SceneContents({
       </Occluders>
 
       <SectionPlaneMarker z3js={sectionZ} slope={slope} visible={sectionEnabled && !reference && !flying} />
-    </>
+    </ScenicDisplay.Provider>
   );
 }
 
 export function SceneCanvas(props: SceneCanvasProps) {
   const lang = useAppStore((s) => s.lang);
   const limited = useConstrainedConnection();
+  const [contextLost, setContextLost] = useState(false);
+  const [density,setDensity]=useState<number|null>(null);
+  const ceiling=props.isMobile ? limited ? 1.25 : 1.5 : 2;
+  const previousCanvas=useRef<HTMLCanvasElement|null>(null);
+  const loseContext=useCallback((event:Event)=>{event.preventDefault();setContextLost(true);},[]);
   const labelCanvas = useCallback((canvas:HTMLCanvasElement | null) => {
+    previousCanvas.current?.removeEventListener('webglcontextlost',loseContext);
+    previousCanvas.current=canvas;
+    canvas?.addEventListener('webglcontextlost',loseContext);
     canvas?.setAttribute('role','img');
     canvas?.setAttribute('aria-describedby','modeled-floor-tooltip');
     canvas?.setAttribute('aria-label',lang === 'he' ? 'מודל תלת־ממדי של איילת הכרמל. מקש H מציג קיצורי מקלדת.' : 'Interactive 3D view of Ayelet HaCarmel. Press H for keyboard shortcuts.');
-  },[lang]);
-  const [contextLost, setContextLost] = useState(false);
+  },[lang,loseContext]);
   if (contextLost) {
     return (
       <RendererUnavailable retry={()=>setContextLost(false)}/>
@@ -230,24 +234,17 @@ export function SceneCanvas(props: SceneCanvasProps) {
     <FloorPointerSurface><Canvas
       ref={labelCanvas}
       shadows
-      dpr={props.isMobile ? [1, limited ? 1.25 : 1.5] : [1, 2]}
-      camera={{ fov: 46, near: 0.6, far: 25000, position: [-340, 185, 145] }}
+      dpr={density===null ? [1,ceiling] : Math.min(ceiling,density)}
+      camera={INITIAL_CAMERA}
       gl={{
         antialias: true,
         localClippingEnabled: true,
         powerPreference: props.isMobile ? 'default' : 'high-performance',
         toneMapping: THREE.ACESFilmicToneMapping,
       }}
-      onCreated={({ gl }) => {
-        const canvas = gl.domElement;
-        canvas.addEventListener('webglcontextlost', (e) => {
-          e.preventDefault();
-          setContextLost(true);
-        });
-      }}
       className="w-full h-full block touch-none"
     >
-      <SceneContents {...props} />
+      <SceneContents {...props} onDensity={setDensity} />
     </Canvas></FloorPointerSurface>
   );
 }

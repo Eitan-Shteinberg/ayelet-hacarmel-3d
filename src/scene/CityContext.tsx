@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OsmBuildingInstance } from '../types';
@@ -6,6 +6,7 @@ import { GlbAsset } from './GlbErrorBoundary';
 import {versionedAsset} from '../lib/assetRevision';
 import { useOccluder } from './Occluders';
 import { registerCityFaces, registerCityInstances, type CityFaceRange } from '../lib/cityEvidence';
+import { ScenicDisplay } from './displayQuality';
 
 const DATA = `${import.meta.env.BASE_URL}data/`;
 const CITY_GLB = `${DATA}osm-complex.glb`;
@@ -20,6 +21,26 @@ function boxFacadeUv(shader: Parameters<THREE.MeshStandardMaterial['onBeforeComp
       float wallLength = abs(normal.x) > .5 ? length(instanceMatrix[2].xyz) : length(instanceMatrix[0].xyz);
       float wallHeight = length(instanceMatrix[1].xyz);
       vMapUv = vec2(uv.x * wallLength / ${BAY_REPEAT_M}, (uv.y - 1.) * wallHeight / ${STOREY_REPEAT_M});
+    #endif`);
+}
+
+// Wall images are representative, not facade surveys. Let the actual footprint and cap read
+// at city scale; retain subdued, metre-scale material close up and contact just below the eaves.
+function scenicFacade(shader: Parameters<THREE.MeshStandardMaterial['onBeforeCompile']>[0]) {
+  boxFacadeUv(shader);
+  shader.vertexShader='varying float cityBelowRoof;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    #ifdef USE_INSTANCING
+      cityBelowRoof=(.5-position.y)*length(instanceMatrix[1].xyz);
+    #else
+      cityBelowRoof=(1.-uv.y)*${STOREY_REPEAT_M};
+    #endif`);
+  shader.fragmentShader='varying float cityBelowRoof;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    #ifdef USE_MAP
+      vec3 finish=texture2D(map,vMapUv).rgb;
+      float detail=.48*(1.-smoothstep(70.,340.,length(vViewPosition)));
+      diffuseColor.rgb*=mix(vec3(.79,.77,.72),finish,detail);
+      diffuseColor.rgb*=mix(.90,1.,smoothstep(0.,.85,cityBelowRoof));
     #endif`);
 }
 
@@ -77,6 +98,7 @@ function CityRoofs({ buildings, style, clippingPlanes }: {
   buildings: OsmBuildingInstance[]; style: RoofStyle; clippingPlanes: THREE.Plane[];
 }) {
   const capRef = useRef<THREE.InstancedMesh>(null);
+  const scenic=useContext(ScenicDisplay);
   const geom = useMemo(() => roofGeometry(style), [style]);
   useEffect(() => () => geom.dispose(), [geom]);
   useLayoutEffect(() => {
@@ -92,14 +114,14 @@ function CityRoofs({ buildings, style, clippingPlanes }: {
       d.scale.set(b.size[turnRidge ? 2 : 0], style === 'terracotta' ? (b.roof_rise ?? 1) : 1, b.size[turnRidge ? 0 : 2]);
       d.updateMatrix();
       cap.setMatrixAt(i, d.matrix);
-      const v = (i * 19 % 12) * .007 + (b.light_roof ? .09 : 0);
+      const v = (scenic ? 0 : (i * 19 % 12) * .007) + (b.light_roof ? .09 : 0);
       cap.setColorAt(i, style === 'terracotta' ? color.setRGB(.49 + v, .19 + v / 2, .105 + v / 3)
         : color.setRGB(.66 + v, .62 + v, .56 + v));
     });
     cap.instanceMatrix.needsUpdate = true;
     if (cap.instanceColor) cap.instanceColor.needsUpdate = true;
     cap.computeBoundingSphere();
-  }, [buildings, style]);
+  }, [buildings, style,scenic]);
   return <instancedMesh ref={capRef} name={`osm-existing-${style}-roofs`} args={[geom, undefined, buildings.length]} castShadow receiveShadow>
     <meshStandardMaterial vertexColors roughness={.92} clippingPlanes={clippingPlanes} clipShadows />
   </instancedMesh>;
@@ -127,6 +149,7 @@ function CityCores({buildings,clippingPlanes}:{buildings:(OsmBuildingInstance & 
 }
 
 function CityInstances({ buildings, map, clippingPlanes }: CityMaterialProps & { buildings: OsmBuildingInstance[] }) {
+  const scenic=useContext(ScenicDisplay);
   const bodyRef = useRef<THREE.InstancedMesh>(null);
   const occluder = useOccluder('osm-instances');
   const cores=useMemo(()=>buildings.filter((b):b is OsmBuildingInstance & {core:NonNullable<OsmBuildingInstance['core']>}=>!!b.core),[buildings]);
@@ -147,19 +170,19 @@ function CityInstances({ buildings, map, clippingPlanes }: CityMaterialProps & {
       d.scale.fromArray(b.size);
       d.updateMatrix();
       body.setMatrixAt(i, d.matrix);
-      const shade = b.h >= 18 ? .9 + (i % 7)*.012 : .86 + (i * 37 % 13) * .01;
+      const shade = scenic ? .94 : b.h >= 18 ? .9 + (i % 7)*.012 : .86 + (i * 37 % 13) * .01;
       body.setColorAt(i, color.setRGB(shade, shade * .98, shade * (b.h >= 18 ? .97 : .94)));
     });
     body.instanceMatrix.needsUpdate = true;
     if (body.instanceColor) body.instanceColor.needsUpdate = true;
     body.computeBoundingSphere();
-  }, [buildings]);
+  }, [buildings,scenic]);
 
   return <group name="osm-existing-group" ref={occluder}>
     <instancedMesh ref={bodyRef} name="osm-existing-buildings" args={[undefined, undefined, buildings.length]} castShadow receiveShadow>
       <boxGeometry args={[1, 1, 1]} />
-      <meshStandardMaterial key={map?.uuid ?? 'untextured'} map={map} roughness={.9}
-        onBeforeCompile={boxFacadeUv} color={map ? '#ffffff' : '#e5dfce'} clippingPlanes={clippingPlanes} clipShadows />
+      <meshStandardMaterial key={`${map?.uuid ?? 'untextured'}-${scenic}`} map={map} roughness={.9}
+        onBeforeCompile={scenic ? scenicFacade : boxFacadeUv} color={map ? '#ffffff' : '#e5dfce'} clippingPlanes={clippingPlanes} clipShadows />
     </instancedMesh>
     {(['flat', 'solar', 'terracotta'] as const).map(style => roofGroups[style].length > 0 &&
       <CityRoofs key={style} style={style} buildings={roofGroups[style]} clippingPlanes={clippingPlanes} />)}
@@ -168,6 +191,7 @@ function CityInstances({ buildings, map, clippingPlanes }: CityMaterialProps & {
 }
 
 function CityFootprints({url, map, clippingPlanes }: CityMaterialProps & {url:string}) {
+  const scenic=useContext(ScenicDisplay);
   const { scene } = useGLTF(url);
   const occluder = useOccluder('osm-complex-buildings');
   const { clone, walls, roofs } = useMemo(() => {
@@ -186,6 +210,7 @@ function CityFootprints({url, map, clippingPlanes }: CityMaterialProps & {url:st
     return { clone, walls, roofs };
   }, [scene]);
   useLayoutEffect(() => {
+    walls.onBeforeCompile=scenic ? scenicFacade : THREE.Material.prototype.onBeforeCompile;
     walls.map = map;
     walls.color.set(map ? '#ffffff' : '#e5dfce');
     for (const m of [walls, roofs]) {
@@ -193,7 +218,7 @@ function CityFootprints({url, map, clippingPlanes }: CityMaterialProps & {url:st
       m.clipShadows = true;
       m.needsUpdate = true;
     }
-  }, [map, clippingPlanes, walls, roofs]);
+  }, [map, clippingPlanes, walls, roofs,scenic]);
   useEffect(() => () => { walls.dispose(); roofs.dispose(); }, [walls, roofs]);
   return <primitive ref={occluder} object={clone} />;
 }

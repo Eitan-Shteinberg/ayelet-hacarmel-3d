@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { BoundsEN } from '../lib/geo';
 import type { SceneMetadata } from '../types';
+import type { SolarPosition3D } from '../lib/solar';
+import { SKY_GRADIENT,setSolarUniforms,solarUniforms } from './SolarAtmosphere';
 
 /** Never replace the bundled proposed paving with a bare photograph. */
 export function terrainMaps(baked: THREE.Texture | null, photo: THREE.Texture | null, needsRoads: boolean,
@@ -33,7 +35,9 @@ export function setTerrainNormals(geometry: THREE.BufferGeometry, terrain: Scene
 export function terrainSurface() {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.92, side: THREE.DoubleSide, bumpScale: 0.035 });
   const sampler = () => ({ value: null as THREE.Texture | null });
+  const sky=solarUniforms();
   const uniforms = {
+    ...sky, chartFade:{value:false}, chartRegion:{value:new THREE.Vector4()},chartCrest:{value:new THREE.Vector4()},
     roadImage: sampler(), detailImage: sampler(), joinImage: sampler(),
     roadRect: { value: new THREE.Vector4() }, detailRect: { value: new THREE.Vector4() }, joinRect: { value: new THREE.Vector4() },
     showJoin: { value: false }, joinHasImage: { value: false }, joinNatural: { value: false },
@@ -42,15 +46,30 @@ export function terrainSurface() {
   };
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = 'varying vec2 terrainEN; varying float carmelSlope;\n' + shader.vertexShader.replace('#include <uv_vertex>', `
+    shader.vertexShader = `
+      varying vec2 terrainEN; varying float carmelSlope; varying float edgeDistance;
+      uniform bool chartFade; uniform vec4 chartRegion,chartCrest;
+      float marginIn(vec4 r, vec2 en) {
+        vec2 d=min(en-r.xy,r.zw-en); return min(d.x,d.y);
+      }
+    ` + shader.vertexShader.replace('#include <uv_vertex>', `
       #include <uv_vertex>
       vec4 terrainWorld = modelMatrix * vec4(position, 1.);
       terrainEN = vec2(terrainWorld.x, -terrainWorld.z);
+      edgeDistance=10000.;
+      if(chartFade) {
+        // The middle rectangle keeps the real shared seam out of the outer fade.
+        vec4 bridge=vec4(chartRegion.x,max(chartRegion.y,chartCrest.y),chartCrest.z,min(chartRegion.w,chartCrest.w));
+        edgeDistance=max(max(marginIn(chartRegion,terrainEN),marginIn(chartCrest,terrainEN)),marginIn(bridge,terrainEN));
+      }
       carmelSlope = smoothstep(100., 285., terrainEN.x) * smoothstep(.015, .18, 1. - normal.y);
       #ifdef USE_BUMPMAP
         vBumpMapUv = terrainWorld.xz / 4.;
       #endif`);
     shader.fragmentShader = `
+      ${SKY_GRADIENT}
+      varying float edgeDistance;
+      uniform bool chartFade;
       varying vec2 terrainEN;
       varying float carmelSlope;
       uniform sampler2D roadImage, detailImage, joinImage;
@@ -97,10 +116,27 @@ export function terrainSurface() {
           vec4 paving = texture2D(roadImage, uv);
           diffuseColor.rgb = mix(diffuseColor.rgb, paving.rgb, paving.a);
         }
+      }`).replace('#include <fog_fragment>', `
+      #include <fog_fragment>
+      if(chartFade && edgeDistance<620.) {
+        float fade=(1.-smoothstep(0.,620.,edgeDistance))*smoothstep(90.,460.,length(vViewPosition));
+        vec3 ray=inverseTransformDirection(-vViewPosition,viewMatrix);
+        vec3 air=skyGradient(ray);
+        #ifdef TONE_MAPPING
+          air=toneMapping(air);
+        #endif
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,linearToOutputTexel(vec4(air,1.)).rgb,fade);
       }`);
   };
   const rect = (v: THREE.Vector4, [x0,n0,x1,n1]: BoundsEN) => v.set(x0, n1, x1-x0, n1-n0);
-  return { material, setJoin(image: THREE.Texture | null | undefined, natural: boolean, bounds: BoundsEN) {
+  return { material, setHorizon(terrain:SceneMetadata['terrain'],solar?:SolarPosition3D) {
+    uniforms.chartFade.value=!!solar;
+    if(solar){
+      uniforms.chartRegion.value.fromArray(terrain.regional_bounds_local);
+      uniforms.chartCrest.value.fromArray(terrain.carmel_crest.bounds_local);
+      setSolarUniforms(sky,solar);
+    }
+  }, setJoin(image: THREE.Texture | null | undefined, natural: boolean, bounds: BoundsEN) {
     uniforms.joinImage.value = image ?? null;
     uniforms.showJoin.value = image !== undefined;
     uniforms.joinHasImage.value = !!image;
