@@ -112,14 +112,43 @@ afterEach(() => {
 });
 
 it.each([[390,844],[844,390],[1366,768]])('keeps the first panoramic frame stationary at %i by %i, and leaves a gesture alone', (w,h)=>{
-  size={width:w,height:h,left:0,top:0};camera.aspect=w/h;camera.updateProjectionMatrix();act(()=>initializeExploration(''));mountShippedTerrain();
-  const pose=panoramaPose(w,h);tick(30);
-  expect(camera.position.distanceTo(new Vector3(...pose.eye))).toBeLessThan(.02);
-  expect(camera.fov).toBeCloseTo(pose.fov,5);const from=camera.position.clone();
-  tick(30);expect(camera.position.distanceTo(from)).toBeLessThan(.001);
+  size={width:w,height:h,left:0,top:0};camera.aspect=w/h;camera.updateProjectionMatrix();act(()=>initializeExploration(''));
+  const pose=panoramaPose(w,h),eye=new Vector3(...pose.eye),pivot=new Vector3(...pose.target);
+  const assertOpening=()=>{
+    expect(camera.position.distanceTo(eye)).toBeLessThan(.02);
+    expect(controls.target.distanceTo(pivot)).toBeLessThan(.02);
+    expect(camera.fov).toBeCloseTo(pose.fov,5);
+  };
+  for(const surfaces of [new Map(),new Map([['site-proposed',shipped.get('site-proposed')!]]),shipped]){
+    published=surfaces;act(()=>root.render(createElement(CameraRig,{key:'ridge',meta,p1961:project})));
+    tick(10,assertOpening);
+  }
+  expect(eye.y).toBeGreaterThan(real.cameraFloor(eye,pivot));
   controls.dispatchEvent({type:'start'});camera.position.x+=6;controls.update();const moved=camera.position.clone();
   size={...size,width:w+4};act(()=>root.render(createElement(CameraRig,{key:'ridge',meta,p1961:project})));
   tick(10);expect(camera.position.distanceTo(moved)).toBeLessThan(.01);
+});
+it('guards a manual cold panorama move immediately and does not reset it when the terrain registers',()=>{
+  size={width:390,height:844,left:0,top:0};camera.aspect=390/844;camera.updateProjectionMatrix();
+  published=new Map();act(()=>initializeExploration(''));
+  const render=()=>act(()=>root.render(createElement(CameraRig,{key:'cold',meta,p1961:project})));
+  render();tick();const initial=panoramaPose(390,844);
+  expect(camera.position.y).toBeCloseTo(initial.eye[1]);
+  key('keydown','KeyW');tick(5);key('keyup','KeyW');
+  const guarded=camera.position.clone();expect(guarded.y).toBeGreaterThan(meta.terrain.carmel_peak_m);
+  published=shipped;size={...size,width:400};render();tick(10);
+  expect(camera.position.distanceTo(guarded)).toBeLessThan(.02);
+});
+it('keeps the entire interpolated opening envelope above both shipped surfaces before a visitor takes control',()=>{
+  const ends=[panoramaPose(320,844),panoramaPose(1920,720)];
+  for(const mode of ['existing','proposed'] as const){
+    const ground=new TerrainElevationIndex(meta.terrain,mode,shipped);
+    for(const key of ['eye','target'] as const){
+      const [[x0,y0,z0],[x1,y1,z1]]=ends.map(p=>p[key]);
+      const high=ground.heightIn(Math.min(x0,x1)-6,Math.min(z0,z1)-6,Math.max(x0,x1)+6,Math.max(z0,z1)+6);
+      expect(Math.min(y0,y1)-high,`${mode} ${key} clearance`).toBeGreaterThan(3);
+    }
+  }
 });
 it('parks the precise free camera for the separate drone renderer and discards held motion before resuming',()=>{
   key('keydown','KeyW');tick(5);

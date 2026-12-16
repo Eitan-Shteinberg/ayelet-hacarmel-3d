@@ -77,6 +77,11 @@ export function CameraRig({ meta, p1961, paused:photo = false, piloting=false, i
   const isPaused = useRef(paused);
   useLayoutEffect(() => { isPaused.current=paused; },[paused]);
   const { camera, size } = useThree();
+  const opening=useMemo(()=>{
+    if(!panorama||!size?.width||!size.height)return null;
+    const p=panoramaPose(size.width,size.height);
+    return {eye:new THREE.Vector3(...p.eye),target:new THREE.Vector3(...p.target),fov:p.fov};
+  },[panorama,size?.width,size?.height]);
 
   const cameraPreset = useAppStore((s) => s.cameraPreset);
   const isMap=cameraPreset==='overview';
@@ -222,10 +227,9 @@ export function CameraRig({ meta, p1961, paused:photo = false, piloting=false, i
     const ctrl = controlsRef.current;
 
     if(panorama&&!isBalcony){
-      if(!panoramaMoved.current&&ctrl&&size?.width&&size.height&&camera instanceof THREE.PerspectiveCamera){
-        const pose=panoramaPose(size.width,size.height);
-        flushOrbitDamping(ctrl);setOpticalLens(camera,pose.fov);
-        camera.position.set(...pose.eye);ctrl.target.set(...pose.target);ctrl.update();
+      if(!panoramaMoved.current&&ctrl&&opening&&camera instanceof THREE.PerspectiveCamera){
+        flushOrbitDamping(ctrl);setOpticalLens(camera,opening.fov);
+        camera.position.copy(opening.eye);ctrl.target.copy(opening.target);ctrl.update();
         desiredPos.current.copy(camera.position);desiredTarget.current.copy(ctrl.target);animating.current=false;
       }
       return;
@@ -320,6 +324,7 @@ export function CameraRig({ meta, p1961, paused:photo = false, piloting=false, i
     if (!focusPoint || focusPoint.seq === lastFocusSeq.current) return;
     lastFocusSeq.current = focusPoint.seq;
     if (cameraPreset.startsWith('balcony')) return;
+    panoramaMoved.current=true;
     const ctrl = controlsRef.current;
     if (!ctrl) return;
     const [fx, fy, fz] = focusPoint.pos;
@@ -347,6 +352,7 @@ export function CameraRig({ meta, p1961, paused:photo = false, piloting=false, i
     keysDown.current.clear(); altitudePresses.current.clear(); cruisingSpeed.current = 0;
     if (s.navigationHeld.size) s.stopPadMotion();
     const fov = deckEye ? clampBalconyFov(pose.fov) : pose.fov;
+    panoramaMoved.current=true;
     restoreOrbitPose(camera, ctrl, pose, fov, deckEye, FREE_MIN_DISTANCE);
     sharedFreeBasis.current = !deckEye && !!pose.up;
     if (deckEye) s.setBalconyFov(fov);
@@ -392,6 +398,7 @@ export function CameraRig({ meta, p1961, paused:photo = false, piloting=false, i
     if (cameraAction === lastAction.current) return;
     lastAction.current = cameraAction;
     if (!cameraAction) { clearSteps(steps.current); return; }
+    panoramaMoved.current=true;
     const ctrl = controlsRef.current;
     if (!ctrl) return;
     const isBalcony = cameraPreset.startsWith('balcony');
@@ -610,6 +617,7 @@ export function CameraRig({ meta, p1961, paused:photo = false, piloting=false, i
     const pad = state.navigationHeld;
     const s = steps.current;
     const hasStep = s.forward !== 0 || s.strafe !== 0 || s.yaw !== 0 || s.lift !== 0;
+    if(keys.size||pad.size||hasStep)panoramaMoved.current=true;
     let upHeld = pad.has('altitudeUp'), downHeld = pad.has('altitudeDown');
     if (altitudePresses.current.size) for (const [code, press] of altitudePresses.current) {
       if (now-press.at < NAV_HOLD_MS || (state.selectedPlot && (code === 'PageUp' || code === 'PageDown'))) continue;
@@ -722,7 +730,11 @@ export function CameraRig({ meta, p1961, paused:photo = false, piloting=false, i
     ctrl.update();
     if (!isBalcony) {
       const deltaY = lift * ALTITUDE_SPEED_MPS * fast * dt + takeStep(s, 'lift', ease) + downhill;
-      const applied = guardFreeOrbit(terrain, camera, ctrl, deltaY, isSection, nearRadius, animating.current ? 0 : dt);
+      // The region-wide loading ceiling is not ground at this known, stationary
+      // overlook. Only hold its exact pose; manual or shared cameras remain guarded.
+      const heldOpening=opening&&!terrain.ready&&!panoramaMoved.current&&!pending&&!animating.current&&deltaY===0&&
+        camera.position.distanceToSquared(opening.eye)<1e-12&&ctrl.target.distanceToSquared(opening.target)<1e-12;
+      const applied = heldOpening ? 0 : guardFreeOrbit(terrain, camera, ctrl, deltaY, isSection, nearRadius, animating.current ? 0 : dt);
       walkSurface.finish(terrain, camera.position, downhill, applied);
       if (Math.abs(applied-deltaY) > 1e-6) s.lift = 0;
     } else if (deckEye) {
